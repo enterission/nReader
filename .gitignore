@@ -1,0 +1,22 @@
+.gradle/
+.idea/
+build/
+**/build/
+local.properties
+*.iml
+
+# Never publish private signing material or local secrets.
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+signing.properties
+.env
+.env.*
+**/__pycache__/
+*.pyc
+*.apk
+*.aab

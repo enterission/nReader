@@ -1,0 +1,21 @@
+MANGA READER v0.11 – LOKAL TEST (Windows)
+
+1. Pakk ut hele ZIP-filen.
+2. Åpne mappen local-test.
+3. Dobbeltklikk Start-MangaReader.bat.
+   Python 3 må være installert. Ingen ekstra pakker kreves.
+4. Logg inn på den offisielle innholdstjenesten, åpne kontoens API-innstillinger og opprett/kopier din egen autoriserte API-nøkkel. Lim den inn i terminalen. Uten API-nøkkel kan du åpne preview.html for offline demo.
+   Tegnene vises ikke i terminalen – det er normalt.
+5. Brukernavn/passord skal IKKE legges inn. Valgfri kontakt/prosjekt-URL
+   brukes kun til API-ets User-Agent. Trykk Enter hvis du ikke har en.
+6. Nettleseren åpner http://127.0.0.1:8765 automatisk.
+   Nå kan du teste katalog, tags, søk og leser mot den dokumenterte kilden.
+7. Avslutt med Ctrl+C i terminalen. Nøkkelen lagres ikke på disken.
+
+Forhåndsvisningen er en lokal nettapp, ikke en APK.
+Android-kildekoden finnes i prosjektet, men er ikke kompilert ennå.
+
+Feil 401/403: kontroller tilgang/nøkkel og prøv igjen på vanlig måte.
+Feil 429: vent før du prøver igjen. Ikke omgå API-ets begrensninger.
+
+Oppdateringssjekk og signerte APK-utgivelser gjelder Android-appen.

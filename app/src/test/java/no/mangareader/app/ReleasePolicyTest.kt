@@ -1,0 +1,38 @@
+package no.mangareader.app
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.IOException
+
+class ReleasePolicyTest {
+    @Test fun numericVersionsNotLexical() {
+        assertTrue(ReleasePolicy.isNewer("0.9","v0.10"))
+        assertTrue(ReleasePolicy.isNewer("0.11","v0.12"))
+        assertTrue(ReleasePolicy.isNewer("0.11","v0.11.1"))
+        assertTrue(ReleasePolicy.isNewer("0.11.2","v1.0"))
+        assertFalse(ReleasePolicy.isNewer("0.11","v0.10"))
+        assertFalse(ReleasePolicy.isNewer("0.11","v0.11.0"))
+        assertFalse(ReleasePolicy.isNewer("0.11.1","v0.11"))
+        assertFalse(ReleasePolicy.isNewer("0.11","v0.12-beta"))
+        assertFalse(ReleasePolicy.isNewer("0.11","v0.999999999999999999"))
+    }
+    @Test fun onlyOfficialRepositoryAndSafeTags() {
+        val repo = "Example-Owner/MangaReader"
+        assertEquals("https://api.github.com/repos/$repo/releases/latest", ReleasePolicy.apiUrl(repo))
+        assertEquals("https://github.com/$repo/releases/tag/v0.12", ReleasePolicy.releaseUrl(repo,"v0.12"))
+        for (bad in listOf("", "https://github.com/$repo", "owner/../evil", "owner/..", "owner/repo?x=y",
+            "owner/repo#bad","owner/repo@evil.com","owner/repo%2fother")) {
+            assertNull(ReleasePolicy.apiUrl(bad))
+        }
+        for (bad in listOf("v0.12-rc1", "../v0.12", "v0.12#x", "v0.12/evil", "v0.12?x=y")) {
+            assertNull(ReleasePolicy.releaseUrl(repo,bad))
+        }
+    }
+    @Test fun boundedResponseAcceptsExactLimit() {
+        assertEquals("test", ByteArrayInputStream("test".toByteArray()).readBoundedUtf8(4))
+    }
+    @Test(expected = IOException::class) fun responseOverLimitIsRejected() {
+        ByteArrayInputStream("oversize".toByteArray()).readBoundedUtf8(4)
+    }
+}
