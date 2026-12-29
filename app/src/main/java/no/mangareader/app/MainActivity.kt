@@ -289,7 +289,7 @@ class MainActivity : FragmentActivity() {
                     // Keep search above the scrolling list, including in the tag builder.
                     EditorialSearchField(tagDraft,{tagDraft=it;tagLetter="All";scope.launch{tagsList.scrollToItem(0)}},"Find tags…",{},
                         autoFocus=focusTagSearch,onAutoFocusConsumed={focusTagSearch=false})
-                    LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(start=10.dp,end=10.dp,bottom=8.dp)){
+                    LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(start=10.dp,end=10.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                         item(key="tag-tools"){
                             Column{
                                 if(builder)TagBuilderPanel(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t})
