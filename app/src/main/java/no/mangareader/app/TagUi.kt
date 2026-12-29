@@ -114,7 +114,7 @@ private val guideItems=listOf(
         if(section!=null)TagSectionLabel(section)
         Row(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(start=6.dp,end=2.dp),verticalAlignment=Alignment.CenterVertically){
             Text(buildAnnotatedString {append(name);if(!kind.isNullOrBlank())withStyle(SpanStyle(color=MUTED,fontSize=10.sp)){append(" · "+kind)}},color=if(blocked)MUTED else INK,fontSize=14.sp,fontWeight=FontWeight.Medium,
-                modifier=Modifier.weight(1f).then(if(!builder&&!blocked)Modifier.clickable(role=Role.Button,onClick=onOpen) else Modifier).padding(vertical=8.dp,end=4.dp))
+                modifier=Modifier.weight(1f).then(if(!builder&&!blocked)Modifier.clickable(role=Role.Button,onClick=onOpen) else Modifier).padding(top=8.dp,bottom=8.dp,end=4.dp))
             TagTitleCount(count)
             actions()
         }
