@@ -50,13 +50,16 @@ internal val INK = Color(0xFFF1EDF4)
             if(tagBrowserOpen&&!builderOpen&&destination==Destination.TAGS)
                 IconButton(onClick=onTagBrowserBack,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.ArrowBack,"Back to Tags",tint=ACCENT)}
             if(destination==Destination.HOME) {
-                Image(painterResource(R.drawable.mangareader_icon_foreground),contentDescription=null,modifier=Modifier.size(30.dp))
                 Column(Modifier.weight(1f)){
-                    Text(buildAnnotatedString {
-                        withStyle(SpanStyle(color=ACCENT)){append("n")}
-                        append("Reader")
-                    },color=INK,fontSize=20.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.8).sp)
-                    if(subtitle.startsWith("Offline"))Text(subtitle,fontSize=10.sp,color=MUTED,maxLines=1)
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Image(painterResource(R.drawable.mangareader_icon_foreground),contentDescription=null,modifier=Modifier.size(23.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text(buildAnnotatedString {
+                            withStyle(SpanStyle(color=Color(0xFFE69ABD))){append("n")}
+                            append("Reader")
+                        },color=INK,fontSize=18.sp,lineHeight=20.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.6).sp)
+                    }
+                    if(subtitle.startsWith("Offline"))Text(subtitle,fontSize=10.sp,color=MUTED,maxLines=1,modifier=Modifier.padding(start=26.dp))
                 }
             } else Text(if(builderOpen)"Advanced search" else if(tagBrowserOpen&&destination==Destination.TAGS)tagBrowserTitle else destination.label,
                 color=INK,fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=(-0.4).sp,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -147,10 +150,10 @@ internal val INK = Color(0xFFF1EDF4)
             color=if(personal)INK else MUTED,fontSize=11.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
         Box(Modifier.heightIn(min=44.dp).clickable(role=Role.Button,onClick=onPersonal),contentAlignment=Alignment.Center){
             Row(Modifier.clip(VELVET_RADIUS).background(if(personal)ACTIVE else PANEL)
-                .border(1.dp,if(personal)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS).padding(horizontal=8.dp,vertical=5.dp),
-                horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
-                Icon(Icons.Outlined.AutoAwesome,null,tint=ACCENT,modifier=Modifier.size(13.dp))
-                Text(if(personal)"Refresh" else "For you",color=VELVET_LABEL,fontSize=11.sp,fontWeight=FontWeight.Medium)
+                .border(1.dp,if(personal)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS).padding(horizontal=7.dp,vertical=3.dp),
+                horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically){
+                Icon(Icons.Outlined.AutoAwesome,null,tint=ACCENT,modifier=Modifier.size(12.dp))
+                Text(if(personal)"Refresh" else "For you",color=VELVET_LABEL,fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.Medium)
             }
         }
     }

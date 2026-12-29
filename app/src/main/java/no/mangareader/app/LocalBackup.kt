@@ -118,6 +118,7 @@ private fun restoreBackup(context:Context,text:String){
         val a=demo.getJSONArray(k);require(a.length()<=10000)
         (0 until a.length()).map{validText(a.get(it),256)}.also{if(k=="favorites")require(it.all{id->validId(id,false)})}.toSet()
     }
+    val cleanDemoFavorites=cleanFavoriteTags(safeDemoSets.getValue("favorite_tags").toList(),safeDemoSets.getValue("blocked_tags").toList()){it}.toSet()
     val safeDemoStrings=demoStrings.associateWith{k->
         val s=validText(demo.get(k),200000);require(s.split(",").filter{it.isNotBlank()}.all{id->validId(id,false)});s
     }
@@ -126,18 +127,20 @@ private fun restoreBackup(context:Context,text:String){
     val dp=validatedPositions(demo.getJSONObject("positions"),false)
     val lp=validatedPositions(live.getJSONObject("positions"),true)
     val safeLive=liveArrays.associateWith{k->val a=live.getJSONArray(k);(if(k=="favorites"||k=="history")checkedGalleryRows(a)else checkedTagRows(a)).toString()}
+    fun tagRows(json:String):List<JSONObject>{val a=JSONArray(json);return (0 until a.length()).map{a.getJSONObject(it)}}
+    val cleanLiveFavorites=JSONArray(cleanFavoriteTags(tagRows(safeLive.getValue("tag_favorites")),tagRows(safeLive.getValue("blocked_tags"))){it.getLong("id")}).toString()
     val rp=pref(context,"reader_settings").edit().putInt("columns",columns)
     booleans.forEach{(k,v)->rp.putBoolean(k,v)}
     val demoPrefs=pref(context,"reader_library")
     val de=demoPrefs.edit().putString("favorite_sort",demoSort)
     demoPrefs.all.keys.filter{it.startsWith("page_")}.forEach{de.remove(it)}
-    safeDemoSets.forEach{(k,v)->de.putStringSet(k,v)}
+    safeDemoSets.forEach{(k,v)->de.putStringSet(k,if(k=="favorite_tags")cleanDemoFavorites else v)}
     safeDemoStrings.forEach{(k,v)->de.putString(k,v)}
     dp.forEach{(k,v)->de.putInt("page_"+k,v)}
     val livePrefs=pref(context,"reader_live")
     val le=livePrefs.edit().putString("favorite_sort",liveSort).remove("sync_enabled").remove("sync_baseline").remove("sync_last").remove("sync_account").remove("sync_pending_removals")
     livePrefs.all.keys.filter{it.startsWith("position_")}.forEach{le.remove(it)}
-    safeLive.forEach{(k,v)->le.putString(k,v)}
+    safeLive.forEach{(k,v)->le.putString(k,if(k=="tag_favorites")cleanLiveFavorites else v)}
     lp.forEach{(k,v)->le.putInt("position_"+k,v)}
     check(rp.commit()&&de.commit()&&le.commit()){"Storage write failed"}
 }

@@ -145,17 +145,18 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                         Column(if(roomy)Modifier.fillMaxSize() else Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
                         if(roomy)Spacer(Modifier.weight(.9f)) else Spacer(Modifier.height(14.dp))
                         val appIcon=remember(ctx){
-                            ContextCompat.getDrawable(ctx,R.mipmap.ic_launcher)?.let{drawable->
+                            ContextCompat.getDrawable(ctx,R.drawable.nreader_signature)?.let{drawable->
                                 val bitmap=android.graphics.Bitmap.createBitmap(384,384,android.graphics.Bitmap.Config.ARGB_8888)
                                 drawable.setBounds(0,0,384,384)
                                 drawable.draw(android.graphics.Canvas(bitmap))
                                 bitmap.asImageBitmap()
                             }
                         }
-                        if(appIcon!=null)Image(appIcon,contentDescription=null,modifier=Modifier.size(if(roomy)114.dp else 96.dp).clip(RoundedCornerShape(if(roomy)28.dp else 24.dp)))
-                        Spacer(Modifier.height(16.dp))
-                        Text("nReader",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                        Text("App locked",color=MUTED,modifier=Modifier.padding(top=8.dp,bottom=12.dp))
+                        if(appIcon!=null)Image(appIcon,contentDescription="nReader",modifier=Modifier.size(if(roomy)132.dp else 108.dp).clip(RoundedCornerShape(if(roomy)28.dp else 24.dp)))
+                        Spacer(Modifier.height(12.dp))
+                        Text("App locked",color=INK,fontWeight=FontWeight.Medium)
+                        Text("App lock can be disabled in Settings.",color=MUTED,fontSize=12.sp,lineHeight=16.sp,
+                            modifier=Modifier.padding(top=5.dp,bottom=12.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                         if(roomy)Spacer(Modifier.weight(1.1f)) else Spacer(Modifier.height(20.dp))
                         Button(onClick={unlock()},enabled=!prompting,shape=RoundedCornerShape(8.dp),modifier=Modifier.widthIn(max=310.dp).fillMaxWidth().heightIn(min=58.dp)){
                             Icon(Icons.Outlined.Fingerprint,null,modifier=Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text("Unlock",fontWeight=FontWeight.SemiBold)

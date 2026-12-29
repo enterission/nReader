@@ -1,8 +1,16 @@
-# nReader — v0.24
+# nReader — v0.25
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Guest mode is the default when no personal API key is stored; public access depends on the provider and the user's connection.
 
-## Current version — v0.24 (Android and offline preview)
+## Current version — v0.25 (Android and offline preview)
+
+- **Polish & Stability:** Midnight Glow launcher icon with the readable nReader wordmark, almost-black plum gradient and no underline. Adaptive icon uses a smaller safe-area composition; larger signature on the lock screen, compact aligned Home wordmark and 44 dp For you hit area with a smaller visual chip. App-lock hint appears directly below App locked; security policy and lower Unlock action unchanged.
+- Favorite and Blocked tags are now mutually exclusive. Blocking removes the star; the star is disabled until unblocked. Legacy saved/imported overlapping tags are normalized with block taking priority. No unrelated data is removed; existing backup format and application ID are preserved.
+- Removed unused former tag-usage hooks, consolidated tag state rules, preserved successful bounded catalog/tag cache entries on Retry. For you ranking, reader and gallery design unchanged.
+- API/provider pacing, package ID, signing secrets and certificate verification unchanged. Android versionCode **28**. CI builds use the active repository name (for the owner: `enterission/nReader`). Release asset is exclusively `nReader.apk`; development artifact is `nreader-debug`. No legacy APK aliases because no public release has been made.
+- Preview and offline mock tests are part of the regular GitHub Actions builds. See [RELEASE-v0.25.md](RELEASE-v0.25.md) for testing and verification.
+
+## v0.24 (Android and offline preview)
 
 - Compact **For you** on Home, using the existing gallery grid. Local ranking uses starred tags, saved favorites, enabled reading history and language preferences. It excludes completed, already-saved and blocked results at generation, deduplicates candidates and limits provider catalog/related calls to four per explicit load, plus the existing shared optional language catalog. No background profile service or additional account writes. Small or empty results are possible.
 - Separate **Find tags**, **Browse all tags**, **Favorite tags** and **Blocked tags** surfaces; the last two open local searchable registers with counts, using the existing row treatment. Advanced search and the compact gallery layout stay intact.
@@ -147,14 +155,14 @@ Until a public update repository is explicitly configured, the checker stays dis
 gradle -PmangaReaderUpdateRepository=OWNER/REPOSITORY :app:assembleRelease
 ```
 
-Replace OWNER/REPOSITORY with the actual public GitHub owner and repository name, without a URL. Alternatively, set `mangaReaderUpdateRepository=OWNER/REPOSITORY` in local Gradle properties. This is not a secret; it is compiled into the app. Publish a GitHub **Release**, not only a Git tag, with a numeric tag matching the APK's versionName (e.g. `v0.11`, `v0.11.1`, `v1.0`). Attach the correctly signed release APK named **MangaReader.apk** and describe changes in the release body. The app uses GitHub's latest stable release endpoint without authentication. It does not use release-supplied links; it constructs the release URL from the configured owner/repo and the validated tag.
+Replace OWNER/REPOSITORY with the actual public GitHub owner and repository name, without a URL. Alternatively, set `mangaReaderUpdateRepository=OWNER/REPOSITORY` in local Gradle properties. This is not a secret; it is compiled into the app. Publish a GitHub **Release**, not only a Git tag, with a numeric tag matching the APK's versionName (e.g. `v0.11`, `v0.11.1`, `v1.0`). Attach the correctly signed release APK named **nReader.apk** and describe changes in the release body. The app uses GitHub's latest stable release endpoint without authentication. It does not use release-supplied links; it constructs the release URL from the configured owner/repo and the validated tag.
 
 ### Release signing (not the debug APK)
 
 - Create a production keystore privately using Android Studio's Generate Signed Bundle / APK flow. Keep the keystore and its password outside the repository and back them up securely. Do not send them to anyone. This project does not generate or contain a production signing key.
 - Android Studio can sign an APK itself. If using Gradle directly, provide the four private environment variables `MANGAREADER_KEYSTORE` (absolute path), `MANGAREADER_STORE_PASSWORD`, `MANGAREADER_KEY_ALIAS`, `MANGAREADER_KEY_PASSWORD` via a secure local workflow. Do not type secrets into public scripts or commit them. A partial configuration fails; with no signing configuration Gradle's normal release output is unsigned, not debug-signed. Verify the file rather than assuming it is signed.
-- Keep applicationId `no.mangareader.app`, use the same production signing certificate and increase versionCode on each public update (v0.24 = 27). An APK signed with a debug key cannot normally upgrade in place to a release APK signed with a different key. Avoid uninstalling if it would lose data; test this before public distribution.
-- Verify the signed release with the Android SDK build-tools `apksigner verify --verbose --print-certs` and review the security release gate in SECURITY.md. Rename only the verified release APK to MangaReader.apk before attaching it to a GitHub Release.
+- Keep applicationId `no.mangareader.app`, use the same production signing certificate and increase versionCode on each public update (v0.25 = 28). An APK signed with a debug key cannot normally upgrade in place to a release APK signed with a different key. Avoid uninstalling if it would lose data; test this before public distribution.
+- Verify the signed release with the Android SDK build-tools `apksigner verify --verbose --print-certs` and review the security release gate in SECURITY.md. Use the verified release APK named nReader.apk before attaching it to a GitHub Release.
 - GitHub's CI builds a debug test APK only, never a public signed release. Do not distribute its debug artifact as the production app.
 
 ## v0.10 — Refined search and favorites

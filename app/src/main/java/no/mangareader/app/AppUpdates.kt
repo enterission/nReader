@@ -44,7 +44,7 @@ internal object GitHubUpdates {
             connection.connectTimeout = 10000
             connection.readTimeout = 12000
             connection.setRequestProperty("Accept", "application/vnd.github+json")
-            connection.setRequestProperty("User-Agent", "MangaReader-UpdateChecker")
+            connection.setRequestProperty("User-Agent", "nReader-UpdateChecker")
             val status = connection.responseCode
             if (status == 404) return@withContext UpdateResult.Failed("No published stable release was found. Check the repository.")
             if (status == 403 || status == 429) return@withContext UpdateResult.Failed("GitHub is limiting requests. Try again later.")
@@ -62,8 +62,7 @@ internal object GitHubUpdates {
             val assets = release.optJSONArray("assets")
             val hasApk = assets != null && (0 until assets.length()).any {
                 val asset = assets.optJSONObject(it)
-                asset != null && asset.optString("name") == "MangaReader.apk" && asset.optString("state") == "uploaded" &&
-                    asset.optLong("size") > 0L
+                asset != null && ReleasePolicy.validApkAsset(asset.optString("name"),asset.optString("state"),asset.optLong("size"))
             }
             // Display as plain text only; never execute release markup or follow release-supplied links.
             UpdateResult.Available(AppRelease(tag, release.optString("body").take(16000), url, hasApk))
@@ -142,7 +141,7 @@ internal val LocalAppUpdates = staticCompositionLocalOf<AppUpdateController> { e
                 Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
                     Text(release.changes.ifBlank { "No release notes provided." }, style = MaterialTheme.typography.bodyMedium)
                 }
-                Text(if (release.hasApk) "Opens the official GitHub release. Download MangaReader.apk there and confirm installation in Android. If Android rejects an update, do not uninstall the existing app to bypass that check."
+                Text(if (release.hasApk) "Opens the official GitHub release. Download ${ReleasePolicy.APK_ASSET_NAME} there and confirm installation in Android. If Android rejects an update, do not uninstall the existing app to bypass that check."
                     else "This release has no published Android APK yet.", color = MUTED, style = MaterialTheme.typography.bodySmall)
                 if (openError) Text("No browser could open the release.", color = ACCENT)
             }

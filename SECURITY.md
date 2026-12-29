@@ -1,4 +1,11 @@
-# nReader security review — v0.24
+# nReader security review — v0.25
+
+## v0.25 delta review
+
+- Shared tag-preference rules remove only favorite tags that conflict with blocked tags. Existing settings, gallery favorites, reading history, positions and credentials are not otherwise migrated. Backup restore retains existing validations and excludes credentials/lock settings; it normalizes the validated tag collections before writes.
+- Retry no longer unconditionally invalidates catalog/tag memory caches. Failed responses are not cached; existing bounded TTLs, request pacing and HTTP 429 backoff are unchanged. Cache content and blocked tags remain local preferences, not access control. No new network destinations or permissions.
+- Sign and verify jobs remain isolated and manual. Asset name is nReader.apk. CI uses its current GitHub repository as the update origin; local Gradle configuration remains explicit. No public releases or signing keys generated. VersionCode 28, applicationId and signing certificate requirements unchanged.
+- JVM tests added for tag conflicts, order and update asset selection; offline UI regressions and mocked OSV scanner tests run in CI. Native build and physical update/backup/lock tests remain required.
 
 ## v0.24 delta review
 

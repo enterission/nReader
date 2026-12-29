@@ -103,7 +103,6 @@ class LiveApi(private val key: String? = null, contact: String = "") {
     private val languageCache=SessionCache<Unit,Map<Long,String>>(1,15*60_000L)
     private val languageMutex=Mutex()
     private var languageRetryAfter=0L
-    internal fun invalidateCatalog(){catalogCache.clear();tagCache.clear()}
     private suspend fun request(path: String, params: Map<String,String> = emptyMap(), body: JSONObject? = null, auth: Boolean = true, method:String = if(body!=null) "POST" else "GET"): String {
         if(hasApiKey)return performRequest(path,params,body,auth,method)
         return guestMutex.withLock {

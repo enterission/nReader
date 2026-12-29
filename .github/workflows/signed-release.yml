@@ -12,7 +12,7 @@ jobs:
     outputs:
       apk_sha: ${{ steps.unsigned.outputs.sha }}
     env:
-      ORG_GRADLE_PROJECT_mangaReaderUpdateRepository: ${{ vars.NREADER_UPDATE_REPOSITORY || github.repository }}
+      ORG_GRADLE_PROJECT_mangaReaderUpdateRepository: ${{ github.repository }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -21,6 +21,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Run offline preview and dependency scanner tests
+        run: |
+          node tests/preview-test.cjs
+          node tests/live-ui-test.cjs
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/audit-test.py
       - name: Install verified Gradle 8.9
         shell: bash
         run: |
@@ -108,7 +113,7 @@ jobs:
           printf '%s' "$NREADER_KEYSTORE_BASE64" | base64 --decode > "$keyfile"
           unset NREADER_KEYSTORE_BASE64
           mkdir -p "$RUNNER_TEMP/nreader-signed" "$RUNNER_TEMP/nreader-audit"
-          apk="$RUNNER_TEMP/nreader-signed/MangaReader.apk"
+          apk="$RUNNER_TEMP/nreader-signed/nReader.apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$keyfile" --ks-type PKCS12 --ks-key-alias "$MANGAREADER_KEY_ALIAS" \
             --ks-pass env:MANGAREADER_STORE_PASSWORD --key-pass env:MANGAREADER_KEY_PASSWORD \
             --out "$apk" "$RUNNER_TEMP/nreader-unsigned/unsigned.apk"
@@ -119,8 +124,8 @@ jobs:
           [[ "${#signers[@]}" == 1 ]] || { echo "Expected exactly one APK signer."; exit 1; }
           actual="$(printf '%s' "${signers[0]}" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
           [[ "$actual" == "$expected" ]] || { echo "APK signer does not match the registered fingerprint."; exit 1; }
-          rm -f "$RUNNER_TEMP/nreader-signed/MangaReader.apk.idsig"
-          (cd "$RUNNER_TEMP/nreader-signed" && sha256sum MangaReader.apk > SHA256SUMS.txt)
+          rm -f "$RUNNER_TEMP/nreader-signed/nReader.apk.idsig"
+          (cd "$RUNNER_TEMP/nreader-signed" && sha256sum nReader.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: nreader-signed-release

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.25 — Polish & Stability
+
+- Midnight Glow launch/lock logo, compact Home wordmark and For you chip; add App lock settings hint.
+- Blocked tags remove and disable the favorite star; sanitize legacy saved and imported conflicting tags.
+- Share tag preference logic and remove unused usage hooks; retain valid bounded caches when retrying failed requests.
+- Use nReader.apk and nreader-debug; update checks bind to current repository in CI. VersionCode 28, unchanged app ID and permanent signing process.
+- Add regression tests and run offline suites in CI. For you algorithm, reader and gallery design unchanged.
+
 ## v0.24 — Personal discovery & permanent signing
 
 - Add a compact For you feed using the existing gallery grid and bounded, local recommendation ranking. Respect starred/blocked tags, favorites, enabled history and languages.

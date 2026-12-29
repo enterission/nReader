@@ -6,6 +6,13 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 
 class ReleasePolicyTest {
+    @Test fun onlyNewPublishedApkName() {
+        assertTrue(ReleasePolicy.validApkAsset("nReader.apk","uploaded",1024L))
+        for(name in listOf("MangaReader.apk","app-debug.apk","nreader.apk","nReader.apk.zip","../nReader.apk"))
+            assertFalse(ReleasePolicy.validApkAsset(name,"uploaded",1024L))
+        assertFalse(ReleasePolicy.validApkAsset("nReader.apk","new",1024L))
+        assertFalse(ReleasePolicy.validApkAsset("nReader.apk","uploaded",0L))
+    }
     @Test fun numericVersionsNotLexical() {
         assertTrue(ReleasePolicy.isNewer("0.9","v0.10"))
         assertTrue(ReleasePolicy.isNewer("0.11","v0.12"))

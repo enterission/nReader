@@ -8,6 +8,7 @@ assert(html.includes('.grid .card>.cover>.cover-title{position:absolute;inset:au
 assert(html.includes('background:rgba(0,0,0,.66)'));
 assert(html.includes('.grid .card>.cover.title-visible>.read-overlay{bottom:20px}'));
 assert(html.includes('.grid.compact .card>.cover.title-visible>.read-overlay{bottom:16px}'));
+assert(html.includes("min-height:44px")&&html.includes(".for-you-chip{display:flex;align-items:center;min-height:24px"));
 let script=html.split('<script>')[1].split('</script>')[0].replace(/render\(\);\s*$/,'');
 const elements=new Map();
 const storage=new Map();
@@ -130,7 +131,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.24"));
+assert($("#app").innerHTML.includes("Installed version · v0.25"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -247,10 +248,10 @@ assert(!tagMarkup20.includes('data-block=')&&!tagMarkup20.includes('data-tag-blo
 assert(!tagRowsMarkup().includes("tag-register-labels"));
 click({tagOptions:"fantasy"});assert.equal(state.tagMenu,"fantasy");assert(tagRowMarkup("fantasy").includes('data-tag-block-action="fantasy"'));
 click({tagBlockAction:"fantasy"});assert(state.blockedTags.includes("fantasy"));assert.equal(state.tagMenu,null);
-assert(tagRowMarkup("fantasy").includes("Blocked"));assert(tagRowMarkup("fantasy").includes("disabled"));assert(state.favoriteTags.includes("fantasy"));
+assert(tagRowMarkup("fantasy").includes("Blocked"));assert(tagRowMarkup("fantasy").includes("disabled"));assert(!state.favoriteTags.includes("fantasy"));assert(tagRowMarkup("fantasy").match(/<button[^>]+data-tag-star="fantasy"[^>]+disabled/));click({tagStar:"fantasy"});assert(!state.favoriteTags.includes("fantasy"));
 click({filter:"fantasy"});assert.equal(state.tab,"Tags"); // blocked cannot open
-click({tagOptions:"fantasy"});assert(tagRowMarkup("fantasy").includes("Unblock tag"));click({tagBlockAction:"fantasy"});assert(!state.blockedTags.includes("fantasy"));assert(state.favoriteTags.includes("fantasy"));
-click({tagStar:"fantasy"});assert(!state.favoriteTags.includes("fantasy"));click({tagStar:"fantasy"});assert(state.favoriteTags.includes("fantasy"));
+click({tagOptions:"fantasy"});assert(tagRowMarkup("fantasy").includes("Unblock tag"));click({tagBlockAction:"fantasy"});assert(!state.blockedTags.includes("fantasy"));assert(!state.favoriteTags.includes("fantasy"));
+click({tagStar:"fantasy"});assert(state.favoriteTags.includes("fantasy"));click({tagStar:"fantasy"});assert(!state.favoriteTags.includes("fantasy"));click({tagStar:"fantasy"});assert(state.favoriteTags.includes("fantasy"));
 click({tagSort:"name"});assert(tagRowsMarkup().includes("tag-letter-section"));assert(tagRowMarkup("fantasy").includes("tag-navigation-arrow"));
 click({tagAlphabet:""});click({tagLetter:"F"});assert(matchingTags().every(t=>t[0].toUpperCase()==="F"));
 window.scrollY=245;click({filter:"fantasy"});assert.equal(state.tab,"Search");assert.deepEqual(state.include,["fantasy"]);closeSearch();
@@ -319,4 +320,9 @@ click({savedTagMenu:"blocked"});assert.equal(matchingTags().join(","),"drama");a
 state.tab="Home";state.favoriteTags=["fantasy"];state.blockedTags=["drama"];state.favorites=["01"];state.history=[];state.positions={"03":53};state.languages=["english"];settings.history=true;render();click({personal:""});
 assert(state.personal);assert(state.personalIds.length>0);assert(!state.personalIds.includes("01"));assert(!state.personalIds.includes("03"));assert(!state.personalIds.includes("04"));assert(state.personalIds.every(id=>!data.find(g=>g.id===id).tags.includes("drama")));assert($("#app").innerHTML.includes("Refresh"));click({feed:"today"});assert(!state.personal);
 console.log("PASS: v0.24 independent saved tag registers, local personal feed, blocks and completed exclusions");
+assert(lockMarkup().indexOf("App lock can be disabled in Settings.")>lockMarkup().indexOf("App locked"));
+assert(lockMarkup().indexOf("App lock can be disabled in Settings.")<lockMarkup().indexOf("data-preview-unlock"));
+assert($("#app").innerHTML.includes("for-you-touch"));
+assert($("#app").innerHTML.includes(headerMark));
+console.log("PASS: v0.25 lock hint, compact branding and touch target");
 `,ctx)

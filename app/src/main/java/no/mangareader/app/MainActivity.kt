@@ -131,7 +131,9 @@ class MainActivity : FragmentActivity() {
     var tagLetter by remember{mutableStateOf("All")}
     var blockedTags by remember { mutableStateOf(prefs.getStringSet("blocked_tags",emptySet())!!.toSet()) }
     var showSettings by remember { mutableStateOf(false) }
-    var favoriteTags by remember { mutableStateOf(prefs.getStringSet("favorite_tags", emptySet())!!.toSet()) }
+    val storedFavoriteTags=remember{prefs.getStringSet("favorite_tags",emptySet())!!.toSet()}
+    var favoriteTags by remember{mutableStateOf(cleanFavoriteTags(storedFavoriteTags.toList(),blockedTags.toList()){it}.toSet())}
+    LaunchedEffect(Unit){if(storedFavoriteTags!=favoriteTags)prefs.edit().putStringSet("favorite_tags",favoriteTags).apply()}
     var destination by remember { mutableStateOf(Destination.HOME) }
     var focusSearch by remember { mutableStateOf(false) }
     var searchReturn by remember { mutableStateOf(Destination.HOME) }
@@ -183,11 +185,11 @@ class MainActivity : FragmentActivity() {
     fun openDetail(g:Gallery){detailList=LazyListState();detail=g}
     var reading by remember { mutableStateOf(false) }
 
-    fun recordTags(tags:Iterable<String>){}
     fun toggleBlock(tag:String){
-        blockedTags=if(tag in blockedTags)blockedTags-tag else blockedTags+tag
+        val next=changeBlockedTag(favoriteTags.toList(),blockedTags.toList(),tag){it}
+        blockedTags=next.blocked.toSet();favoriteTags=next.favorites.toSet()
         include=include-tag;exclude=exclude-tag
-        prefs.edit().putStringSet("blocked_tags",blockedTags).apply()
+        prefs.edit().putStringSet("blocked_tags",blockedTags).putStringSet("favorite_tags",favoriteTags).apply()
     }
     fun clearHistory(){
         history=emptyList();positions.clear()
@@ -196,7 +198,7 @@ class MainActivity : FragmentActivity() {
         editor.apply()
     }
     fun toggleFavoriteTag(tag: String) {
-        favoriteTags = if (tag in favoriteTags) favoriteTags - tag else favoriteTags + tag
+        favoriteTags=changeFavoriteTag(favoriteTags.toList(),blockedTags.toList(),tag){it}.toSet()
         prefs.edit().putStringSet("favorite_tags", favoriteTags).apply()
     }
     fun enterSearch(focus:Boolean=false){
@@ -224,7 +226,6 @@ class MainActivity : FragmentActivity() {
         } else {
             include = include + tag
             exclude = exclude - tag
-            if(destination!=Destination.TAGS)recordTags(listOf(tag))
         }
         if(destination!=Destination.TAGS)enterSearch()
     }
@@ -374,8 +375,8 @@ class MainActivity : FragmentActivity() {
                                     Box(Modifier.width(1.dp).height(24.dp).background(LINE))
                                 }
                                 TagIconButton(if(tag in favoriteTags)Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                    if(tag in favoriteTags)"Remove favorite tag $tag" else "Favorite tag $tag",
-                                    tag in favoriteTags,GOLD,ACTIVE){toggleFavoriteTag(tag)}
+                                    if(blocked)"Blocked tag cannot be favorited" else if(tag in favoriteTags)"Remove favorite tag $tag" else "Favorite tag $tag",
+                                    tag in favoriteTags,GOLD,ACTIVE,enabled=!blocked){toggleFavoriteTag(tag)}
                                 if(!builder)TagOptionsMenu(tag,blocked){toggleBlock(tag)}
                             }
                         }

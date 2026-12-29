@@ -237,7 +237,9 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     var tags by remember{mutableStateOf(listOf<ApiTag>())}
     var showSettings by remember{mutableStateOf(false)}
     var blockedTags by remember{mutableStateOf(decodeRows(prefs.getString("blocked_tags","[]")!!).mapNotNull{runCatching{parseTag(it)}.getOrNull()})}
-    var favoriteTags by remember{mutableStateOf(decodeRows(prefs.getString("tag_favorites","[]")!!).mapNotNull{runCatching{parseTag(it)}.getOrNull()})}
+    val storedFavoriteTags=remember{decodeRows(prefs.getString("tag_favorites","[]")!!).mapNotNull{runCatching{parseTag(it)}.getOrNull()}}
+    var favoriteTags by remember{mutableStateOf(cleanFavoriteTags(storedFavoriteTags,blockedTags){it.id})}
+    LaunchedEffect(Unit){if(storedFavoriteTags!=favoriteTags)prefs.edit().putString("tag_favorites",encodeRows(favoriteTags.map{tagJson(it)})).apply()}
     var saved by remember{mutableStateOf(decodeRows(prefs.getString("favorites","[]")!!))}
     var syncEnabled by remember{mutableStateOf(api.hasApiKey&&prefs.getBoolean("sync_enabled",false))}
     var syncBusy by remember{mutableStateOf(false)}
@@ -303,11 +305,12 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         clearDetail()
     }
 
-    fun recordUsage(items:List<ApiTag>){}
     fun block(t:ApiTag){
-        blockedTags=if(blockedTags.any{it.id==t.id})blockedTags.filter{it.id!=t.id}else blockedTags+t
+        val next=changeBlockedTag(favoriteTags,blockedTags,t){it.id}
+        blockedTags=next.blocked;favoriteTags=next.favorites
         included=included.filter{it.id!=t.id};excluded=excluded.filter{it.id!=t.id}
-        prefs.edit().putString("blocked_tags",encodeRows(blockedTags.map{tagJson(it)})).apply()
+        prefs.edit().putString("blocked_tags",encodeRows(blockedTags.map{tagJson(it)}))
+            .putString("tag_favorites",encodeRows(favoriteTags.map{tagJson(it)})).apply()
         homePage=1;page=1;homeRefresh++
     }
     fun clearHistory(){
@@ -317,7 +320,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         editor.apply()
     }
     fun star(t:ApiTag){
-        favoriteTags=if(favoriteTags.any{it.id==t.id})favoriteTags.filter{it.id!=t.id}else favoriteTags+t
+        favoriteTags=changeFavoriteTag(favoriteTags,blockedTags,t){it.id}
         prefs.edit().putString("tag_favorites",encodeRows(favoriteTags.map{tagJson(it)})).apply()
     }
     fun buildQuery(activeFilters:CatalogFilters=filters):String{
@@ -370,7 +373,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     fun quick(t:ApiTag){
         if(blockedTags.any{it.id==t.id})return
         if(included.any{it.id==t.id})included=included.filter{it.id!=t.id}
-        else { if(included.none{it.id==t.id})included=included+t;excluded=excluded.filter{it.id!=t.id};if(tab!=Destination.TAGS)recordUsage(listOf(t)) }
+        else { if(included.none{it.id==t.id})included=included+t;excluded=excluded.filter{it.id!=t.id} }
         if(tab!=Destination.TAGS)applySearch()
     }
     fun activate(t:Destination){
@@ -656,7 +659,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                     if(detailReturns.size>=12)detailReturns.removeAt(0)
                     detailReturns.add(DetailSearchReturn(d,detailList,tab,searchReturn,query,submitted,included,excluded,
                         filters,sort,galleries,page,totalPages,searchGrid.firstVisibleItemIndex,searchGrid.firstVisibleItemScrollOffset,error,relatedReturns.toList()))
-                    filters=CatalogFilters();recordUsage(listOf(t));relatedReturns.clear();clearDetail();browseTag(t)
+                    filters=CatalogFilters();relatedReturns.clear();clearDetail();browseTag(t)
                 }
             },completed=d.gallery.completed(positions),metadata=d.tags,listState=detailList,hasProgress=settings.saveHistory&&positions.containsKey(d.gallery.id),restart={begin(d.gallery,true)},
                 relatedContent={
@@ -700,7 +703,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
             if(currentError.isNotBlank()){
                 Surface(color=ACTIVE,shape=RoundedCornerShape(4.dp),modifier=Modifier.padding(14.dp).fillMaxWidth()){
                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text(currentError,color=ACCENT,fontSize=13.sp);VelvetAction("Retry",{
-                        if(!(tab==Destination.HOME&&personalOpen))api.invalidateCatalog()
+                        // Failed responses are never cached. Keep successful, bounded cached pages on Retry.
                         when(tab){Destination.HOME->if(personalOpen){openPersonal();scope.launch{personalGrid.scrollToItem(0)}}else homeRefresh++;Destination.SEARCH->{if(searchArmed)refresh++else error=""};Destination.TAGS->tagsRefresh++;else->{}}
                     },compact=true)}
                 }
@@ -816,7 +819,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                                         Box(Modifier.width(1.dp).height(24.dp).background(LINE))
                                     }
                                     TagIconButton(if(starred)Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                        if(starred)"Remove favorite tag "+t.name else "Favorite tag "+t.name,starred,GOLD,ACTIVE){star(t)}
+                                        if(blocked)"Blocked tag cannot be favorited" else if(starred)"Remove favorite tag "+t.name else "Favorite tag "+t.name,starred,GOLD,ACTIVE,enabled=!blocked){star(t)}
                                     if(!builder)TagOptionsMenu(t.name,blocked){block(t)}
                                 }
                             }
