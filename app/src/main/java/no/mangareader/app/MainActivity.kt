@@ -262,7 +262,7 @@ class MainActivity : FragmentActivity() {
                 Destination.TAGS -> {
                     val showTagList=browseAll||tagDraft.isNotBlank()
                     val visibleTags=if(showTagList)sortDemoTags(tagCounts,tagDraft,tagLetter,tagSort) else emptyList()
-                    LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(horizontal=10.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(start=10.dp,end=10.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                         item(key="tag-tools"){
                             Column{
                                 TagBuilderPanel(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t}){EditorialSearchField(tagDraft,{tagDraft=it},"Find tags…",{},autoFocus=focusTagSearch,onAutoFocusConsumed={focusTagSearch=false})}
