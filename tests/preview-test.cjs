@@ -131,7 +131,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.25"));
+assert($("#app").innerHTML.includes("Installed version · v0.26"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -325,4 +325,16 @@ assert(lockMarkup().indexOf("App lock can be disabled in Settings.")<lockMarkup(
 assert($("#app").innerHTML.includes("for-you-touch"));
 assert($("#app").innerHTML.includes(headerMark));
 console.log("PASS: v0.25 lock hint, compact branding and touch target");
+
+state.tab="Favorites";state.detail=null;state.reading=false;state.blockedTags=[];state.downloads=[];state.downloadsOpen=false;render();
+click({libraryView:"downloads"});assert(state.downloadsOpen);assert($("#app").innerHTML.includes("0 downloaded"));
+state.detail="01";render();const details26=$("#app").innerHTML;assert(details26.indexOf("data-read")<details26.indexOf('data-download="01"'));assert(details26.indexOf('data-download="01"')<details26.indexOf('data-fav="01"'));
+click({download:"01"});assert(state.downloadProgress);assert.equal(state.downloads.length,0);click({download:"01"});assert.equal(state.downloadProgress,null);assert.equal(state.downloads.length,0);
+click({download:"01"});clearTimeout(downloadTimer);state.downloadProgress.done=state.downloadProgress.total-1;tickDownload();assert(state.downloads.includes("01"));assert(load("downloads",[]).includes("01"));assert(downloadButton(data[0]).includes("Downloaded"));
+click({read:""});assert(state.reading);state.chrome=true;render();assert($("#app").innerHTML.includes("reader-heart"));
+const favoriteBefore=state.favorites.includes("01");click({fav:"01"});assert.equal(state.favorites.includes("01"),!favoriteBefore);
+click({mode:"scroll"});assert(settings.vertical);assert(load("settings",{}).vertical);click({back:""});click({read:""});assert(state.vertical);
+click({back:""});click({back:""});state.blockedTags=[data[0].tags[0]];render();assert(downloadsMarkup().includes("Hidden by blocked tags"));assert(!downloadsMarkup().includes('data-open="01"'));
+const savedPage26=state.positions["01"];deleteDownload("01");assert(!state.downloads.includes("01"));assert.equal(state.favorites.includes("01"),!favoriteBefore);assert.equal(state.positions["01"],savedPage26);
+console.log("PASS: v0.26 simulated offline library, cancellation, persistence, blocked downloads, deletion, reader heart and mode");
 `,ctx)

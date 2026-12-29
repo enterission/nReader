@@ -81,7 +81,14 @@ class ReaderApplication: Application(), ImageLoaderFactory {
         .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.18).build() }
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(128L*1024*1024).build() }
         .okHttpClient {
-            OkHttpClient.Builder()
+            newMediaClient()
+        }
+        .build()
+}
+
+/** Shared validated transport for streaming images and explicit private downloads. */
+internal fun newMediaClient():OkHttpClient =
+OkHttpClient.Builder()
                 .dispatcher(Dispatcher().apply{maxRequests=6;maxRequestsPerHost=4})
                 .followRedirects(false)
                 .followSslRedirects(false)
@@ -115,6 +122,3 @@ class ReaderApplication: Application(), ImageLoaderFactory {
                     }catch(e:IOException){response.close();throw e}
                 }
                 .build()
-        }
-        .build()
-}

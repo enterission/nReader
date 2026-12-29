@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.26 — Offline reading
+
+- Explicit per-gallery private downloads, progress, cancellation and complete-only publication. Favorites includes a Downloads library with storage totals, delete actions and hidden blocked entries.
+- Reuse downloaded metadata, cover and pages without network access; use local reading progress and favorites. Downloads never enter the public gallery, media storage, backup export or disposable image cache.
+- Download transport uses the same HTTPS/DNS/redirect, byte and image-size policy as streaming, with sequential paced transfers, rate-limit handling, private staging and storage limits.
+- Reader heart at the far right in both modes; direction arrow remains Swipe-only. Save the last selected Swipe/Scroll mode. Make Advanced search a compact bordered action.
+- VersionCode 29; unchanged application ID, release certificate configuration and release asset name. Native build, real-device offline and signed update verification remain pending. Provider terms for saving/distributing content must be verified before public release.
+
 ## v0.25 — Polish & Stability
 
 - Midnight Glow launch/lock logo, compact Home wordmark and For you chip; add App lock settings hint.

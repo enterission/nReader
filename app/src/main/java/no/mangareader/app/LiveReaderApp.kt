@@ -210,6 +210,40 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     val historyGrid=rememberLazyGridState()
     val tagsList=rememberLazyListState()
     val scope=rememberCoroutineScope()
+    val offline=remember(ctx.applicationContext){OfflineDownloads(ctx.applicationContext)}
+    val downloadsGrid=rememberLazyGridState()
+    var showDownloads by remember{mutableStateOf(false)}
+    var offlineReady by remember{mutableStateOf(false)}
+    var offlineScanned by remember{mutableStateOf(false)}
+    var downloads by remember{mutableStateOf(listOf<OfflineEntry>())}
+    var downloadJob by remember{mutableStateOf<Job?>(null)}
+    var downloadProgress by remember{mutableStateOf<OfflineProgress?>(null)}
+    var offlineNote by remember{mutableStateOf("")}
+    var offlineNoteId by remember{mutableStateOf<String?>(null)}
+    var confirmDownload by remember{mutableStateOf<ApiDetail?>(null)}
+    var confirmDelete by remember{mutableStateOf<OfflineEntry?>(null)}
+    var deleting by remember{mutableStateOf(false)}
+    LaunchedEffect(networkEnabled){
+        if(!networkEnabled){downloadJob?.cancel();confirmDownload=null;confirmDelete=null;return@LaunchedEffect}
+        try{downloads=offline.scan();offlineReady=true;offlineScanned=true}
+        catch(e:CancellationException){throw e}
+        catch(_:Exception){offlineReady=false;offlineScanned=true;offlineNote="Private download storage is unavailable."}
+    }
+    fun startDownload(d:ApiDetail){
+        if(!networkEnabled||!offlineReady||downloadProgress!=null||deleting||downloads.any{it.detail.gallery.id==d.gallery.id})return
+        val id=d.gallery.id
+        offlineNote="";offlineNoteId=id
+        downloadProgress=OfflineProgress(id,0,d.gallery.pageUrls.size)
+        downloadJob=scope.launch{
+            try{
+                val entry=offline.download(d){done,total->downloadProgress=OfflineProgress(id,done,total)}
+                downloads=listOf(entry)+downloads.filterNot{it.detail.gallery.id==id}
+                offlineNote="Available offline."
+            }catch(e:CancellationException){offlineNote="Download cancelled. No partial gallery kept.";throw e}
+            catch(e:Exception){offlineNote=(e as? OfflineFailure)?.message?:"Could not finish download. Check connection and storage."}
+            finally{downloadProgress=null;downloadJob=null}
+        }
+    }
     val keyboard=LocalSoftwareKeyboardController.current
     val focusManager=LocalFocusManager.current
     var feed by remember{mutableStateOf(Feed.TODAY)}
@@ -293,7 +327,25 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     val detailReturns=remember{mutableStateListOf<DetailSearchReturn>()}
     var restoreSearchOnce by remember{mutableStateOf(false)}
     val relatedReturns=remember{mutableStateListOf<RelatedReturn>()}
+    fun localDetail(id:String?)=downloads.firstOrNull{it.detail.gallery.id==id}?.detail
+    fun hiddenOffline(g:Gallery)=g.tagIds.any{id->blockedTags.any{it.id==id}}
     fun clearDetail(){selectedId=null;detail=null;pendingRead=false;selectedThumbnail=null;previewGallery=null;detailError=""}
+    fun removeDownload(entry:OfflineEntry){
+        if(deleting||downloadProgress!=null)return
+        deleting=true
+        val id=entry.detail.gallery.id
+        scope.launch{
+            try{
+                offline.remove(id)
+                downloads=downloads.filterNot{it.detail.gallery.id==id}
+                relatedReturns.clear();detailReturns.clear()
+                if(selectedId==id){reading=false;clearDetail()}
+                offlineNote="Download removed.";offlineNoteId=id
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){offlineNote="Could not remove download.";offlineNoteId=id}
+            finally{deleting=false}
+        }
+    }
     fun closeDetail(){
         while(relatedReturns.isNotEmpty()){
             val previous=relatedReturns.removeAt(relatedReturns.lastIndex)
@@ -478,7 +530,11 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         }
     }
     fun savePosition(id:String,value:Int){if(settings.saveHistory&&positions[id]!=value){positions[id]=value;prefs.edit().putInt("position_"+id,value).apply()}}
-    fun showDetail(g:Gallery,read:Boolean=false){randomJob?.cancel();pendingRead=read;detailList=LazyListState();selectedThumbnail=g.thumbnailUrl;previewGallery=g;selectedId=g.id}
+    fun showDetail(g:Gallery,read:Boolean=false){
+        randomJob?.cancel();pendingRead=read;detailList=LazyListState();selectedThumbnail=g.thumbnailUrl;previewGallery=g;selectedId=g.id
+        // Do not require a network round trip for a completed local copy.
+        localDetail(g.id)?.let{if(hiddenOffline(it.gallery)){previewGallery=null;detail=null}else selectedThumbnail=it.gallery.thumbnailUrl}
+    }
     fun randomManga(activeFilters:CatalogFilters){
         if(randomBusy||loading||tab!=Destination.SEARCH||!networkEnabled)return
         keyboard?.hide();focusManager.clearFocus()
@@ -545,8 +601,8 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         }
     }
     // Saved rows render independently of a successful home catalog.
-    LaunchedEffect(networkEnabled,tab,cdn==null){
-        if(networkEnabled&&cdn==null&&(tab==Destination.FAVORITES||tab==Destination.HISTORY)){
+    LaunchedEffect(networkEnabled,tab,cdn==null,showDownloads){
+        if(networkEnabled&&cdn==null&&((tab==Destination.FAVORITES&&!showDownloads)||tab==Destination.HISTORY)){
             try{cdn=api.cdnConfig()}catch(e:CancellationException){throw e}catch(_:Exception){}
         }
     }
@@ -617,9 +673,18 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         }catch(e:CancellationException){throw e}catch(e:Exception){tagsError=(e as? ApiException)?.message?: "Could not load tags."}
         finally{tagsLoading=false}
     }
-    LaunchedEffect(selectedId,detailRetry,networkEnabled){
-        if(!networkEnabled)return@LaunchedEffect
+    LaunchedEffect(selectedId,detailRetry,networkEnabled,offlineScanned){
+        if(!networkEnabled||!offlineScanned)return@LaunchedEffect
         val id=selectedId
+        if(id!=null){
+            val local=localDetail(id)
+            if(local!=null){
+                detailError=""
+                if(hiddenOffline(local.gallery)){detail=null;previewGallery=null;detailError="This gallery is hidden by blocked tags.";pendingRead=false}
+                else{detail=local;if(pendingRead){begin(local.gallery);pendingRead=false}}
+                return@LaunchedEffect
+            }
+        }
         if(id!=null&&detail?.gallery?.id==id)return@LaunchedEffect
         detail=null;detailError=""
         if(id!=null){
@@ -629,7 +694,20 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     fun openSavedTagView(view:SavedTagView){savedTagView=view;browseAll=false;tagDraft="";tagLetter="All";tagInputReady=false;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     fun closeTagBrowser(){savedTagView=SavedTagView.NONE;browseAll=false;tagDraft="";tagLetter="All";tagPage=1;tagInputReady=false;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     BackHandler(enabled=reading||selectedId!=null||tab!=Destination.HOME||personalOpen){
-        if(reading)reading=false else if(selectedId!=null){closeDetail()}else if(tab==Destination.TAGS&&builderSnapshot!=null)cancelBuilder()else if(tab==Destination.TAGS&&(showTagList||savedTagView!=SavedTagView.NONE))closeTagBrowser()else if(tab==Destination.SEARCH)closeSearch()else if(tab==Destination.HOME&&personalOpen)personalOpen=false else activate(Destination.HOME)
+        if(reading)reading=false else if(selectedId!=null){closeDetail()}else if(tab==Destination.TAGS&&builderSnapshot!=null)cancelBuilder()else if(tab==Destination.TAGS&&(showTagList||savedTagView!=SavedTagView.NONE))closeTagBrowser()else if(tab==Destination.SEARCH)closeSearch()else if(tab==Destination.FAVORITES&&showDownloads)showDownloads=false else if(tab==Destination.HOME&&personalOpen)personalOpen=false else activate(Destination.HOME)
+    }
+    confirmDownload?.let{candidate->
+        AlertDialog(onDismissRequest={confirmDownload=null},containerColor=PANEL,shape=RoundedCornerShape(10.dp),
+            title={Text("Download for offline reading?")},
+            text={Text("Save ${candidate.gallery.pages} pages privately on this device. Download only material you have permission to save. Keep nReader open until finished. Downloads are removed if you uninstall the app.")},
+            confirmButton={VelvetAction("Download",{confirmDownload=null;startDownload(candidate)},primary=true,compact=true)},
+            dismissButton={VelvetAction("Cancel",{confirmDownload=null},compact=true)})
+    }
+    confirmDelete?.let{entry->
+        AlertDialog(onDismissRequest={confirmDelete=null},containerColor=PANEL,shape=RoundedCornerShape(10.dp),
+            title={Text("Delete download?")},text={Text("Remove ${storageLabel(entry.bytes)} from this device? Favorites and reading progress are kept.")},
+            confirmButton={VelvetAction("Delete",{confirmDelete=null;removeDownload(entry)},destructive=true,compact=true)},
+            dismissButton={VelvetAction("Cancel",{confirmDelete=null},compact=true)})
     }
     if(showSettings){
         SettingsScreen({showSettings=false},{clearHistory()},disconnect=if(api.hasApiKey)disconnect else null,syncBusy=syncBusy,accountSync={
@@ -637,7 +715,8 @@ private data class TagUse(val tag:ApiTag,val count:Int)
 
         },onConnectApi=connect,onOfflineDemo=offlineDemo,connectionNote=connectionNote);return
     }
-    val d=detail?.takeIf{it.gallery.id==selectedId}
+    val localSelected=localDetail(selectedId)?.takeUnless{hiddenOffline(it.gallery)}
+    val d=localSelected?:detail?.takeIf{it.gallery.id==selectedId&&!hiddenOffline(it.gallery)}
     if(selectedId!=null){
         if(d==null) {
             val preview=previewGallery?.takeIf{it.id==selectedId&&(blockedTags.isEmpty()||it.tagIds.isNotEmpty())&&it.tagIds.none{id->blockedTags.any{it.id==id}}&&detailError!="This gallery is hidden by blocked tags."}
@@ -652,7 +731,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                     }else CircularProgressIndicator()
                 }
             }
-        }else if(reading)ReaderScreen(d.gallery,if(settings.saveHistory) d.gallery.resumePage(positions) else 0,{savePosition(d.gallery.id,it)},{reading=false})
+        }else if(reading)ReaderScreen(d.gallery,if(settings.saveHistory) d.gallery.resumePage(positions) else 0,{savePosition(d.gallery.id,it)},{reading=false},d.gallery.id in favIds,{favorite(d.gallery)})
         else DetailScreen(d.gallery,d.gallery.id in favIds,if(settings.saveHistory)positions[d.gallery.id]?:0 else 0,
             {closeDetail()},{favorite(d.gallery)},{begin(d.gallery)},{t->
                 if(blockedTags.none{it.id==t.id}){
@@ -667,6 +746,17 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                         if(relatedReturns.size>=12)relatedReturns.removeAt(0)
                         relatedReturns.add(RelatedReturn(d,detailList));showDetail(next)
                     },{favorite(it)})
+                },
+                downloadAction={
+                    val entry=downloads.firstOrNull{it.detail.gallery.id==d.gallery.id}
+                    val active=downloadProgress?.id==d.gallery.id
+                    DownloadControl(entry!=null,active,networkEnabled&&offlineReady&&!deleting&&(downloadProgress==null||active)){
+                        when{active->downloadJob?.cancel();entry!=null->confirmDelete=entry;else->confirmDownload=d}
+                    }
+                },
+                downloadStatus={
+                    DownloadStatus(downloadProgress?.takeIf{it.id==d.gallery.id},
+                        if(offlineNoteId==d.gallery.id)offlineNote else if(localSelected!=null)"Downloaded · Available offline" else "",{downloadJob?.cancel()})
                 })
         return
     }
@@ -831,12 +921,31 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                     if(builder)TagBuilderActions(included.size+excluded.size,{included=emptyList();excluded=emptyList()},{applySearch()})
                 }
                 Destination.FAVORITES->{
-                    val ordered=remember(saved,cdn){saved.mapNotNull{runCatching{savedGallery(it,cdn)}.getOrNull()}}
-                    FavoriteSortBar(favoriteSort,ordered.size){favoriteSort=it;prefs.edit().putString("favorite_sort",it.name).apply();scope.launch{favoritesGrid.scrollToItem(0)}}
-                    val sorted=remember(ordered,favoriteSort,history){sortFavorites(ordered,favoriteSort,history.map{it.optString("id")})}
-                    GalleryGrid(sorted,favIds,positions,{showDetail(it)},{favorite(it)},"No favorites yet",onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=favoritesGrid)
+                    LibrarySections(showDownloads,downloads.size){showDownloads=it}
+                    if(showDownloads){
+                        val visible=downloads.filterNot{hiddenOffline(it.detail.gallery)}
+                        val hidden=downloads.filter{hiddenOffline(it.detail.gallery)}
+                        OfflineStorageTotal(downloads)
+                        DownloadStatus(downloadProgress,offlineNote,{downloadJob?.cancel()},showCancel=true)
+                        if(!offlineReady&&offlineNote.isBlank())Text("Checking private downloads…",color=MUTED,modifier=Modifier.padding(8.dp))
+                        GalleryGrid(visible.map{it.detail.gallery},favIds,positions,{showDetail(it)},{favorite(it)},"No visible downloads yet",
+                            footer={if(hidden.isNotEmpty())OfflineHiddenDownloads(hidden){if(!deleting&&downloadProgress==null)confirmDelete=it}},
+                            onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=downloadsGrid,
+                            onDeleteDownload={g->if(!deleting&&downloadProgress==null)confirmDelete=downloads.firstOrNull{it.detail.gallery.id==g.id}})
+                    }else{
+                        val ordered=remember(saved,cdn,downloads,blockedTags){saved.mapNotNull{row->
+                            val local=localDetail(row.optString("id"))
+                            if(local!=null)local.gallery.takeUnless{hiddenOffline(it)} else runCatching{savedGallery(row,cdn)}.getOrNull()
+                        }}
+                        FavoriteSortBar(favoriteSort,ordered.size){favoriteSort=it;prefs.edit().putString("favorite_sort",it.name).apply();scope.launch{favoritesGrid.scrollToItem(0)}}
+                        val sorted=remember(ordered,favoriteSort,history){sortFavorites(ordered,favoriteSort,history.map{it.optString("id")})}
+                        GalleryGrid(sorted,favIds,positions,{showDetail(it)},{favorite(it)},"No favorites yet",onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=favoritesGrid)
+                    }
                 }
-                Destination.HISTORY->GalleryGrid(remember(history,cdn){history.mapNotNull{runCatching{savedGallery(it,cdn)}.getOrNull()}},favIds,positions,{showDetail(it)},{favorite(it)},"No reading history yet",onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=historyGrid)
+                Destination.HISTORY->GalleryGrid(remember(history,cdn,downloads,blockedTags){history.mapNotNull{row->
+                    val local=localDetail(row.optString("id"))
+                    if(local!=null)local.gallery.takeUnless{hiddenOffline(it)} else runCatching{savedGallery(row,cdn)}.getOrNull()
+                }},favIds,positions,{showDetail(it)},{favorite(it)},"No reading history yet",onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=historyGrid)
             }
         }
     }

@@ -1,8 +1,18 @@
-# nReader — v0.25
+# nReader — v0.26
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Guest mode is the default when no personal API key is stored; public access depends on the provider and the user's connection.
 
-## Current version — v0.25 (Android and offline preview)
+## Current version — v0.26 (Android and offline preview)
+
+- **Offline reading:** Download one authorized gallery at a time from Details. The download button is between Read/Continue and Favorite. It shows progress, can cancel, and becomes a green check only when all pages and local metadata are present. Keep the app foregrounded and unlocked; interruption cancels the transfer.
+- **Favorites → Downloads:** Same gallery grid and local reading position, private storage totals, individual deletion (long press or completed check). Blocked downloaded entries stay on disk but hide their cover/title and remain deletable. Deleting a download does not delete its favorite or history.
+- **Privacy:** Downloads live in Android's application-private `noBackupFilesDir/offline_galleries_v1`, never MediaStore/external storage. They are independent from cache clearing and excluded from export/backup; uninstall or clearing app data removes them. Android sandbox and device security apply; this is not an additional encrypted vault.
+- Download guardrails: explicit consent, one title at a time, sequential requests with a 750 ms gap, no background service or notification, no credentials in media requests, no redirects, no untrusted local destinations, limited response size and image dimensions. Limits: 32 MiB per page, 1 GiB image data per gallery, 4 GiB total private download budget, 100 MiB free-space reserve. No automatic download retries. A failed attempt does not become an available gallery.
+- **Reader:** Favorite heart rightmost in both modes; Swipe/Scroll setting persists across titles and restarts. Advanced search gains a subtle outlined surface; compact layout retained.
+- Android versionCode **29**, same app ID, permanent release signing and `nReader.apk`. Use the signed release artifact for all update tests. The HTML preview simulates offline downloads with fictional metadata; native tests and a physical-device test are mandatory. See [RELEASE-v0.26.md](RELEASE-v0.26.md).
+- The provider's current rules for offline storage and public distribution could not be verified during this development pass. Download only if authorized; verify terms and content rights before any public distribution.
+
+## v0.25 (Android and offline preview)
 
 - **Polish & Stability:** Midnight Glow launcher icon with the readable nReader wordmark, almost-black plum gradient and no underline. Adaptive icon uses a smaller safe-area composition; larger signature on the lock screen, compact aligned Home wordmark and 44 dp For you hit area with a smaller visual chip. App-lock hint appears directly below App locked; security policy and lower Unlock action unchanged.
 - Favorite and Blocked tags are now mutually exclusive. Blocking removes the star; the star is disabled until unblocked. Legacy saved/imported overlapping tags are normalized with block taking priority. No unrelated data is removed; existing backup format and application ID are preserved.

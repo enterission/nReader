@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -178,7 +179,7 @@ import androidx.compose.ui.unit.sp
     }
 }
 @Composable private fun FlatFilterAction(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,onClick:()->Unit,enabled:Boolean=true){
-    Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clickable(enabled=enabled,role=Role.Button,onClick=onClick),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+    Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clip(VELVET_RADIUS).background(Color(0xFF161219)).border(1.dp,if(enabled)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS).clickable(enabled=enabled,role=Role.Button,onClick=onClick).padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Icon(icon,null,tint=if(enabled)ACCENT else MUTED,modifier=Modifier.size(20.dp))
         Text(label,color=if(enabled)ACCENT else MUTED,fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
         Icon(Icons.Outlined.ChevronRight,null,tint=MUTED,modifier=Modifier.size(19.dp))

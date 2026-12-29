@@ -166,3 +166,23 @@ Additional references:
 - OkHttp advisory: https://github.com/advisories/GHSA-3cqm-mf7h-prrj
 - Okio advisory: https://github.com/advisories/GHSA-w33c-445m-f8w7
 - GitHub Actions secure use: https://docs.github.com/en/actions/reference/security/secure-use
+
+
+## Offline downloads (v0.26)
+
+Offline image files and a bounded metadata manifest are held exclusively in
+`Context.noBackupFilesDir/offline_galleries_v1`. No shared-media APIs, storage
+permissions, public file provider, public notifications or backup export are added.
+All new image requests use the shared guarded media transport; no credentials
+are transmitted to CDN URLs. Only explicit authorized per-gallery downloads are
+accepted. Staging folders use generated IDs; completed directories appear only
+after an atomic same-filesystem rename. Invalid or incomplete copies must not
+be presented as available; abandoned staging is cleaned on next active scan.
+Per-page and per-gallery quotas, a total quota, free-space reserve, one-job gate,
+cancellation, sequential pacing and Retry-After handling bound resource use.
+An explicit retry can replace an unreadable damaged copy. Files are subject to
+Android's sandbox/device security; this feature does not claim app-level
+encryption or protection from root access. Existing app lock and backup policy
+are unchanged. Uninstall/clear app data removes downloads. No new third-party
+dependencies. Real-device tests, provider permission assessment, and review of
+the release dependency report remain outstanding before public distribution.

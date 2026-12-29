@@ -277,7 +277,7 @@ class MainActivity : FragmentActivity() {
     val selected = detail
     if (selected != null && reading) {
         ReaderScreen(selected, if(settings.saveHistory) selected.resumePage(positions) else 0,
-            { savePosition(selected.id,it) }, { reading = false })
+            { savePosition(selected.id,it) }, { reading = false },selected.id in favorites,{toggleFavorite(selected)})
         return
     }
     if (selected != null) {
@@ -400,7 +400,7 @@ class MainActivity : FragmentActivity() {
     onOpen: (Gallery)->Unit, onFavorite: (Gallery)->Unit, empty: String="No matching titles",
     footer: (@Composable ()->Unit)? = null,
     onRead: ((Gallery)->Unit)?=null, onMark: ((Gallery,Boolean)->Unit)?=null,
-    onNearEnd:(()->Unit)?=null,gridState:LazyGridState=rememberLazyGridState()) {
+    onNearEnd:(()->Unit)?=null,gridState:LazyGridState=rememberLazyGridState(),onDeleteDownload:((Gallery)->Unit)?=null) {
     val settings=LocalReaderSettings.current
     if(galleries.isEmpty() && footer==null) {
         Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) { Text(empty,color=MUTED) }
@@ -419,6 +419,7 @@ class MainActivity : FragmentActivity() {
             VelvetMenuRow(if(chosen.completed(positions))"Read again" else if(positions.containsKey(chosen.id))"Continue reading" else "Read",Icons.Outlined.MenuBook,{menu=null;if(onRead!=null)onRead(chosen)else onOpen(chosen)},ACCENT)
             VelvetMenuRow("View details",Icons.Outlined.Info,{menu=null;onOpen(chosen)})
             VelvetMenuRow(if(chosen.id in favorites)"Remove favorite" else "Add favorite",Icons.Outlined.FavoriteBorder,{menu=null;onFavorite(chosen)})
+            if(onDeleteDownload!=null)VelvetMenuRow("Delete download",Icons.Outlined.Delete,{menu=null;onDeleteDownload(chosen)},EXCLUDE_COLOR)
             if(settings.saveHistory&&onMark!=null){
                 VelvetMenuRow("Mark as completed",Icons.Outlined.CheckCircle,{menu=null;onMark(chosen,true)},VELVET_GREEN)
                 VelvetMenuRow("Mark as unread",Icons.Outlined.Refresh,{menu=null;onMark(chosen,false)})
@@ -532,7 +533,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
 @Composable internal fun DetailScreen(g: Gallery, favorite: Boolean, position: Int, back:()->Unit,
     toggle:()->Unit, read:()->Unit, onTag:(ApiTag)->Unit, completed:Boolean=false,
     metadata:List<ApiTag> = demoDetailTags(g),listState:LazyListState=rememberLazyListState(),loading:Boolean=false,failure:String="",retry:(()->Unit)?=null,hasProgress:Boolean=position>0,restart:(()->Unit)?=null,
-    relatedContent:(@Composable ()->Unit)?=null) {
+    relatedContent:(@Composable ()->Unit)?=null,downloadAction:(@Composable ()->Unit)?=null,downloadStatus:(@Composable ()->Unit)?=null) {
     val clipboard=LocalClipboardManager.current
     val validId=g.id.removePrefix("net:")
     var copied by remember(g.id){mutableStateOf(false)}
@@ -555,14 +556,16 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
                         Cover(g,Modifier.matchParentSize(),showTitle=false,fit=true)
                     }
                     Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                        Button(onClick=read,shape=RoundedCornerShape(5.dp),enabled=ready,modifier=Modifier.weight(1f).heightIn(min=48.dp)){
+                        Button(onClick=read,shape=RoundedCornerShape(5.dp),enabled=ready,contentPadding=PaddingValues(horizontal=8.dp,vertical=8.dp),modifier=Modifier.weight(1f).heightIn(min=48.dp)){
                             Icon(Icons.Outlined.MenuBook,null);Spacer(Modifier.width(7.dp))
-                            Text(if(completed)"Read again" else if(hasProgress)"Continue · page ${position+1}" else "Read")
+                            Text(if(completed)"Read again" else if(hasProgress)if(downloadAction!=null)"Continue · ${position+1}" else "Continue · page ${position+1}" else "Read",maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
-                        OutlinedButton(onClick=toggle,enabled=!loading&&failure.isBlank(),shape=RoundedCornerShape(5.dp),modifier=Modifier.heightIn(min=48.dp)){
+                        downloadAction?.invoke()
+                        OutlinedButton(onClick=toggle,enabled=!loading&&failure.isBlank(),shape=RoundedCornerShape(5.dp),contentPadding=PaddingValues(0.dp),modifier=Modifier.size(48.dp)){
                             Icon(if(favorite)Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,if(favorite)"Remove favorite" else "Add favorite")
                         }
                     }
+                    downloadStatus?.invoke()
                 }
                 item {
                     Column(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
@@ -633,7 +636,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
 }
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable internal fun ReaderScreen(g: Gallery, initial: Int, onPage:(Int)->Unit, back:()->Unit) {
+@Composable internal fun ReaderScreen(g: Gallery, initial: Int, onPage:(Int)->Unit, back:()->Unit,favorite:Boolean=false,onFavorite:(()->Unit)?=null) {
     val settings=LocalReaderSettings.current
     val pageCount=if(g.live)g.pageUrls.size else g.pages
     if(pageCount<=0)return
@@ -700,6 +703,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
         val target=page.coerceIn(0,pageCount-1)
         pendingAnchor=target
         mode=mode.change(toVertical,target,pageCount)
+        settings.vertical=toVertical;settings.save()
         page=target;slide=target.toFloat();sliding=false;controlActivity++
         zoom=1f;offset=Offset.Zero
     }
@@ -803,7 +807,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
         }
         if(chrome){
             Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(6.dp).fillMaxWidth(),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 Surface(color=BG.copy(alpha=.90f),shape=RoundedCornerShape(9.dp)){
                     IconButton(onClick=back,modifier=Modifier.size(48.dp)){Icon(Icons.Filled.ArrowBack,"Back",tint=Color.White)}
                 }
@@ -815,8 +819,13 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
                     }
                 }
                 if(!vertical)Surface(color=Color(0xF0211B26),shape=RoundedCornerShape(9.dp)){
-                    IconButton(onClick={controlActivity++;rtl=!rtl;settings.rtl=rtl;settings.save()},modifier=Modifier.size(48.dp)){
+                    IconButton(onClick={controlActivity++;rtl=!rtl;settings.rtl=rtl;settings.save()},modifier=Modifier.size(44.dp)){
                         Icon(if(rtl)Icons.Filled.ArrowForward else Icons.Filled.ArrowBack,if(rtl)"Swipe right for next page" else "Swipe left for next page",tint=ACCENT)
+                    }
+                }
+                if(onFavorite!=null)Surface(color=Color(0xF0211B26),shape=RoundedCornerShape(9.dp)){
+                    IconButton(onClick={controlActivity++;onFavorite()},modifier=Modifier.size(44.dp)){
+                        Icon(if(favorite)Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,if(favorite)"Remove favorite" else "Add favorite",tint=ACCENT)
                     }
                 }
             }
@@ -843,7 +852,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
 
 @Composable private fun ReaderMode(label:String,selected:Boolean,onClick:()->Unit){
     Box(Modifier.heightIn(min=44.dp).clip(VELVET_RADIUS).background(if(selected)Color(0xFF503044) else Color.Transparent)
-        .clickable(role=androidx.compose.ui.semantics.Role.Button,onClick=onClick).padding(horizontal=12.dp),contentAlignment=Alignment.Center){
+        .clickable(role=androidx.compose.ui.semantics.Role.Button,onClick=onClick).padding(horizontal=9.dp),contentAlignment=Alignment.Center){
         Text(label,color=if(selected)Color(0xFFF0B1D2) else MUTED,fontSize=12.sp,fontWeight=FontWeight.Medium)
     }
 }
