@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.18 — Velvet Noir refinement and responsiveness
+
+- Compact masthead, unified Search bar, flat language and page presets, collapsible custom range, compact filter footer and gallery gaps; Random uses current draft filters.
+- No initial empty Search request, retain matching loaded results, coalesce catalog stages, cancel inactive screens and optional metadata, parse larger API responses on a background dispatcher; reuse known random totals and sample at most three distinct pages.
+- Immediate validated list preview in Details, disabled actions until verified details, retry for failed details/covers/reader pages, and independent local favorites/history display.
+- Focal-point pinch and double-tap zoom, pan, reset on page change; bounded zoom image upgrade and reduced adjacent composition when zoomed.
+- Narrow tag-builder rows and settings layout wrap as necessary; API setup fields before help; duplicate position writes avoided.
+- VersionCode 21; storage, credentials, Guest throttle, network/media validation and backup schema unchanged. HTML and mocked tests pass; native build, zoom and real network performance require CI and device verification.
+
+## v0.17 — Reader experience and responsiveness
+
+- Prioritize catalog before optional language metadata; bounded short-lived per-client memory cache for gallery pages, detail and tags; explicit retry clears browse cache. Same-query results stay visible during refresh.
+- Cancellable API requests use the existing OkHttp dependency, with fixed official origin, no redirects, bounded bodies, guest pacing and rate-limit backoff. No changes to account-key handling, private sync or media URL validation.
+- Detail cover uses cached thumbnail immediately, replaces it only on successful full-image load, and displays an explicit unavailable state if both fail.
+- Full-viewport, top-aligned aspect-preserving swipe; natural page height for scroll with validated optional dimensions and decoded image ratio; one adjacent swipe page rather than two to reduce resource use.
+- Direct language bar for search, keeping query, selected tags and ranking; live API uses single-language server-side filters. Offline preview demonstrates interactions using sample data.
+- Preserves favorite/history storage, all settings and backup format; includes the two user-reported v0.16 GitHub fixes. VersionCode 20. Test on-device after a compatible signed update; export a local backup before uninstalling a mismatched debug APK.
+- Preview and mocked PC suites plus 16 Python tests pass. Native tests are included; actual compilation, live fallback, and performance improvements are unverified until CI/device testing.
+
 ## v0.16 — Guest mode and refined detail metadata
 
 - Live public Guest mode is the default when no saved API key is available. API connection is optional in Settings. Saved keys remain encrypted, restored automatically, and used only for appropriate API requests. Guest mode cannot access account favorites endpoints or execute sync. Disconnect returns to Guest mode while preserving local data.

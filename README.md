@@ -1,8 +1,29 @@
-# nReader — v0.16
+# nReader — v0.18
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Guest mode is the default when no personal API key is stored; public access depends on the provider and the user's connection.
 
-## Current version — v0.16 (Android and offline preview)
+## Current version — v0.18 (Android and offline preview)
+
+- Compact Home/Search chrome, 6 dp gallery margins, flat language bar, one-row page presets on normal screens, custom range collapsed by default, and fixed Reset / Apply filters footer. Random uses the draft filters for that selection, without silently changing the displayed search state. Smaller screens and enlarged text can wrap into two rows.
+- Opening Search alone performs no catalog request. Matching loaded queries reuse the existing list; navigation cancels nonessential catalog/tag work and optional flag metadata gives way to foreground requests. The Home first page may refresh on return after 90 seconds; the existing per-client memory caches remain bounded. Shared API stages recheck their cache under a cancellable mutex. Catalog, detail, tag and CDN parsing run off the UI thread. Guest pacing, fixed HTTPS origin and account gates are unchanged.
+- Known, already-visible catalog thumbnails/titles appear immediately in Details while metadata loads. Read and favorite changes stay disabled until the detail response is validated; blocked results are not displayed. Image and detail failures have explicit retry controls; favorites/history display local metadata even if the catalog failed, and can resolve CDN configuration independently.
+- Reader: focal-point pinch and double-tap zoom, 1–4× scale, pan while zoomed, reset on page change, bounded higher-resolution decode for only the active zoomed image, and one adjacent Swipe page with adjacent composition suppressed during zoom. Scroll remains lazy; no bulk prefetch or new persistent cache. Physical gesture behavior, image resolution and performance require device verification.
+- Narrow tag-builder rows wrap actions under the name/count; Settings categories are denser, lock delay choices wrap when needed, and optional key entry appears before its collapsible instructions. Automatic updates give the initial catalog priority, with a delayed fallback. No data-format changes.
+- Android versionCode **21**, same applicationId, preference names, encryption identifiers and backup schema. Source and offline preview regression checked; CI compilation and live Android/API validation are required. The 390 px offline preview uses only fictional data and the old local PC diagnostic remains distinct.
+
+## Retained v0.17 features
+
+- The user-built v0.16 APK passed its GitHub build and the user confirmed that Guest browsing and reading worked on their Android phone. Reported issues: slower initial catalog, missing large cover and excessive reader margins.
+- Public catalog and CDN are requested before optional language metadata. Browse, detail and tag responses use bounded, session-only LRU caches (45 seconds for catalog pages, two minutes for details and tags; up to 16/6/12 entries). Language mapping is cached per connection for 15 minutes. Identical-query refresh keeps valid existing results visible; different queries clear old results. Explicit retry clears the browse/tag cache.
+- Reuse the existing Coil image cache and validated catalog thumbnail. On the detail screen, display the thumbnail immediately and replace it only when the larger cover loads successfully. If both fail, indicate that the cover is unavailable. No validation restrictions were relaxed.
+- Swipe uses the full available reader viewport with aspect-preserving, top-aligned images. Scroll uses optional provider dimensions and then actual decoded aspect ratios instead of a fixed page ratio. Keep stable observed ratios during the reading session. Only one nearby Swipe page is composed on either side; no bulk downloads or prefetching.
+- Direct All / EN / JP / CN search language bar shares filter state with the existing filter sheet. It submits the selected language through the existing server-side predicate, preserving the title/tag/artist/group query and ranking. Preview and demo are fictional.
+- The existing OkHttp dependency now handles cancellable API calls. Keep the fixed HTTPS API origin, headers, no redirects, bounded response body, timeouts, guest pacing, 429 backoff, and account endpoint gating. Superseded calls are canceled; no stale result is published. Native provider compatibility still needs device testing.
+- Incorporates both user-reported GitHub fixes: TagUi padding overload and the pinned tag search with 6 dp register spacing. Android versionCode 20, same application ID and preference names, same backup schema and credential identifiers. No migration of personal data or new permanent API cache.
+- Favorites have no time-based expiry. Normal closure, reboot, and image-cache clearing do not remove favorites. In-place updates need the same application ID and signing certificate. GitHub-hosted debug runners can create different signing certificates; **export a backup (Settings > Backup > Export) before removing or replacing a test build**. Import the backup after installation if necessary. Keep the backup private: it includes favorites and reading history but excludes credentials and app-lock settings.
+- The 390 px HTML preview demonstrates the language bar and edge-to-edge sample reader, not real image/CDN behavior or performance. Example update is v0.18. The legacy PC diagnostic remains unchanged. Native compilation, actual cover fallback and performance need confirmation in GitHub and on-device.
+
+## Retained v0.16 features
 
 - Guest mode starts with the live public catalog, using no Authorization header. Settings > API connection > Connect API key is optional. A previously saved key is restored automatically; account sync requires a key and explicit opt-in. The app does not treat a saved key as proof of authentication. Disconnect returns to Guest mode without deleting local favorites or history.
 - Guest JSON requests are serialized with a two-second minimum interval between request starts as an initial conservative client-side policy. HTTP 401/403 are reported without bypass or credentialless fallback; HTTP 429 retains the prior cooldown. Provider limits may be lower.
@@ -58,7 +79,7 @@ Replace OWNER/REPOSITORY with the actual public GitHub owner and repository name
 
 - Create a production keystore privately using Android Studio's Generate Signed Bundle / APK flow. Keep the keystore and its password outside the repository and back them up securely. Do not send them to anyone. This project does not generate or contain a production signing key.
 - Android Studio can sign an APK itself. If using Gradle directly, provide the four private environment variables `MANGAREADER_KEYSTORE` (absolute path), `MANGAREADER_STORE_PASSWORD`, `MANGAREADER_KEY_ALIAS`, `MANGAREADER_KEY_PASSWORD` via a secure local workflow. Do not type secrets into public scripts or commit them. A partial configuration fails; with no signing configuration Gradle's normal release output is unsigned, not debug-signed. Verify the file rather than assuming it is signed.
-- Keep applicationId `no.mangareader.app`, use the same production signing certificate and increase versionCode on each public update (v0.16 = 19). An APK signed with a debug key cannot normally upgrade in place to a release APK signed with a different key. Avoid uninstalling if it would lose data; test this before public distribution.
+- Keep applicationId `no.mangareader.app`, use the same production signing certificate and increase versionCode on each public update (v0.18 = 21). An APK signed with a debug key cannot normally upgrade in place to a release APK signed with a different key. Avoid uninstalling if it would lose data; test this before public distribution.
 - Verify the signed release with the Android SDK build-tools `apksigner verify --verbose --print-certs` and review the security release gate in SECURITY.md. Rename only the verified release APK to MangaReader.apk before attaching it to a GitHub Release.
 - GitHub's CI builds a debug test APK only, never a public signed release. Do not distribute its debug artifact as the production app.
 
@@ -161,9 +182,11 @@ On first app launch, Guest mode opens automatically unless a saved key can be re
 
 Minimum Android 8.0 (API 26). Debug build is for testing only; optional local production signing and release configuration are outlined above. No Google Play setup.
 
-If this project is pushed into an independent GitHub repository, the included GitHub Actions workflow builds and uploads a debug APK. The user has created their repository and verified a v0.11 debug build; v0.16 still needs a new CI run.
+If this project is pushed into an independent GitHub repository, the included GitHub Actions workflow builds and uploads a debug APK. The user has created their repository and verified a v0.11 debug build; v0.18 needs a new CI run.
 
 ## Validation note
+
+For v0.17, the Node preview regression suite (including the direct language filter), the older mocked PC UI suite and 16 mocked Python router tests passed. Added native tests for cache expiry, LRU, session isolation and valid page ratios. Native build and real API/device behavior must be verified in GitHub and on the phone. User-reported v0.16 build and Guest browsing/reading were successful. No live API calls or media were fetched during the v0.17 development session.
 
 For v0.16, the Node preview and older mocked PC UI regression tests and 16 mocked Python tests passed. New native unit tests cover absent authorization and guest account endpoint gating; they require the Android CI build. No actual API response body, media, Android installation or rendered browser UI was accessed here.
 

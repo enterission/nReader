@@ -42,21 +42,22 @@ internal val LINE = Color(0xFF382E41)
 internal val INK = Color(0xFFF1EDF4)
 
 @Composable internal fun EditorialHeader(destination:Destination,subtitle:String,onSearch:()->Unit,onCloseSearch:()->Unit,onSettings:()->Unit,builderOpen:Boolean=false,onBuilderBack:()->Unit={},tagBrowserOpen:Boolean=false,onTagBrowserBack:()->Unit={}) {
+    if(destination==Destination.SEARCH)return
     Surface(color=BG,modifier=Modifier.fillMaxWidth()) {
-        Row(Modifier.statusBarsPadding().height(56.dp).padding(start=10.dp,end=5.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.statusBarsPadding().height(48.dp).padding(start=10.dp,end=5.dp),verticalAlignment=Alignment.CenterVertically) {
             if(tagBrowserOpen&&!builderOpen&&destination==Destination.TAGS)
                 IconButton(onClick=onTagBrowserBack,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.ArrowBack,"Back to Tags",tint=ACCENT)}
             if(destination==Destination.HOME) {
-                Image(painterResource(R.drawable.mangareader_icon_foreground),contentDescription=null,modifier=Modifier.size(39.dp))
+                Image(painterResource(R.drawable.mangareader_icon_foreground),contentDescription=null,modifier=Modifier.size(30.dp))
                 Column(Modifier.weight(1f)){
                     Text(buildAnnotatedString {
                         withStyle(SpanStyle(color=ACCENT)){append("n")}
                         append("Reader")
-                    },color=INK,fontSize=24.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.8).sp)
+                    },color=INK,fontSize=20.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.8).sp)
                     if(subtitle.startsWith("Offline"))Text(subtitle,fontSize=10.sp,color=MUTED,maxLines=1)
                 }
             } else Text(if(builderOpen)"Build your search" else if(tagBrowserOpen&&destination==Destination.TAGS)"Browse tags" else destination.label,
-                color=INK,fontWeight=FontWeight.Bold,fontSize=22.sp,letterSpacing=(-0.4).sp,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                color=INK,fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=(-0.4).sp,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
             if(builderOpen)IconButton(onClick=onBuilderBack){Icon(Icons.Outlined.Close,"Cancel tag selection",tint=INK,modifier=Modifier.size(22.dp))}
             else if(destination!=Destination.SEARCH)IconButton(onClick=onSearch){Icon(Icons.Outlined.Search,"Search",tint=if(destination==Destination.HOME)ACCENT else INK,modifier=Modifier.size(22.dp))}
             else IconButton(onClick=onCloseSearch){Icon(Icons.Outlined.Close,"Close search",tint=INK,modifier=Modifier.size(22.dp))}
@@ -101,7 +102,6 @@ internal val INK = Color(0xFFF1EDF4)
                 }
             }
         }
-        HorizontalDivider(color=LINE)
     }
 }
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -113,17 +113,17 @@ internal val INK = Color(0xFFF1EDF4)
     LaunchedEffect(autoFocus){
         if(autoFocus){requester.requestFocus();keyboard?.show();onAutoFocusConsumed()}
     }
-    Row(modifier.padding(horizontal=10.dp,vertical=5.dp).fillMaxWidth().height(44.dp)
-        .clip(shape).background(PANEL).border(1.dp,LINE,shape).padding(start=11.dp,end=3.dp),
+    Row(modifier.padding(horizontal=4.dp,vertical=3.dp).fillMaxWidth().height(44.dp)
+        .clip(shape).background(PANEL).border(1.dp,LINE,shape).padding(start=2.dp,end=2.dp),
         verticalAlignment=Alignment.CenterVertically) {
-        if(showSubmit)IconButton(onClick={onSubmit();keyboard?.hide()},modifier=Modifier.size(28.dp)){Icon(Icons.Outlined.Search,"Search",tint=ACCENT,modifier=Modifier.size(18.dp))}
+        if(showSubmit)IconButton(onClick={onSubmit();keyboard?.hide()},modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Search,"Search",tint=ACCENT,modifier=Modifier.size(18.dp))}
         else Icon(Icons.Outlined.Search,null,tint=MUTED,modifier=Modifier.size(18.dp))
-        Spacer(Modifier.width(9.dp))
+        Spacer(Modifier.width(3.dp))
         BasicTextField(value=value,onValueChange=onChange,singleLine=true,
             modifier=Modifier.weight(1f).focusRequester(requester),textStyle=MaterialTheme.typography.bodyMedium.copy(color=INK,fontSize=14.sp),
             cursorBrush=SolidColor(ACCENT),keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
             keyboardActions=KeyboardActions(onSearch={onSubmit();keyboard?.hide()}),
             decorationBox={inner->Box{if(value.isEmpty())Text(placeholder,color=MUTED,fontSize=if(placeholder==UNIFIED_SEARCH_HINT)11.sp else 13.sp,maxLines=1,overflow=TextOverflow.Ellipsis);inner()}})
-        if(value.isNotEmpty())IconButton(onClick=onClear,modifier=Modifier.size(34.dp)){Icon(Icons.Outlined.Close,"Clear search",tint=MUTED,modifier=Modifier.size(17.dp))}
+        if(value.isNotEmpty())IconButton(onClick=onClear,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Close,"Clear search",tint=MUTED,modifier=Modifier.size(17.dp))}
     }
 }

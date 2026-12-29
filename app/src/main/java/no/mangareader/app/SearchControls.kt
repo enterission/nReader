@@ -2,6 +2,7 @@ package no.mangareader.app
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,7 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@Composable internal fun SearchFilterButton(filters:CatalogFilters,multiLanguage:Boolean=true,tagCount:Int=0,onBuildTags:(()->Unit)?=null,onRandom:(()->Unit)?=null,randomEnabled:Boolean=true,onFilters:(CatalogFilters)->Unit){
+@Composable internal fun SearchFilterButton(filters:CatalogFilters,multiLanguage:Boolean=true,tagCount:Int=0,onBuildTags:(()->Unit)?=null,onRandom:((CatalogFilters)->Unit)?=null,randomEnabled:Boolean=true,onFilters:(CatalogFilters)->Unit){
     var show by remember{mutableStateOf(false)}
     Box{
         Surface(shape=RoundedCornerShape(5.dp),color=PANEL,modifier=Modifier.size(44.dp).border(1.dp,if(filters.count+tagCount>0)ACCENT else LINE,RoundedCornerShape(5.dp))){
@@ -39,7 +40,37 @@ import androidx.compose.ui.unit.sp
         }
         if(filters.count+tagCount>0)Text((filters.count+tagCount).toString(),color=ACCENT,fontSize=10.sp,modifier=Modifier.align(Alignment.TopEnd).padding(3.dp))
     }
-    if(show)FilterDialog(filters,multiLanguage,{show=false},tagCount,onBuildTags?.let{action->{show=false;action()}},onRandom?.let{action->{show=false;action()}},randomEnabled){onFilters(it);show=false}
+    if(show)FilterDialog(filters,multiLanguage,{show=false},tagCount,onBuildTags?.let{action->{show=false;action()}},onRandom?.let{action->{draft:CatalogFilters->show=false;action(draft)}},randomEnabled){onFilters(it);show=false}
+}
+
+/** Same language state as the full filter sheet; single choice matches the live API semantics. */
+@Composable internal fun SearchLanguageBar(selected:Set<String>,onSelect:(Set<String>)->Unit){
+    FlatLanguageChoices(selected,false,toggleActive=false,onSelect=onSelect)
+}
+
+@Composable private fun FlatLanguageChoices(selected:Set<String>,multiple:Boolean,toggleActive:Boolean=true,onSelect:(Set<String>)->Unit){
+    BoxWithConstraints(Modifier.fillMaxWidth()){
+        val short=maxWidth<330.dp || LocalDensity.current.fontScale>1.15f
+        val wrap=maxWidth<275.dp || LocalDensity.current.fontScale>1.45f
+        Column{
+            languageOptions.chunked(if(wrap)2 else 4).forEach{row->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                    row.forEach{(id,name)->
+                        val active=if(id=="all")selected.isEmpty() else id in selected
+                        val label=if(short)when(id){"english"->"EN";"japanese"->"JP";"chinese"->"CN";else->name}else name
+                        Box(Modifier.weight(if(id=="all"&&!wrap).72f else 1f).heightIn(min=44.dp)
+                            .selectable(selected=active,role=if(multiple)Role.Checkbox else Role.RadioButton,onClick={if(toggleActive||!active)onSelect(toggleLanguage(selected,id,multiple))})
+                            .semantics{contentDescription=name},contentAlignment=Alignment.Center){
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                                if(active)Box(Modifier.size(5.dp).clip(RoundedCornerShape(50)).background(ACCENT))
+                                Text(listOfNotNull(languageFlag(id),label).joinToString(" "),color=if(active)ACCENT else MUTED,fontSize=11.sp,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Normal,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 @Composable internal fun SearchRankingTabs(sort:Feed,onSort:(Feed)->Unit)=EditorialFeeds(sort,onSort)
 @Composable internal fun FavoriteSortBar(mode:FavoriteSort,count:Int,onChange:(FavoriteSort)->Unit){
@@ -49,64 +80,76 @@ import androidx.compose.ui.unit.sp
     }
 }
 
-@Composable private fun FilterDialog(current:CatalogFilters,multiLanguage:Boolean,dismiss:()->Unit,tagCount:Int,onBuildTags:(()->Unit)?,onRandom:(()->Unit)?,randomEnabled:Boolean,apply:(CatalogFilters)->Unit){
+@Composable private fun FilterDialog(current:CatalogFilters,multiLanguage:Boolean,dismiss:()->Unit,tagCount:Int,onBuildTags:(()->Unit)?,onRandom:((CatalogFilters)->Unit)?,randomEnabled:Boolean,apply:(CatalogFilters)->Unit){
     var languages by remember{mutableStateOf(current.languages)}
     var min by remember{mutableStateOf(current.min.toString())}
     var max by remember{mutableStateOf(current.max.toString())}
     var hide by remember{mutableStateOf(current.hideCompleted)}
+    var customOpen by remember{mutableStateOf(false)}
     val a=min.toIntOrNull();val b=max.toIntOrNull()
     val valid=a!=null&&b!=null&&a in 0..1000&&b in a..1000
+    val custom=pagePresets.none{(lo,hi,_)->a==lo&&b==hi}
+    fun draft()=CatalogFilters(languages,a!!,b!!,hide)
     Dialog(onDismissRequest=dismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Surface(Modifier.padding(horizontal=10.dp).widthIn(max=370.dp).fillMaxWidth(),shape=RoundedCornerShape(10.dp),color=BG,border=androidx.compose.foundation.BorderStroke(1.dp,VELVET_BORDER)){
-            Column(Modifier.padding(13.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Filters",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Spacer(Modifier.weight(1f));IconButton(onClick=dismiss){Icon(Icons.Outlined.Close,"Close filters")}}
-                if(onBuildTags!=null)VelvetAction(if(tagCount>0)"Build your search ($tagCount tags)" else "Build your search",onBuildTags,Modifier.fillMaxWidth(),Icons.Outlined.PlaylistAdd,Icons.Outlined.ChevronRight,accent=true)
-                Text("Language",color=INK,fontSize=13.sp)
-                CompactChoices(languageOptions.map{(id,label)->listOfNotNull(languageFlag(id),label).joinToString(" ")},languageOptions.map{(v,_)->if(v=="all")languages.isEmpty() else v in languages},multiple=multiLanguage){i->
-                    languages=toggleLanguage(languages,languageOptions[i].first,multiLanguage)
+        Surface(Modifier.padding(horizontal=8.dp).widthIn(max=374.dp).fillMaxWidth(),shape=RoundedCornerShape(10.dp),color=BG,border=androidx.compose.foundation.BorderStroke(1.dp,VELVET_BORDER)){
+            Column(Modifier.padding(12.dp).imePadding()){
+                Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                    Row(verticalAlignment=Alignment.CenterVertically){Text("Filters",fontSize=18.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.weight(1f));IconButton(onClick=dismiss,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close filters")}}
+                    if(onBuildTags!=null)FlatFilterAction(if(tagCount>0)"Build your search ($tagCount tags)" else "Build your search",Icons.Outlined.PlaylistAdd,onBuildTags)
+                    HorizontalDivider(color=LINE)
+                    Text("Language",color=MUTED,fontSize=12.sp)
+                    FlatLanguageChoices(languages,multiLanguage){languages=it}
+                    HorizontalDivider(color=LINE)
+                    Text("Page count",color=MUTED,fontSize=12.sp,modifier=Modifier.padding(top=3.dp))
+                    BoxWithConstraints(Modifier.fillMaxWidth()){
+                        val count=if(maxWidth<260.dp||LocalDensity.current.fontScale>1.45f)2 else 4
+                        Column{
+                            pagePresets.chunked(count).forEach{row->
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                                    row.forEach{(lo,hi,label)->
+                                        val selected=a==lo&&b==hi
+                                        Box(Modifier.weight(1f).heightIn(min=44.dp).clip(VELVET_RADIUS)
+                                            .background(if(selected)ACTIVE else BG).selectable(selected,role=Role.RadioButton,onClick={min=lo.toString();max=hi.toString();customOpen=false}),contentAlignment=Alignment.Center){
+                                            Text(label,fontSize=12.sp,color=if(selected)ACCENT else MUTED,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal,maxLines=1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clickable(role=Role.Button){customOpen=!customOpen},verticalAlignment=Alignment.CenterVertically){
+                        Text("Custom range",color=if(custom)ACCENT else MUTED,fontSize=12.sp)
+                        if(custom&&valid)Text("  $a–$b pages",color=ACCENT,fontSize=11.sp)
+                        Spacer(Modifier.weight(1f))
+                        Icon(if(customOpen)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,if(customOpen)"Collapse custom range" else "Expand custom range",tint=MUTED,modifier=Modifier.size(19.dp))
+                    }
+                    if(customOpen){
+                        Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
+                            CompactNumber(min,{min=it},"Minimum pages",valid)
+                            Text("–",color=MUTED)
+                            CompactNumber(max,{max=it},"Maximum pages",valid)
+                            Text("pages",color=MUTED,fontSize=12.sp)
+                        }
+                    }
+                    if(!valid)Text("Enter a valid range from 0 to 1000.",color=ACCENT,fontSize=12.sp)
+                    HorizontalDivider(color=LINE)
+                    VelvetSwitch("Hide completed",hide){hide=it}
+                    if(onRandom!=null)FlatFilterAction("Random manga",Icons.Outlined.Casino,{if(valid)onRandom(draft())},randomEnabled&&valid)
                 }
-                if(!multiLanguage)Text("Select one language",color=MUTED,fontSize=11.sp)
-                Text("Page count",color=INK,fontSize=13.sp)
-                CompactChoices(pagePresets.map{it.third},pagePresets.map{(lo,hi,_)->a==lo&&b==hi}){i->
-                    val (lo,hi,_)=pagePresets[i];min=lo.toString();max=hi.toString()
-                }
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text("Custom",color=MUTED,fontSize=12.sp)
-                    CompactNumber(min,{min=it},"Minimum pages",valid)
-                    Text("–",color=MUTED)
-                    CompactNumber(max,{max=it},"Maximum pages",valid)
-                    Text("pages",color=MUTED,fontSize=12.sp)
-                }
-                if(!valid)Text("Enter a valid range from 0 to 1000.",color=ACCENT,fontSize=12.sp)
                 HorizontalDivider(color=LINE)
-                VelvetSwitch("Hide completed",hide){hide=it}
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    VelvetAction("Reset",{languages=emptySet();min="0";max="1000";hide=false},Modifier.weight(1f))
-                    VelvetAction("Apply filters",{if(valid)apply(CatalogFilters(languages,a!!,b!!,hide))},Modifier.weight(2f),primary=true,enabled=valid)
+                Row(Modifier.padding(top=5.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
+                    TextButton(onClick={languages=emptySet();min="0";max="1000";hide=false;customOpen=false},modifier=Modifier.weight(1f)){Text("Reset",color=MUTED)}
+                    VelvetAction("Apply filters",{if(valid)apply(draft())},Modifier.weight(3f),primary=true,enabled=valid)
                 }
-                if(onRandom!=null)VelvetAction("Random manga",onRandom,Modifier.fillMaxWidth(),Icons.Outlined.Casino,enabled=randomEnabled)
             }
         }
     }
 }
-@Composable private fun CompactChoices(labels:List<String>,selected:List<Boolean>,multiple:Boolean=false,onClick:(Int)->Unit){
-    BoxWithConstraints(Modifier.fillMaxWidth()){
-        val count=2
-        Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
-            labels.indices.chunked(count).forEach{row->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                    row.forEach{i->
-                        val shape=VELVET_RADIUS
-                        Box(Modifier.weight(1f).heightIn(min=44.dp).clip(shape)
-                            .background(if(selected[i])ACTIVE else PANEL).border(1.dp,if(selected[i])ACCENT else LINE,shape)
-                            .selectable(selected[i],onClick={onClick(i)},role=if(multiple)Role.Checkbox else Role.RadioButton).padding(horizontal=2.dp,vertical=5.dp),
-                            contentAlignment=Alignment.Center){
-                            Text(labels[i],color=if(selected[i])ACCENT else INK,fontSize=13.sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
-                        }
-                    }
-                }
-            }
-        }
+@Composable private fun FlatFilterAction(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,onClick:()->Unit,enabled:Boolean=true){
+    Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clickable(enabled=enabled,role=Role.Button,onClick=onClick),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Icon(icon,null,tint=if(enabled)ACCENT else MUTED,modifier=Modifier.size(20.dp))
+        Text(label,color=if(enabled)ACCENT else MUTED,fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
+        Icon(Icons.Outlined.ChevronRight,null,tint=MUTED,modifier=Modifier.size(19.dp))
     }
 }
 @Composable private fun CompactNumber(value:String,onChange:(String)->Unit,description:String,valid:Boolean){

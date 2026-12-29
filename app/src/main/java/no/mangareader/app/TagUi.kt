@@ -93,14 +93,16 @@ private val guideItems=listOf(
 }
 
 @Composable internal fun TagRegisterHeading(builder:Boolean){
-    Row(Modifier.fillMaxWidth().padding(start=6.dp,end=2.dp,top=6.dp,bottom=3.dp),verticalAlignment=Alignment.CenterVertically){
-        Text("Tag",fontSize=11.sp,color=MUTED,modifier=Modifier.weight(1f))
-        Text("Titles",fontSize=11.sp,color=MUTED,modifier=Modifier.widthIn(min=38.dp,max=65.dp),
-            textAlign=androidx.compose.ui.text.style.TextAlign.End)
-        Spacer(Modifier.width(if(builder)176.dp else 88.dp))
+    BoxWithConstraints(Modifier.fillMaxWidth()){
+        val narrow=builder&&(maxWidth<345.dp||LocalDensity.current.fontScale>1.2f)
+        Row(Modifier.fillMaxWidth().padding(start=6.dp,end=2.dp,top=6.dp,bottom=3.dp),verticalAlignment=Alignment.CenterVertically){
+            Text("Tag",fontSize=11.sp,color=MUTED,modifier=Modifier.weight(1f))
+            Text("Titles",fontSize=11.sp,color=MUTED,modifier=Modifier.widthIn(min=38.dp,max=65.dp),
+                textAlign=androidx.compose.ui.text.style.TextAlign.End)
+            if(!narrow)Spacer(Modifier.width(if(builder)176.dp else 88.dp))
+        }
     }
 }
-
 @Composable internal fun TagSectionLabel(letter:String){
     Row(Modifier.fillMaxWidth().padding(start=6.dp,end=2.dp,top=10.dp,bottom=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Text(letter,color=ACCENT,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
@@ -110,15 +112,19 @@ private val guideItems=listOf(
 
 @Composable internal fun TagRegisterRow(name:String,count:Int,blocked:Boolean,builder:Boolean,onOpen:()->Unit,
     section:String?=null,kind:String?=null,actions:@Composable RowScope.()->Unit){
-    Column(Modifier.fillMaxWidth()){
-        if(section!=null)TagSectionLabel(section)
-        Row(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(start=6.dp,end=2.dp),verticalAlignment=Alignment.CenterVertically){
-            Text(buildAnnotatedString {append(name);if(!kind.isNullOrBlank())withStyle(SpanStyle(color=MUTED,fontSize=10.sp)){append(" · "+kind)}},color=if(blocked)MUTED else INK,fontSize=14.sp,fontWeight=FontWeight.Medium,
-                modifier=Modifier.weight(1f).then(if(!builder&&!blocked)Modifier.clickable(role=Role.Button,onClick=onOpen) else Modifier).padding(top=8.dp,bottom=8.dp,end=4.dp))
-            TagTitleCount(count)
-            actions()
+    BoxWithConstraints(Modifier.fillMaxWidth()){
+        val narrow=builder&&(maxWidth<345.dp||LocalDensity.current.fontScale>1.2f)
+        Column(Modifier.fillMaxWidth()){
+            if(section!=null)TagSectionLabel(section)
+            Row(Modifier.fillMaxWidth().heightIn(min=if(narrow)36.dp else 48.dp).padding(start=6.dp,end=2.dp),verticalAlignment=Alignment.CenterVertically){
+                Text(buildAnnotatedString {append(name);if(!kind.isNullOrBlank())withStyle(SpanStyle(color=MUTED,fontSize=10.sp)){append(" · "+kind)}},color=if(blocked)MUTED else INK,fontSize=14.sp,fontWeight=FontWeight.Medium,
+                    modifier=Modifier.weight(1f).then(if(!builder&&!blocked)Modifier.clickable(role=Role.Button,onClick=onOpen) else Modifier).padding(top=8.dp,bottom=8.dp,end=4.dp))
+                TagTitleCount(count)
+                if(!narrow)actions()
+            }
+            if(narrow)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,content=actions)
+            HorizontalDivider(color=LINE)
         }
-        HorizontalDivider(color=LINE)
     }
 }
 /** Measure the exact chip widths and build complete rows; never clip a partially visible favorite. */

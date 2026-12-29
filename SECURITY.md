@@ -1,8 +1,23 @@
-# nReader security review — v0.16
+# nReader security review — v0.18
 
 ## Scope and status
 
 This is a source-level review of the v0.10 Android app, its standalone fictional HTML preview, the local PC test server, dependency declarations and existing CI workflow, with fixes in v0.11. It is not an independent penetration test or a certificate of security. No upstream gallery/media or live API calls were made. No user API key was used. Gradle/Android SDK/Kotlin compiler and a working browser executable are unavailable in the build environment; Android tests, the merged manifest, resolved dependency tree, release-signature verification and physical device behaviour remain to be verified.
+
+## v0.18 responsiveness and storage review
+
+- No new permissions, signing, credentials, private storage formats, or network origins. Guest pacing, rate-limit cooldown, key protection, exact media URL checks and account sync gates remain unchanged.
+- Retained catalog results and decoded API objects stay per active client in memory; catalog/detail/tag caches remain bounded. In-flight stage mutexes recheck their caches. Background parsing does not add telemetry.
+- Initial detail preview uses the already-visible list thumbnail only; reading and favorite actions are disabled until the detail ID and blocked-tag status are checked. Failed media retry uses only the existing validated URL and image loader; no automatic bypass.
+- Larger image decode is bounded to 2048 × 2560 target dimensions and active zoomed page only. No new persistent file or image cache. Physical memory, gestures, private screen behavior and real provider compatibility must be tested.
+- User settings, favorites, history and backup schema unchanged. Android compilation and signed in-place update remain release gates.
+
+## v0.17 responsiveness and storage review
+- No change to application ID, signing requirements, private preference keys (including reader_live/favorites), encrypted credential storage, backup format or account-sync opt-in. The user must export before uninstalling an incompatible debug APK; a new CI runner may use a different debug certificate. No automatic data removal or expiry for favorites.
+- New caches are bounded memory-only, per LiveApi instance; separate catalog, detail, tags and language data. Tokens, private account responses, and favorite mutations are not cached by the application. Do not log cache contents or persist private queries. No new disk cache is introduced.
+- API uses the existing OkHttp library for request cancellation. Fixed HTTPS origin, no redirects, disabled connection retry, no configured persistent HTTP cache, no cookies, existing auth gating, response limits, timeouts and guest rate pacing/backoff. Verify actual 429/401/403, canceled search, no-network and connection replacement on a supported test connection. Media client and CDN path/DNS rules are unchanged.
+- Thumbnail and full-size cover use provider-returned validated URLs; no guesses, no additional origins, no API key forwarded to the image loader. Reader remains aspect-preserving; malformed dimensions cannot create unbounded layout hints.
+- Actual network behavior and Android compilation were not exercised locally. New cache/ratio tests require native CI; offline preview and legacy mocked PC tests exercise fictional data only.
 
 ## v0.16 guest mode review
 - Guest mode stores no new credential and does not send an empty Authorization header. Only an existing validly formatted, locally saved key is restored; a saved key is not necessarily accepted by the provider. Credential entry and storage remain protected. An inaccessible encrypted key is not silently overwritten or deleted; the Settings connection note explains recovery.

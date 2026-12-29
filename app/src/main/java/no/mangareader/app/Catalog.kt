@@ -21,7 +21,8 @@ data class Gallery(
     val tagIds: Set<Long> = emptySet(),
     val language: String = "",
     val description: String = "",
-    val group: String = ""
+    val group: String = "",
+    val pageRatios: List<Float?> = emptyList()
 )
 
 enum class Feed(val label: String) {
@@ -179,3 +180,7 @@ internal fun List<Gallery>.unifiedSearch(query:String,filters:CatalogFilters,pos
 internal fun languageFlag(language:String):String?=when(language.trim().lowercase()){
     "english"->"🇬🇧";"japanese"->"🇯🇵";"chinese"->"🇨🇳";else->null
 }
+
+/** Ignore absent, malformed or exceptionally large layout hints; the reader will use a safe placeholder. */
+internal fun pageAspectRatio(width:Float,height:Float):Float? =
+    if(width.isFinite()&&height.isFinite()&&width>0f&&height>0f)(width/height).takeIf{it.isFinite()&&it in .12f..8f} else null

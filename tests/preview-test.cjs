@@ -131,7 +131,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.16"));
+assert($("#app").innerHTML.includes("Installed version · v0.18"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -190,4 +190,28 @@ console.log("PASS: nReader branding, Latest tab order, retained Popular label, f
 console.log("PASS: Tags overview accordion order, count labels and dynamic search visibility");
 console.log("PASS: v0.14 custom sort menus, settings accordion, simulated green update marker, API setup and compact detail UI");
 console.log("PASS: preview search, filters, progress, paging, navigation and v0.10 compact search, favorites sorting, filtered random, cover and tag builder assertions");
+
+// v0.17 direct language selection keeps the current search and ranking.
+state.settingsOpen=false;state.detail=null;state.tab="Search";state.mode="all";state.query="";state.include=["fantasy"];state.exclude=[];state.languages=[];state.min=0;state.max=1000;state.hideCompleted=false;state.sort="monthly";render();
+const originalQuery=state.query,originalSort=state.sort,originalTags=state.include.join(",");
+assert(searchLanguages().includes('aria-label="Filter results by language"'));
+for(const lang of ["english","japanese","chinese"]){
+ click({searchLanguage:lang});assert.equal(state.languages.join(","),lang);
+ assert.equal(state.query,originalQuery);assert.equal(state.sort,originalSort);assert.equal(state.include.join(","),originalTags);
+ assert(filter(data,state.query,state.include,state.exclude,true).every(g=>g.language===lang));
+ assert(searchLanguages().includes('data-search-language="'+lang+'"'));
+}
+click({searchLanguage:"all"});assert.equal(state.languages.length,0);assert.equal(state.include.join(","),originalTags);
+// v0.18: custom fields are collapsed, explicit draft range is applied to Random only.
+state.tab="Search";state.detail=null;state.filtersOpen=true;state.query="";state.include=[];state.exclude=[];state.blockedTags=[];state.languages=[];state.min=0;state.max=1000;state.hideCompleted=false;
+assert(filterMarkup().includes('id="custom-range-fields" hidden'));
+assert(searchTop().includes("data-search-close"));
+$("#custom-range-fields").hidden=true;click({customRange:""});assert.equal($("#custom-range-fields").hidden,false);
+click({range:"0,50"});assert.equal($("#custom-range-fields").hidden,true);
+draftLanguages=["chinese"];$("#min-pages").value="0";$("#max-pages").value="25";$("#hide-completed").checked=false;
+click({random:""});assert.equal(state.detail,"04");assert.equal(state.max,1000);assert.equal(state.languages.length,0);
+state.detail=null;
+console.log("PASS: v0.18 custom range disclosure and draft-filtered Random");
+console.log("PASS: v0.17 quick language filters preserve search tags and ranking");
+
 `,ctx)

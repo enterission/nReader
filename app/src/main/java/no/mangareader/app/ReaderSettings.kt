@@ -42,6 +42,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import coil.imageLoader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -117,7 +119,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
         else activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
     LaunchedEffect(settings.autoUpdates,locked,settings.deviceLock){
-        if(settings.autoUpdates && (!locked || !settings.deviceLock)) updates.check(automatic=true)
+        if(settings.autoUpdates && (!locked || !settings.deviceLock)){delay(8000);updates.check(automatic=true)}
     }
     CompositionLocalProvider(LocalReaderSettings provides settings, LocalAppUpdates provides updates){
         // Retain the active session in memory but remove the reader's visual/accessibility
@@ -172,7 +174,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
             editor.apply()
         };note="History cleared."},destructive=true,compact=true)},dismissButton={VelvetAction("Cancel",{clear=false},compact=true)})
     Scaffold(containerColor=BG,topBar={TopAppBar(title={Text("Settings",fontWeight=FontWeight.Bold)},navigationIcon={IconButton(onClick=back,enabled=!syncBusy&&!backupBusy){Icon(Icons.Filled.ArrowBack,"Back")}})}){p->
-        Column(Modifier.padding(p).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+        Column(Modifier.padding(p).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
             if(syncBusy){
                 SettingsGroup("Account sync",Icons.Outlined.Sync,"Synchronize favorites",true,{},enabled=false){accountSync?.invoke()}
                 return@Column
@@ -245,7 +247,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
 @Composable private fun SettingsGroup(title:String,icon:ImageVector,subtitle:String,expanded:Boolean,onToggle:()->Unit,status:Boolean=false,enabled:Boolean=true,content:@Composable ColumnScope.()->Unit){
     Surface(color=PANEL,shape=VELVET_RADIUS,border=androidx.compose.foundation.BorderStroke(1.dp,if(expanded)VELVET_ACCENT_BORDER else LINE),modifier=Modifier.fillMaxWidth()){
         Column{
-            Row(Modifier.fillMaxWidth().heightIn(min=60.dp).clickable(enabled=enabled,role=Role.Button,onClick=onToggle).padding(horizontal=12.dp,vertical=9.dp),
+            Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(enabled=enabled,role=Role.Button,onClick=onToggle).padding(horizontal=12.dp,vertical=9.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)){
                 Icon(icon,null,tint=ACCENT,modifier=Modifier.size(22.dp))
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
@@ -280,12 +282,19 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     }
 }
 @Composable private fun SettingsChoices(labels:List<String>,selected:Int,onClick:(Int)->Unit){
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-        labels.forEachIndexed{i,label->
-            Box(Modifier.weight(1f).heightIn(min=44.dp).clip(VELVET_RADIUS).background(if(i==selected)ACTIVE else BG)
-                .border(1.dp,if(i==selected)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS)
-                .selectable(i==selected,onClick={onClick(i)},role=Role.RadioButton).padding(horizontal=2.dp,vertical=4.dp),
-                contentAlignment=Alignment.Center){Text(label,color=if(i==selected)ACCENT else MUTED,fontSize=12.sp)}
+    BoxWithConstraints(Modifier.fillMaxWidth()){
+        val count=if(labels.size>3&&(maxWidth<310.dp||LocalDensity.current.fontScale>1.2f))3 else labels.size
+        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+            labels.indices.chunked(count).forEach{row->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    row.forEach{i->
+                        Box(Modifier.weight(1f).heightIn(min=44.dp).clip(VELVET_RADIUS).background(if(i==selected)ACTIVE else BG)
+                            .border(1.dp,if(i==selected)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS)
+                            .selectable(i==selected,onClick={onClick(i)},role=Role.RadioButton).padding(horizontal=2.dp,vertical=4.dp),
+                            contentAlignment=Alignment.Center){Text(labels[i],color=if(i==selected)ACCENT else MUTED,fontSize=12.sp)}
+                    }
+                }
+            }
         }
     }
 }

@@ -1,18 +1,28 @@
 package no.mangareader.app
 
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import android.os.SystemClock
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
 import java.net.URI
-import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.TimeUnit
+import java.io.IOException
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 
 data class ApiTag(val id: Long, val type: String, val name: String, val count: Int) {
     fun term(): String {
@@ -65,9 +75,25 @@ class LiveApi(private val key: String? = null, contact: String = "") {
     private fun requireAccount(){ if(!hasApiKey)throw ApiException("Connect your own API key to use account features.") }
     private val userAgent = "MangaReader/${BuildConfig.VERSION_NAME} (" + safeContact(contact) + ")"
     private val backoff = AtomicLong(0)
+    // A cancellable, reusable API HTTP client. Separate from the media client;
+    // no redirects, implicit connection retries, persistent HTTP cache or cookies.
+    private val transport by lazy {
+        OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .connectTimeout(15,TimeUnit.SECONDS).readTimeout(25,TimeUnit.SECONDS)
+            .callTimeout(40,TimeUnit.SECONDS).build()
+    }
     private val guestMutex=Mutex()
     private var lastGuestRequest:Long?=null
+    private val cdnMutex=Mutex()
     private var cdn: ApiCdn? = null
+    private data class BrowseKey(val feed:Feed,val query:String,val page:Int)
+    private data class TagKey(val query:String,val sort:TagSort,val page:Int)
+    private val catalogCache=SessionCache<BrowseKey,ApiPage>(16,45_000L)
+    private val detailCache=SessionCache<String,ApiDetail>(6,120_000L)
+    private val tagCache=SessionCache<TagKey,ApiTagPage>(12,120_000L)
+    private val languageCache=SessionCache<Unit,Map<Long,String>>(1,15*60_000L)
+    internal fun invalidateCatalog(){catalogCache.clear();tagCache.clear()}
     private suspend fun request(path: String, params: Map<String,String> = emptyMap(), body: JSONObject? = null, auth: Boolean = true, method:String = if(body!=null) "POST" else "GET"): String {
         if(hasApiKey)return performRequest(path,params,body,auth,method)
         return guestMutex.withLock {
@@ -77,69 +103,104 @@ class LiveApi(private val key: String? = null, contact: String = "") {
             performRequest(path,params,body,auth,method)
         }
     }
-    private suspend fun performRequest(path:String,params:Map<String,String>,body:JSONObject?,auth:Boolean,method:String):String = withContext(Dispatchers.IO) {
-        if (System.currentTimeMillis() < backoff.get()) throw ApiException("Rate limit reached. Wait before trying again.")
-        val query = params.entries.joinToString("&") { URLEncoder.encode(it.key,"UTF-8")+"="+URLEncoder.encode(it.value,"UTF-8") }
-        val connection = URL("https://nhentai.net"+path+(if(query.isNotEmpty()) "?$query" else "")).openConnection() as HttpURLConnection
-        try {
-            connection.instanceFollowRedirects=false
-            connection.useCaches=false
-            connection.connectTimeout=15000;connection.readTimeout=25000
-            connection.setRequestProperty("Accept","application/json")
-            connection.setRequestProperty("User-Agent",userAgent)
-            apiAuthorization(key,auth)?.let{connection.setRequestProperty("Authorization",it)}
-            connection.requestMethod=method
-            if(body!=null){
-                connection.doOutput=true
-                connection.setRequestProperty("Content-Type","application/json")
-                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            }
-            val status=connection.responseCode
-            if(status==429){
-                val wait=(connection.getHeaderField("Retry-After")?.toLongOrNull()?:60).coerceIn(30,3600)
-                backoff.set(System.currentTimeMillis()+wait*1000)
-                throw ApiException("Rate limit reached. Wait before retrying.")
-            }
-            if(status==401||status==403)throw ApiException(if(hasApiKey&&auth)"API denied access. Check the key and account permissions." else "Public API access denied. You can connect your own API key in Settings if required.")
-            if(status in 300..399)throw ApiException("Unexpected redirect. Credentials were not forwarded.")
-            if(status !in 200..299)throw ApiException("API returned HTTP $status.")
-            if(connection.contentType?.contains("json",ignoreCase=true)!=true)throw ApiException("API returned non-JSON content.")
-            connection.inputStream.use { it.readBoundedUtf8(8 * 1024 * 1024) }
-        } finally { connection.disconnect() }
+    private suspend fun performRequest(path:String,params:Map<String,String>,body:JSONObject?,auth:Boolean,method:String):String {
+        if(System.currentTimeMillis()<backoff.get())throw ApiException("Rate limit reached. Wait before trying again.")
+        val query=params.entries.joinToString("&"){URLEncoder.encode(it.key,"UTF-8")+"="+URLEncoder.encode(it.value,"UTF-8")}
+        val requestBuilder=Request.Builder().url("https://nhentai.net"+path+(if(query.isNotEmpty())"?$query" else ""))
+            .header("Accept","application/json").header("User-Agent",userAgent)
+        apiAuthorization(key,auth)?.let{requestBuilder.header("Authorization",it)}
+        // OkHttp requires a body for POST, including an otherwise empty favorite operation.
+        val requestBody=when{
+            body!=null->body.toString().toRequestBody("application/json".toMediaType())
+            method=="POST"->"".toRequestBody(null)
+            else->null
+        }
+        val call=transport.newCall(requestBuilder.method(method,requestBody).build())
+        return suspendCancellableCoroutine { continuation->
+            continuation.invokeOnCancellation{call.cancel()}
+            call.enqueue(object:Callback{
+                override fun onFailure(call:Call,e:IOException){
+                    if(continuation.isActive)continuation.resumeWith(Result.failure(e))
+                }
+                override fun onResponse(call:Call,response:Response){
+                    val result=runCatching {
+                        response.use { reply->
+                            val status=reply.code
+                            if(status==429){
+                                val wait=(reply.header("Retry-After")?.toLongOrNull()?:60).coerceIn(30,3600)
+                                backoff.set(System.currentTimeMillis()+wait*1000)
+                                throw ApiException("Rate limit reached. Wait before retrying.")
+                            }
+                            if(status==401||status==403)throw ApiException(if(hasApiKey&&auth)"API denied access. Check the key and account permissions." else "Public API access denied. You can connect your own API key in Settings if required.")
+                            if(status in 300..399)throw ApiException("Unexpected redirect. Credentials were not forwarded.")
+                            if(status !in 200..299)throw ApiException("API returned HTTP $status.")
+                            if(reply.header("Content-Type")?.contains("json",ignoreCase=true)!=true)throw ApiException("API returned non-JSON content.")
+                            val content=reply.body?:throw ApiException("API returned an empty response.")
+                            content.byteStream().use{it.readBoundedUtf8(8*1024*1024)}
+                        }
+                    }
+                    if(continuation.isActive)continuation.resumeWith(result)
+                }
+            })
+        }
     }
-    suspend fun cdnConfig(): ApiCdn {
-        cdn?.let{return it}
+    suspend fun cdnConfig(): ApiCdn = withContext(Dispatchers.Default){cdnMutex.withLock {
+        cdn?.let{return@withLock it}
         val obj=JSONObject(request("/api/v2/cdn",auth=false))
-        return ApiCdn(strings(obj.getJSONArray("image_servers")),strings(obj.getJSONArray("thumb_servers"))).also{cdn=it}
-    }
-    suspend fun browse(feed:Feed,query:String,page:Int):ApiPage {
+        ApiCdn(strings(obj.getJSONArray("image_servers")),strings(obj.getJSONArray("thumb_servers"))).also{cdn=it}
+    }}
+    private val browseMutex=Mutex()
+    private val detailMutex=Mutex()
+    private val tagMutex=Mutex()
+    suspend fun browse(feed:Feed,query:String,page:Int):ApiPage =
+        catalogCache.get(BrowseKey(feed,query,page)) ?: browseMutex.withLock {
+            withContext(Dispatchers.Default){browseInternal(feed,query,page)}
+        }
+    private suspend fun browseInternal(feed:Feed,query:String,page:Int):ApiPage {
+        val cacheKey=BrowseKey(feed,query,page)
+        catalogCache.get(cacheKey)?.let{return it}
         val provider=cdnConfig()
         val sort=when(feed){Feed.TODAY->"popular-today";Feed.WEEKLY->"popular-week";Feed.MONTHLY->"popular-month";Feed.ALL_TIME->"popular";Feed.LATEST->"date"}
         if(query.isBlank()&&feed==Feed.TODAY){
-            return ApiPage(parseList(JSONArray(request("/api/v2/galleries/popular")),provider),1)
+            val result=ApiPage(parseList(JSONArray(request("/api/v2/galleries/popular")),provider),1)
+            currentCoroutineContext().ensureActive()
+            return catalogCache.put(cacheKey,result)
         }
         val result=if(query.isBlank()&&feed==Feed.LATEST){
             JSONObject(request("/api/v2/galleries",mapOf("page" to page.toString(),"per_page" to "25")))
         }else{
             JSONObject(request("/api/v2/search",mapOf("query" to query.ifBlank{"pages:>0"},"sort" to sort,"page" to page.toString())))
         }
-        return ApiPage(parseList(result.getJSONArray("result"),provider),result.getInt("num_pages"))
+        val parsed=ApiPage(parseList(result.getJSONArray("result"),provider),result.getInt("num_pages"))
+        currentCoroutineContext().ensureActive()
+        return catalogCache.put(cacheKey,parsed)
     }
-    suspend fun detail(id:String):ApiDetail {
+    suspend fun detail(id:String):ApiDetail =
+        detailMutex.withLock{withContext(Dispatchers.Default){detailInternal(id)}}
+    private suspend fun detailInternal(id:String):ApiDetail {
         val numeric=id.removePrefix("net:")
         if(!numeric.matches(Regex("[1-9][0-9]*")))throw ApiException("Invalid gallery ID.")
+        detailCache.get(numeric)?.let{return it}
         val provider=cdnConfig()
         val result=JSONObject(request("/api/v2/galleries/$numeric"))
+        if(result.getLong("id").toString()!=numeric)throw ApiException("Gallery ID did not match the request.")
         val tags=parseTags(result.getJSONArray("tags"))
         val titles=result.getJSONObject("title")
-        val pages=objects(result.optJSONArray("pages")).sortedBy{it.optInt("number")}.map{provider.url(it.optString("path"),false)}
+        val pageRows=objects(result.optJSONArray("pages")).sortedBy{it.optInt("number")}
+        val pages=pageRows.map{provider.url(it.optString("path"),false)}
+        val ratios=pageRows.map{
+            // These are optional size hints only. Missing/invalid values are harmless;
+            // the decoded bitmap's real aspect ratio is preferred in scrolling mode.
+            pageAspectRatio(it.optDouble("width",it.optDouble("w")).toFloat(),it.optDouble("height",it.optDouble("h")).toFloat())
+        }
         val gallery=Gallery(id="net:"+result.getLong("id"),title=titles.optString("english").ifBlank{titles.optString("pretty","Untitled")},
             artist=tags.filter{it.type=="artist"}.joinToString(", "){it.name},group=tags.filter{it.type=="group"}.joinToString(", "){it.name},tags=tags.map{it.name},
             pages=result.optInt("num_pages"),added=0,today=0,weekly=0,monthly=0,allTime=0,palette=0,
             thumbnailUrl=provider.url(result.getJSONObject("thumbnail").getString("path"),true),
             thumbnailPath=result.getJSONObject("thumbnail").getString("path"),
-            coverUrl=result.optJSONObject("cover")?.optString("path")?.let{provider.url(it,false)} ?: provider.url(result.getJSONObject("thumbnail").getString("path"),true),pageUrls=pages,live=true,tagIds=tags.map{it.id}.toSet(),language=tags.filter{it.type=="language"}.joinToString(", "){it.name})
-        return ApiDetail(gallery,tags)
+            coverUrl=result.optJSONObject("cover")?.optString("path")?.let{provider.url(it,false)} ?: provider.url(result.getJSONObject("thumbnail").getString("path"),true),pageUrls=pages,pageRatios=ratios,live=true,tagIds=tags.map{it.id}.toSet(),language=tags.filter{it.type=="language"}.joinToString(", "){it.name})
+        currentCoroutineContext().ensureActive()
+        return detailCache.put(numeric,ApiDetail(gallery,tags))
     }
     private val favoritesMutex=Mutex()
     private var lastFavoriteRequest:Long?=null
@@ -189,23 +250,33 @@ class LiveApi(private val key: String? = null, contact: String = "") {
     }
 
     // The documented language-tag catalog is requested once per connection, never per gallery.
-    suspend fun languageTags():Map<Long,String>{
+    suspend fun languageTags():Map<Long,String> = withContext(Dispatchers.Default){languageTagsInternal()}
+    private suspend fun languageTagsInternal():Map<Long,String>{
+        languageCache.get(Unit)?.let{return it}
         val result=mutableMapOf<Long,String>()
         for(page in 1..4){
             val obj=JSONObject(request("/api/v2/tags/language",mapOf("sort" to "name","page" to page.toString(),"per_page" to "40"),auth=false))
             parseTags(obj.getJSONArray("result")).filter{it.type=="language"&&languageFlag(it.name)!=null}.forEach{result[it.id]=it.name}
             if(page>=obj.getInt("num_pages"))break
         }
-        return result
+        currentCoroutineContext().ensureActive()
+        return languageCache.put(Unit,result.toMap())
     }
-    suspend fun tags(query:String,sort:TagSort=TagSort.POPULAR,page:Int=1):ApiTagPage {
+    suspend fun tags(query:String,sort:TagSort=TagSort.POPULAR,page:Int=1):ApiTagPage =
+        tagCache.get(TagKey(query,sort,page)) ?: tagMutex.withLock{withContext(Dispatchers.Default){tagsInternal(query,sort,page)}}
+    private suspend fun tagsInternal(query:String,sort:TagSort,page:Int):ApiTagPage {
+        val cacheKey=TagKey(query,sort,page)
+        tagCache.get(cacheKey)?.let{return it}
         // OpenAPI v2: list by type is paginated and accepts name/popular; autocomplete is prefix-only, max 50.
         if(query.isNotBlank()){
             val list=parseTags(JSONArray(request("/api/v2/tags/search",body=JSONObject().put("query",query.take(100)).put("limit",50),auth=false)))
-            return ApiTagPage(list,1,list.size>=50)
+            currentCoroutineContext().ensureActive()
+            return tagCache.put(cacheKey,ApiTagPage(list,1,list.size>=50))
         }
         val result=JSONObject(request("/api/v2/tags/tag",mapOf("sort" to sort.apiValue,"page" to page.coerceAtLeast(1).toString(),"per_page" to "40"),auth=false))
-        return ApiTagPage(parseTags(result.getJSONArray("result")),result.getInt("num_pages").coerceAtLeast(1))
+        val parsed=ApiTagPage(parseTags(result.getJSONArray("result")),result.getInt("num_pages").coerceAtLeast(1))
+        currentCoroutineContext().ensureActive()
+        return tagCache.put(cacheKey,parsed)
     }
     private fun parseList(array:JSONArray,cdn:ApiCdn):List<Gallery> = objects(array).filter{!it.optBoolean("blacklisted")}.map {
         val path=it.getString("thumbnail")

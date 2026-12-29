@@ -13,7 +13,12 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import android.view.WindowManager
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -44,6 +49,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import coil.request.ImageRequest
+import coil.size.Precision
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -268,17 +276,19 @@ class MainActivity : FragmentActivity() {
                     if(onReturnLive!=null)ApiConnectionNotice(onReturnLive)
                     EditorialFeeds(feed){feed=it;scope.launch{homeGrid.scrollToItem(0)}}
                     Text(if(feed==Feed.LATEST)"Latest releases" else "Popular · "+feed.tabLabel,
-                        modifier=Modifier.padding(start=10.dp,top=9.dp,bottom=9.dp),fontSize=11.sp,color=MUTED,fontWeight=FontWeight.Medium)
+                        modifier=Modifier.padding(start=10.dp,top=3.dp,bottom=4.dp),fontSize=11.sp,color=MUTED,fontWeight=FontWeight.Medium)
                     GalleryGrid(catalog.filtered("",emptySet(),blockedTags).ranked(feed), favorites, positions, onOpen = { openDetail(it) }, onFavorite = { toggleFavorite(it) },onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=homeGrid)
                 }
                 Destination.SEARCH -> {
                     val matches=catalog.unifiedSearch(query,filters,positions,include,exclude+blockedTags)
-                    Row(Modifier.fillMaxWidth().padding(end=10.dp),verticalAlignment=Alignment.CenterVertically){
+                    Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
+                        IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close search")}
                         EditorialSearchField(query,{query=it},UNIFIED_SEARCH_HINT,{galleryIdInput(query)?.let{id->catalog.firstOrNull{it.id.trimStart('0')==id && it.tags.none{tag->tag in blockedTags}}?.let{openDetail(it)}}},autoFocus=focusSearch,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f))
-                        SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={openBuilder()},onRandom={keyboard?.hide();matches.randomOrNull()?.let{openDetail(it)}},randomEnabled=matches.isNotEmpty()){filters=it;scope.launch{searchGrid.scrollToItem(0)}}
+                        SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={openBuilder()},onRandom={draft->keyboard?.hide();catalog.unifiedSearch(query,draft,positions,include,exclude+blockedTags).randomOrNull()?.let{openDetail(it)}},randomEnabled=true){filters=it;scope.launch{searchGrid.scrollToItem(0)}}
                     }
                     SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t})
                     SearchRankingTabs(sort){sort=it;scope.launch{searchGrid.scrollToItem(0)}}
+                    SearchLanguageBar(filters.languages){filters=filters.copy(languages=it);scope.launch{searchGrid.scrollToItem(0)}}
                     Text("${matches.size} results",color=MUTED,fontSize=11.sp,modifier=Modifier.padding(horizontal=10.dp,vertical=4.dp))
                     GalleryGrid(matches.ranked(sort),favorites,positions,{openDetail(it)},{toggleFavorite(it)},onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=searchGrid)
                 }
@@ -373,8 +383,8 @@ class MainActivity : FragmentActivity() {
         }
     },confirmButton={VelvetAction("Cancel",{menu=null},compact=true)})
     LazyVerticalGrid(state=gridState,columns=GridCells.Fixed(settings.columns),modifier=Modifier.fillMaxSize(),
-        contentPadding=PaddingValues(start=10.dp,end=10.dp,bottom=22.dp),
-        horizontalArrangement=Arrangement.spacedBy(if(settings.columns==4)5.dp else 7.dp),verticalArrangement=Arrangement.spacedBy(if(settings.columns==4)9.dp else 16.dp)) {
+        contentPadding=PaddingValues(start=6.dp,end=6.dp,bottom=12.dp),
+        horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
         items(galleries,key={it.id}) { g ->
             Column(Modifier.combinedClickable(onClick={if(settings.saveHistory&&positions.containsKey(g.id)&&onRead!=null)onRead(g)else onOpen(g)},onLongClick={menu=g})) {
                 Box(Modifier.fillMaxWidth().aspectRatio(0.70f).clip(RoundedCornerShape(if(settings.columns==4)2.dp else 3.dp))) {
@@ -405,7 +415,7 @@ class MainActivity : FragmentActivity() {
                         val flag=g.language.split(",").firstNotNullOfOrNull{languageFlag(it)}
                         if(flag!=null)Text(flag,fontSize=if(compact)10.sp else 13.sp,maxLines=1)
                     }
-                    Box(Modifier.align(Alignment.TopEnd).size(if(compact)34.dp else 44.dp).clickable{onFavorite(g)}.padding(if(compact)3.dp else 4.dp),contentAlignment=Alignment.TopEnd){
+                    Box(Modifier.align(Alignment.TopEnd).size(44.dp).clickable{onFavorite(g)}.padding(if(compact)3.dp else 4.dp),contentAlignment=Alignment.TopEnd){
                         Surface(Modifier.size(if(compact)21.dp else 25.dp),shape=RoundedCornerShape(4.dp),color=BG.copy(alpha=.86f)){
                             Box(contentAlignment=Alignment.Center){Icon(if(g.id in favorites) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                                 if(g.id in favorites) "Remove favorite" else "Add favorite",tint=if(g.id in favorites) ACCENT else Color.White,modifier=Modifier.size(if(compact)13.dp else 15.dp))}
@@ -422,9 +432,25 @@ class MainActivity : FragmentActivity() {
 @Composable internal fun Cover(g: Gallery,modifier: Modifier=Modifier,showTitle:Boolean=true,fit:Boolean=false) {
     if(g.live){
         Box(modifier.clip(RoundedCornerShape(3.dp)).background(PANEL),contentAlignment=Alignment.Center){
-            if(g.coverUrl != null || g.thumbnailUrl != null) {
-                AsyncImage(model=g.coverUrl ?: g.thumbnailUrl,contentDescription="Cover",modifier=Modifier.fillMaxSize(),contentScale=if(fit)ContentScale.Fit else ContentScale.Crop)
-            } else Text("Cover unavailable",color=MUTED,fontSize=12.sp)
+            val thumbnail=g.thumbnailUrl ?: if(!fit)g.coverUrl else null
+            val full=if(fit)g.coverUrl?.takeIf{it!=thumbnail} else null
+            val scale=if(fit)ContentScale.Fit else ContentScale.Crop
+            var coverRetry by remember(g.id,thumbnail,full){mutableIntStateOf(0)}
+            key(coverRetry){
+            var thumbFailed by remember(g.id,thumbnail){mutableStateOf(thumbnail==null)}
+            var fullReady by remember(g.id,full){mutableStateOf(false)}
+            var fullFailed by remember(g.id,full){mutableStateOf(full==null)}
+            // Show the already cached list thumbnail immediately. A failed larger image
+            // must never hide it. Both candidates are validated provider URLs.
+            if(thumbnail!=null&&!fullReady)AsyncImage(model=thumbnail,contentDescription="Cover",modifier=Modifier.fillMaxSize(),
+                contentScale=scale,onSuccess={thumbFailed=false},onError={thumbFailed=true})
+            if(full!=null&&!fullFailed)AsyncImage(model=full,contentDescription="Cover",modifier=Modifier.fillMaxSize(),
+                contentScale=scale,alpha=if(fullReady)1f else 0f,onSuccess={fullReady=true},onError={fullFailed=true;fullReady=false})
+            if(thumbFailed&&!fullReady){
+                if(fullFailed)Column(horizontalAlignment=Alignment.CenterHorizontally){Text("Cover unavailable",color=MUTED,fontSize=12.sp);if(fit&&(thumbnail!=null||full!=null))TextButton(onClick={coverRetry++}){Text("Retry")}}
+                else CircularProgressIndicator(Modifier.size(26.dp),strokeWidth=2.dp)
+            }
+            }
         }
         return
     }
@@ -452,7 +478,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable internal fun DetailScreen(g: Gallery, favorite: Boolean, position: Int, back:()->Unit,
     toggle:()->Unit, read:()->Unit, onTag:(ApiTag)->Unit, completed:Boolean=false,
-    metadata:List<ApiTag> = demoDetailTags(g),listState:LazyListState=rememberLazyListState()) {
+    metadata:List<ApiTag> = demoDetailTags(g),listState:LazyListState=rememberLazyListState(),loading:Boolean=false,failure:String="",retry:(()->Unit)?=null) {
     val clipboard=LocalClipboardManager.current
     val validId=g.id.removePrefix("net:")
     var copied by remember(g.id){mutableStateOf(false)}
@@ -464,11 +490,11 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
                 item {
                     Cover(g,Modifier.fillMaxWidth().height(coverHeight),showTitle=false,fit=true)
                     Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                        Button(onClick=read,shape=RoundedCornerShape(5.dp),enabled=!g.live||g.pageUrls.isNotEmpty(),modifier=Modifier.weight(1f).heightIn(min=48.dp)){
+                        Button(onClick=read,shape=RoundedCornerShape(5.dp),enabled=!loading&&failure.isBlank()&&(!g.live||g.pageUrls.isNotEmpty()),modifier=Modifier.weight(1f).heightIn(min=48.dp)){
                             Icon(Icons.Outlined.MenuBook,null);Spacer(Modifier.width(7.dp))
                             Text(if(completed)"Read again" else if(position>0)"Continue · page ${position+1}" else "Read")
                         }
-                        OutlinedButton(onClick=toggle,shape=RoundedCornerShape(5.dp),modifier=Modifier.heightIn(min=48.dp)){
+                        OutlinedButton(onClick=toggle,enabled=!loading&&failure.isBlank(),shape=RoundedCornerShape(5.dp),modifier=Modifier.heightIn(min=48.dp)){
                             Icon(if(favorite)Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,if(favorite)"Remove favorite" else "Add favorite")
                         }
                     }
@@ -476,6 +502,8 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
                 item {
                     Column(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
                         Text(g.title,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                        if(loading){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Loading gallery details…",fontSize=12.sp,color=MUTED)}
+                        if(failure.isNotBlank()){Text(failure,color=ACCENT,fontSize=12.sp);if(retry!=null)TextButton(onClick=retry){Text("Retry")}}
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
                             FlowRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
                                 Row(Modifier.heightIn(min=40.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
@@ -567,6 +595,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
     var offset by remember{mutableStateOf(Offset.Zero)}
     val list=rememberLazyListState(initialFirstVisibleItemIndex=page)
     val pager=rememberPagerState(initialPage=page,pageCount={pageCount})
+    val measuredRatios=remember(g.id){mutableStateMapOf<Int,Float>()}
     DisposableEffect(activity,chrome,immersive){
         val controller=activity?.let{WindowCompat.getInsetsController(it.window,view)}
         if(immersive&&!chrome){
@@ -582,14 +611,60 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
     LaunchedEffect(page){zoom=1f;offset=Offset.Zero}
     fun jump(i:Int){val target=i.coerceIn(0,pageCount-1);zoom=1f;offset=Offset.Zero;scope.launch{if(vertical)list.scrollToItem(target)else pager.scrollToPage(target)}}
     fun toggleZoom(){zoom=if(zoom>1f)1f else 2f;offset=Offset.Zero}
-    val gestures=Modifier.pointerInput(Unit){detectTapGestures(onTap={chrome=!chrome},onDoubleTap={toggleZoom()})}
-    val pan=Modifier.pointerInput(zoom){if(zoom>1f)detectDragGestures{change,amount->change.consume();offset=Offset((offset.x+amount.x).coerceIn(-size.width/2f,size.width/2f),(offset.y+amount.y).coerceIn(-size.height/2f,size.height/2f))}}
-    Box(Modifier.fillMaxSize().background(Color.Black)){
-        val viewport=Modifier.fillMaxSize().then(gestures).then(pan).graphicsLayer{scaleX=zoom;scaleY=zoom;translationX=offset.x;translationY=offset.y}
-        if(vertical)LazyColumn(state=list,modifier=viewport,userScrollEnabled=zoom<=1f,verticalArrangement=Arrangement.spacedBy(5.dp)){
-            items(pageCount){i->DisplayPage(g,i,Modifier.fillMaxWidth().aspectRatio(.70f))}
-        }else HorizontalPager(state=pager,modifier=viewport,reverseLayout=rtl,userScrollEnabled=zoom<=1f,beyondViewportPageCount=2){i->
-            Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){DisplayPage(g,i,Modifier.fillMaxWidth().aspectRatio(.70f))}
+    fun transform(factor:Float,centroid:Offset,pan:Offset,w:Float,h:Float){
+        val old=zoom
+        val next=(old*factor).coerceIn(1f,4f)
+        val center=Offset(w/2f,h/2f)
+        val relative=centroid-center
+        val scaled=next/old
+        val translated=relative-(relative-offset)*scaled+pan
+        zoom=next
+        val ratio=if(!vertical)measuredRatios[page]?:g.pageRatios.getOrNull(page) else null
+        val fitWidth=if(ratio!=null)minOf(w,h*ratio) else w
+        val fitHeight=if(ratio!=null)fitWidth/ratio else h
+        val boundX=((fitWidth*next-w)/2f).coerceAtLeast(0f)
+        val topOffset=h*(next-1f)/2f
+        val lowerY=if(ratio!=null)(h-fitHeight*next+topOffset).coerceAtMost(topOffset) else -topOffset
+        offset=if(next<=1f)Offset.Zero else Offset(
+            translated.x.coerceIn(-boundX,boundX),translated.y.coerceIn(lowerY,topOffset))
+    }
+    val gestures=Modifier.pointerInput(g.id){
+        detectTapGestures(onTap={chrome=!chrome},onDoubleTap={point->
+            if(zoom>1f){zoom=1f;offset=Offset.Zero}
+            else transform(2f,point,Offset.Zero,size.width.toFloat(),size.height.toFloat())
+        })
+    }.pointerInput(g.id){
+        awaitEachGesture{
+            awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
+            var transforming=false
+            do{
+                val event=awaitPointerEvent(PointerEventPass.Initial)
+                val fingers=event.changes.count{it.pressed&&it.previousPressed}
+                if(fingers>=2||zoom>1f||transforming){
+                    val centroid=event.calculateCentroid(useCurrent=false)
+                    val pan=event.calculatePan()
+                    val factor=if(fingers>=2)event.calculateZoom() else 1f
+                    if(centroid!=Offset.Unspecified&&fingers>0&&(factor!=1f||pan!=Offset.Zero)){
+                        transforming=true
+                        transform(factor,centroid,pan,size.width.toFloat(),size.height.toFloat())
+                        event.changes.forEach{if(it.pressed)it.consume()}
+                    }else if(transforming)event.changes.forEach{if(it.pressed)it.consume()}
+                }
+            }while(event.changes.any{it.pressed})
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black).then(gestures)){
+        val viewport=Modifier.fillMaxSize().graphicsLayer{scaleX=zoom;scaleY=zoom;translationX=offset.x;translationY=offset.y}
+        if(vertical)LazyColumn(state=list,modifier=viewport,userScrollEnabled=zoom<=1f,verticalArrangement=Arrangement.spacedBy(if(g.live)0.dp else 5.dp)){
+            items(pageCount){i->
+                if(g.live)NaturalScrollPage(g,i,measuredRatios[i]?:g.pageRatios.getOrNull(i)?:.70f,highRes=i==page&&zoom>=1.5f){ratio->measuredRatios[i]=ratio}
+                else SamplePage(g,i,Modifier.fillMaxWidth().aspectRatio(.70f))
+            }
+        }else HorizontalPager(state=pager,modifier=viewport,reverseLayout=rtl,userScrollEnabled=zoom<=1f,beyondViewportPageCount=if(zoom>1f)0 else 1){i->
+            Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter){
+                if(g.live)DisplayPage(g,i,Modifier.fillMaxSize(),highRes=i==page&&zoom>=1.5f){ratio->measuredRatios[i]=ratio}
+                else SamplePage(g,i,Modifier.fillMaxWidth().aspectRatio(.70f))
+            }
         }
         if(!chrome&&hint)Surface(color=BG.copy(alpha=.85f),shape=RoundedCornerShape(8.dp),modifier=Modifier.align(Alignment.TopCenter).padding(12.dp)){Text("Tap page to show controls",fontSize=12.sp,modifier=Modifier.padding(8.dp))}
         if(chrome){
@@ -623,12 +698,59 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
     }
 }
 
-@Composable private fun DisplayPage(g:Gallery,index:Int,modifier:Modifier) {
-    if(!g.live) SamplePage(g,index,modifier)
-    else Box(modifier.background(Color.Black),contentAlignment=Alignment.Center) {
-        val url=g.pageUrls.getOrNull(index)
-        if(url==null) Text("Page unavailable",color=MUTED)
-        else AsyncImage(model=url,contentDescription="Page ${index+1}",contentScale=ContentScale.Fit,modifier=Modifier.fillMaxSize())
+@Composable private fun DisplayPage(g:Gallery,index:Int,modifier:Modifier,highRes:Boolean,onRatio:(Float)->Unit) {
+    val url=g.pageUrls.getOrNull(index)
+    var retry by remember(g.id,index,url){mutableIntStateOf(0)}
+    key(retry){
+    var failed by remember(g.id,index,url){mutableStateOf(false)}
+    var loaded by remember(g.id,index,url){mutableStateOf(false)}
+    Box(modifier.background(Color.Black),contentAlignment=Alignment.Center) {
+        if(url!=null)AsyncImage(model=url,contentDescription="Page ${index+1}",contentScale=ContentScale.Fit,
+            alignment=Alignment.TopCenter,modifier=Modifier.fillMaxSize(),onSuccess={state->
+                val dimensions=state.painter.intrinsicSize
+                if(dimensions!=Size.Unspecified)pageAspectRatio(dimensions.width,dimensions.height)?.let(onRatio)
+                loaded=true;failed=false
+            },onError={failed=true})
+        if(url!=null&&loaded&&!failed&&highRes)ZoomImageOverlay(url)
+        if(url==null||failed)Column(horizontalAlignment=Alignment.CenterHorizontally){Text("Page unavailable",color=MUTED);if(url!=null)TextButton(onClick={retry++}){Text("Retry")}}
+        else if(!loaded)CircularProgressIndicator(Modifier.size(26.dp),strokeWidth=2.dp)
+    }
+    }
+}
+@Composable private fun NaturalScrollPage(g:Gallery,index:Int,ratio:Float,highRes:Boolean,onRatio:(Float)->Unit){
+    val url=g.pageUrls.getOrNull(index)
+    var retry by remember(g.id,index,url){mutableIntStateOf(0)}
+    key(retry){
+    var failed by remember(g.id,index,url){mutableStateOf(false)}
+    var loaded by remember(g.id,index,url){mutableStateOf(false)}
+    Box(Modifier.fillMaxWidth().aspectRatio(ratio).background(Color.Black),contentAlignment=Alignment.Center){
+        if(url!=null)AsyncImage(model=url,contentDescription="Page ${index+1}",modifier=Modifier.fillMaxSize(),
+            contentScale=ContentScale.Fit,alignment=Alignment.TopCenter,
+            onSuccess={state->
+                val size=state.painter.intrinsicSize
+                if(size!=Size.Unspecified)pageAspectRatio(size.width,size.height)?.let{if(kotlin.math.abs(it-ratio)>.01f)onRatio(it)}
+                loaded=true;failed=false
+            },onError={failed=true})
+        if(url!=null&&loaded&&!failed&&highRes)ZoomImageOverlay(url)
+        if(url==null||failed)Column(horizontalAlignment=Alignment.CenterHorizontally){Text("Page unavailable",color=MUTED);if(url!=null)TextButton(onClick={retry++}){Text("Retry")}}
+        else if(!loaded)CircularProgressIndicator(Modifier.size(26.dp),strokeWidth=2.dp)
+    }
+    }
+}
+
+/** Decode at most one larger image after zoom settles. Keep the original visible, even if upgrade fails. */
+@Composable private fun ZoomImageOverlay(url:String){
+    val context=LocalContext.current
+    var requested by remember(url){mutableStateOf(false)}
+    LaunchedEffect(url){delay(220);requested=true}
+    if(requested)BoxWithConstraints(Modifier.fillMaxSize()){
+        val density=LocalDensity.current
+        // A strict per-image bound protects memory on high-DPI and unusually tall pages.
+        val width=with(density){(maxWidth.toPx()*2f).toInt()}.coerceIn(1,2048)
+        val height=with(density){(maxHeight.toPx()*2f).toInt()}.coerceIn(1,2560)
+        val request=remember(context,url,width,height){ImageRequest.Builder(context).data(url).size(width,height).precision(Precision.EXACT).build()}
+        var ready by remember(request){mutableStateOf(false)}
+        AsyncImage(model=request,contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit,alignment=Alignment.TopCenter,alpha=if(ready)1f else 0f,onSuccess={ready=true},onError={ready=false})
     }
 }
 
