@@ -441,8 +441,9 @@ class MainActivity : FragmentActivity() {
 @Composable internal fun GalleryTile(g:Gallery,favorites:Set<String>,positions:Map<String,Int>,
     onOpen:(Gallery)->Unit,onFavorite:(Gallery)->Unit,modifier:Modifier=Modifier,onLongClick:(()->Unit)?=null,displayColumns:Int?=null){
     val settings=LocalReaderSettings.current
+    
     val tileColumns=displayColumns?:settings.columns
-            Column(modifier.combinedClickable(onClick={onOpen(g)},onLongClick=onLongClick)) {
+    Column(modifier.combinedClickable(onClick={onOpen(g)},onLongClick=onLongClick)) {
                 BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(0.70f).clip(RoundedCornerShape(if(tileColumns==4)2.dp else 3.dp))) {
                     Cover(g, Modifier.matchParentSize(),showTitle=false)
                     val position=positions[g.id]
