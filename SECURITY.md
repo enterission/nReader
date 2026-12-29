@@ -1,4 +1,11 @@
-# nReader security review — v0.23
+# nReader security review — v0.24
+
+## v0.24 delta review
+
+- No added Android permissions, tracking, recommendation backend or credential destinations. Personal ranking is local; explicit For you queries use the current authorized provider connection, existing request pacing, caches, cancellation and blocked-tag checks. At most four catalog/related requests per load, plus the shared optional language catalog (up to four pages only if not cached). Saved tag IDs are optional capped local profile metadata, not used to authorize media previews. Older records without IDs remain valid. Clear reading history removes its recommendation input; history is ignored when disabled.
+- The direct OkHttp line moves to 4.12.1. Dependency inventory records resolved release runtime and buildscript Maven coordinates. OSV querybatch sends these coordinates only; reports matches, not exploitability or comprehensive coverage. Normal debug workflow reports matches and incomplete scans; the release workflow fails closed on runtime matches or incomplete scan, and build-only matches require manual review before distribution. Dependency integrity verification remains a separate task.
+- Signing is a manual main-only workflow. Build job has no signing environment; sign job runs only pinned artifact download and Android SDK signing tools, with no project checkout or Gradle invocation. SHA-256 check binds the unsigned artifact to the build output. The PKCS12 key is created with private permissions in temporary runner storage, removed after use, and never uploaded. The expected public certificate SHA-256 is checked against the APK's actual single signer. Repository admins and trusted main workflow changes can still access environment secrets; protect main, environment access and accounts. GitHub-hosted runner/toolchain and reviewed workflows remain trust dependencies. Do not publish debug or internal unsigned artifacts.
+- No automatic GitHub release or public sharing. Native build, actual dependency resolution, OSV response, signing, update behavior and live API/device tests have not been exercised in the workspace. Offline preview/mocks and source checks are not proof of security.
 
 ## Scope and status
 

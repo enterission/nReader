@@ -130,7 +130,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.23"));
+assert($("#app").innerHTML.includes("Installed version · v0.24"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -174,7 +174,7 @@ state.settingsOpen=true;state.settingsSection="Appearance";state.updateAvailable
 state.updateAvailable=true;assert(settingsMarkup().includes("green-dot"));click({settingsSection:"Connection & sync"});click({apiHelp:""});assert($("#app").innerHTML.includes("www.nhentai.net"));assert($("#app").innerHTML.includes("Create API Key"));assert($("#app").innerHTML.includes("<strong>Settings</strong> > <strong>Connection &amp; sync</strong> > <strong>Connect API key</strong>"));assert(!$("#app").innerHTML.includes('type="password"'));click({apiClose:""});
 assert(!settingsMarkup().includes("setup instructions included"));
 state.settingsOpen=false;state.tab="Tags";state.builderReturn=null;state.tagQuery="";state.browseAll=false;render();
-const overview=tagBrowserMarkup();assert(overview.indexOf("data-browse-tags")<overview.indexOf("data-favorite-expand")&&overview.indexOf("data-favorite-expand")<overview.indexOf("data-blocked-expand"));assert(overview.includes("tag-accordion-count"));
+const overview=tagBrowserMarkup();assert(overview.indexOf("data-browse-tags")<overview.indexOf('data-saved-tag-menu="favorites"')&&overview.indexOf('data-saved-tag-menu="favorites"')<overview.indexOf('data-saved-tag-menu="blocked"'));assert(overview.includes("menu-count"));
 state.tagQuery="fa";updateTagRows();assert($("#tag-default").hidden);state.tagQuery="";updateTagRows();assert(!$("#tag-default").hidden);
 // v0.15 header, pinned tag search, and compact register.
 state.tab="Home";state.settingsOpen=false;render();
@@ -313,4 +313,10 @@ click({mode:"scroll"});click({mode:"swipe"});assert.equal(state.page,13);
 click({back:""});state.settingsOpen=true;state.settingsSection="Privacy";render();click({previewLock:""});
 assert(lockMarkup().includes('class="lock-brand"'));assert(lockMarkup().includes('class="lock-actions"'));assert(!lockMarkup().includes("For you"));
 console.log("PASS: v0.23 paired filter actions, lower unlock and nonzero reader mode handoff (preview state)");
+state.lockPreview=false;state.settingsOpen=false;state.detail=null;state.reading=false;state.tab="Tags";state.browseAll=false;state.savedTagView=null;state.tagQuery="";state.favoriteTags=["fantasy","drama"];state.blockedTags=["drama"];render();
+click({savedTagMenu:"favorites"});assert.equal(matchingTags().join(","),"fantasy");assert($("#app").innerHTML.includes("Favorite tags"));assert(!tagRowsMarkup().includes("drama"));click({browseBack:""});assert.equal(state.savedTagView,null);
+click({savedTagMenu:"blocked"});assert.equal(matchingTags().join(","),"drama");assert(tagRowsMarkup().includes("Blocked"));click({browseBack:""});
+state.tab="Home";state.favoriteTags=["fantasy"];state.blockedTags=["drama"];state.favorites=["01"];state.history=[];state.positions={"03":53};state.languages=["english"];settings.history=true;render();click({personal:""});
+assert(state.personal);assert(state.personalIds.length>0);assert(!state.personalIds.includes("01"));assert(!state.personalIds.includes("03"));assert(!state.personalIds.includes("04"));assert(state.personalIds.every(id=>!data.find(g=>g.id===id).tags.includes("drama")));assert($("#app").innerHTML.includes("Refresh"));click({feed:"today"});assert(!state.personal);
+console.log("PASS: v0.24 independent saved tag registers, local personal feed, blocks and completed exclusions");
 `,ctx)

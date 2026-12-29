@@ -52,7 +52,10 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/nreader-audit"
           gradle :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/nreader-audit/release-dependencies.txt"
-          gradle :app:buildEnvironment > "$RUNNER_TEMP/nreader-audit/build-dependencies.txt"
+          gradle buildEnvironment :app:buildEnvironment > "$RUNNER_TEMP/nreader-audit/build-dependencies.txt"
+          gradle -I scripts/dependency-inventory.gradle nReaderDependencyInventory -PnReaderAuditDir="$RUNNER_TEMP/nreader-audit"
+      - name: Scan resolved dependency versions against OSV
+        run: python3 scripts/audit-dependencies.py "$RUNNER_TEMP/nreader-audit"
       - name: Prepare checksums for review
         if: github.event_name == 'workflow_dispatch' && inputs.prepare_verification
         run: |

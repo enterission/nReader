@@ -3,6 +3,7 @@ package no.mangareader.app
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -12,6 +13,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
@@ -41,7 +43,7 @@ import androidx.compose.ui.unit.sp
 internal val LINE = Color(0xFF382E41)
 internal val INK = Color(0xFFF1EDF4)
 
-@Composable internal fun EditorialHeader(destination:Destination,subtitle:String,onSearch:()->Unit,onCloseSearch:()->Unit,onSettings:()->Unit,builderOpen:Boolean=false,onBuilderBack:()->Unit={},tagBrowserOpen:Boolean=false,onTagBrowserBack:()->Unit={}) {
+@Composable internal fun EditorialHeader(destination:Destination,subtitle:String,onSearch:()->Unit,onCloseSearch:()->Unit,onSettings:()->Unit,builderOpen:Boolean=false,onBuilderBack:()->Unit={},tagBrowserOpen:Boolean=false,onTagBrowserBack:()->Unit={},tagBrowserTitle:String="Browse tags") {
     if(destination==Destination.SEARCH)return
     Surface(color=BG,modifier=Modifier.fillMaxWidth()) {
         Row(Modifier.statusBarsPadding().height(48.dp).padding(start=10.dp,end=5.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -56,7 +58,7 @@ internal val INK = Color(0xFFF1EDF4)
                     },color=INK,fontSize=20.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.8).sp)
                     if(subtitle.startsWith("Offline"))Text(subtitle,fontSize=10.sp,color=MUTED,maxLines=1)
                 }
-            } else Text(if(builderOpen)"Advanced search" else if(tagBrowserOpen&&destination==Destination.TAGS)"Browse tags" else destination.label,
+            } else Text(if(builderOpen)"Advanced search" else if(tagBrowserOpen&&destination==Destination.TAGS)tagBrowserTitle else destination.label,
                 color=INK,fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=(-0.4).sp,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
             if(builderOpen)IconButton(onClick=onBuilderBack){Icon(Icons.Outlined.Close,"Cancel tag selection",tint=INK,modifier=Modifier.size(22.dp))}
             else if(destination!=Destination.SEARCH)IconButton(onClick=onSearch){Icon(Icons.Outlined.Search,"Search",tint=if(destination==Destination.HOME)ACCENT else INK,modifier=Modifier.size(22.dp))}
@@ -97,13 +99,13 @@ internal val INK = Color(0xFFF1EDF4)
     }
 }
 
-@Composable internal fun EditorialFeeds(feed:Feed,onChange:(Feed)->Unit) {
+@Composable internal fun EditorialFeeds(feed:Feed,personal:Boolean=false,onChange:(Feed)->Unit) {
     Column(Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val tabWidth=maxOf((56.dp*LocalDensity.current.fontScale.coerceAtLeast(1f)),(maxWidth-16.dp)/Feed.entries.size.toFloat())
             Row(Modifier.fillMaxWidth().height(44.dp).horizontalScroll(rememberScrollState()).padding(horizontal=8.dp)) {
                 listOf(Feed.LATEST,Feed.TODAY,Feed.WEEKLY,Feed.MONTHLY,Feed.ALL_TIME).forEach{option->
-                    val selected=feed==option
+                    val selected=!personal&&feed==option
                     Box(Modifier.width(tabWidth).fillMaxHeight().selectable(selected,onClick={onChange(option)},role=Role.Tab)) {
                         Text(option.tabLabel,color=if(selected)ACCENT else MUTED,fontSize=12.sp,
                             fontWeight=if(selected)FontWeight.Bold else FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.align(Alignment.Center))
@@ -135,5 +137,21 @@ internal val INK = Color(0xFFF1EDF4)
             keyboardActions=KeyboardActions(onSearch={onSubmit();keyboard?.hide()}),
             decorationBox={inner->Box{if(value.isEmpty())Text(placeholder,color=MUTED,fontSize=if(placeholder==UNIFIED_SEARCH_HINT)11.sp else 13.sp,maxLines=1,overflow=TextOverflow.Ellipsis);inner()}})
         if(value.isNotEmpty())IconButton(onClick=onClear,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Close,"Clear search",tint=MUTED,modifier=Modifier.size(17.dp))}
+    }
+}
+
+
+@Composable internal fun HomeFeedLabel(feed:Feed,personal:Boolean,onPersonal:()->Unit){
+    Row(Modifier.fillMaxWidth().padding(start=10.dp,end=8.dp),verticalAlignment=Alignment.CenterVertically){
+        Text(if(personal)"For you" else if(feed==Feed.LATEST)"Latest releases" else "Popular · "+feed.tabLabel,
+            color=if(personal)INK else MUTED,fontSize=11.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
+        Box(Modifier.heightIn(min=44.dp).clickable(role=Role.Button,onClick=onPersonal),contentAlignment=Alignment.Center){
+            Row(Modifier.clip(VELVET_RADIUS).background(if(personal)ACTIVE else PANEL)
+                .border(1.dp,if(personal)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS).padding(horizontal=8.dp,vertical=5.dp),
+                horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
+                Icon(Icons.Outlined.AutoAwesome,null,tint=ACCENT,modifier=Modifier.size(13.dp))
+                Text(if(personal)"Refresh" else "For you",color=VELVET_LABEL,fontSize=11.sp,fontWeight=FontWeight.Medium)
+            }
+        }
     }
 }

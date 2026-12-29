@@ -309,3 +309,28 @@ private val EXCLUDE_BG=Color(0xFF40232F)
         Icon(if(expanded)Icons.Outlined.ExpandLess else Icons.Outlined.ChevronRight,null,tint=ACCENT,modifier=Modifier.size(20.dp))
     }
 }
+
+
+// Normal Tags overview only. Advanced search retains its existing selection controls.
+@Composable internal fun TagOverviewMenus(favorites:Int,blocked:Int,onBrowse:()->Unit,onFavorites:()->Unit,onBlocked:()->Unit){
+    Column(Modifier.fillMaxWidth().padding(top=6.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+        TagOverviewMenu("Browse all tags",Icons.Outlined.LocalOffer,ACCENT,null,true,onBrowse)
+        TagOverviewMenu("Favorite tags",Icons.Outlined.StarBorder,GOLD,favorites,false,onFavorites)
+        TagOverviewMenu("Blocked tags",Icons.Outlined.Block,MUTED,blocked,false,onBlocked)
+    }
+}
+@Composable private fun TagOverviewMenu(label:String,icon:ImageVector,tint:Color,count:Int?,accent:Boolean,onOpen:()->Unit){
+    Row(Modifier.fillMaxWidth().heightIn(min=50.dp).clip(VELVET_RADIUS)
+        .background(if(accent)Color(0xFF302135) else PANEL)
+        .border(1.dp,if(accent)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS)
+        .clickable(role=Role.Button,onClick=onOpen).padding(horizontal=12.dp,vertical=9.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+        Icon(icon,null,tint=tint,modifier=Modifier.size(21.dp))
+        Column(Modifier.weight(1f)){
+            Text(label,color=INK,fontSize=14.sp,fontWeight=FontWeight.Medium)
+            if(accent)Text("Popular · A–Z",color=MUTED,fontSize=11.sp)
+        }
+        if(count!=null)Text(count.toString(),color=MUTED,fontSize=12.sp)
+        Icon(Icons.Outlined.ChevronRight,null,tint=tint,modifier=Modifier.size(22.dp))
+    }
+}

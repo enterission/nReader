@@ -32,8 +32,8 @@ android {
         applicationId = "no.mangareader.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "0.23"
+        versionCode = 27
+        versionName = "0.24"
         buildConfigField("String", "UPDATE_REPOSITORY", "\"$updateRepository\"")
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -41,6 +41,7 @@ android {
         if (hasReleaseSigning) {
             create("publicRelease") {
                 storeFile = file(signingVars.getValue("MANGAREADER_KEYSTORE")!!)
+                if (storeFile?.extension.equals("p12", ignoreCase = true)) storeType = "PKCS12"
                 storePassword = signingVars.getValue("MANGAREADER_STORE_PASSWORD")
                 keyAlias = signingVars.getValue("MANGAREADER_KEY_ALIAS")
                 keyPassword = signingVars.getValue("MANGAREADER_KEY_PASSWORD")
@@ -70,8 +71,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
-    // Coil 2.7 already depends on this version; declare it directly for the hardened media client.
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Patched 4.12 series; explicitly control the network client version.
+    implementation("com.squareup.okhttp3:okhttp:4.12.1")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     testImplementation("junit:junit:4.13.2")

@@ -124,6 +124,7 @@ class MainActivity : FragmentActivity() {
     val allTags = remember(catalog) { catalog.flatMap { it.tags }.distinct().sorted() }
     val tagCounts=remember(catalog){catalog.flatMap{it.tags}.groupingBy{it}.eachCount()}
     var browseAll by remember{mutableStateOf(false)}
+    var savedTagView by remember{mutableStateOf(SavedTagView.NONE)}
     var focusTagSearch by remember{mutableStateOf(false)}
     var tagDraft by remember{mutableStateOf("")}
     var tagSort by remember{mutableStateOf(TagSort.POPULAR)}
@@ -135,6 +136,9 @@ class MainActivity : FragmentActivity() {
     var focusSearch by remember { mutableStateOf(false) }
     var searchReturn by remember { mutableStateOf(Destination.HOME) }
     val homeGrid=rememberLazyGridState()
+    val personalGrid=rememberLazyGridState()
+    var personalOpen by remember{mutableStateOf(false)}
+    var personalRows by remember{mutableStateOf(listOf<Gallery>())}
     val searchGrid=rememberLazyGridState()
     val favoritesGrid=rememberLazyGridState()
     val historyGrid=rememberLazyGridState()
@@ -151,8 +155,8 @@ class MainActivity : FragmentActivity() {
     var builderSnapshot by remember{mutableStateOf<Pair<Set<String>,Set<String>>?>(null)}
     var builderFiltersSnapshot by remember{mutableStateOf<CatalogFilters?>(null)}
     var builderTagView by remember{mutableStateOf<TagBrowserView?>(null)}
-    fun restoreTagView(){builderTagView?.let{browseAll=it.browseAll;tagDraft=it.query;tagLetter=it.letter;tagSort=it.sort};builderTagView=null}
-    fun openBuilder(draft:CatalogFilters=filters){builderSnapshot=include to exclude;builderFiltersSnapshot=filters;filters=draft;builderTagView=TagBrowserView(browseAll,tagDraft,tagLetter,tagSort);browseAll=false;focusTagSearch=true;tagDraft="";tagLetter="All";destination=Destination.TAGS;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
+    fun restoreTagView(){builderTagView?.let{browseAll=it.browseAll;tagDraft=it.query;tagLetter=it.letter;tagSort=it.sort;savedTagView=it.saved};builderTagView=null}
+    fun openBuilder(draft:CatalogFilters=filters){builderSnapshot=include to exclude;builderFiltersSnapshot=filters;filters=draft;builderTagView=TagBrowserView(browseAll,tagDraft,tagLetter,tagSort,savedTagView);savedTagView=SavedTagView.NONE;browseAll=false;focusTagSearch=true;tagDraft="";tagLetter="All";destination=Destination.TAGS;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     fun cancelBuilder(){builderSnapshot?.let{include=it.first-blockedTags;exclude=it.second-blockedTags};builderFiltersSnapshot?.let{filters=it};builderFiltersSnapshot=null;builderSnapshot=null;restoreTagView();destination=Destination.SEARCH}
 
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())!!.toSet()) }
@@ -248,14 +252,23 @@ class MainActivity : FragmentActivity() {
             prefs.edit().putInt("page_" + id,page).apply()
         }
     }
-    fun closeTagBrowser(){browseAll=false;tagDraft="";tagLetter="All";keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
-    BackHandler(enabled = reading || detail != null || destination != Destination.HOME) {
+    fun openPersonal(){
+        val profile=personalProfile(favoriteTags-blockedTags,emptySet(),catalog.filter{it.id in favorites},
+            if(settings.saveHistory)history.mapNotNull{id->catalog.find{it.id==id}}else emptyList(),
+            filters.languages,blockedTags,emptySet())
+        personalRows=rankPersonal(catalog.ranked(Feed.TODAY).map{PersonalCandidate(it)},profile,if(settings.saveHistory)positions.toMap()else emptyMap())
+        personalOpen=true;scope.launch{personalGrid.scrollToItem(0)}
+    }
+    fun openSavedTagView(view:SavedTagView){savedTagView=view;browseAll=false;tagDraft="";tagLetter="All";keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
+    fun closeTagBrowser(){savedTagView=SavedTagView.NONE;browseAll=false;tagDraft="";tagLetter="All";keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
+    BackHandler(enabled = reading || detail != null || destination != Destination.HOME || personalOpen) {
         when {
             reading -> reading = false
             detail != null -> closeDemoDetail()
             builderSnapshot!=null && destination==Destination.TAGS -> cancelBuilder()
-            destination==Destination.TAGS&&(browseAll||tagDraft.isNotBlank()) -> closeTagBrowser()
+            destination==Destination.TAGS&&(browseAll||tagDraft.isNotBlank()||savedTagView!=SavedTagView.NONE) -> closeTagBrowser()
             destination == Destination.SEARCH -> closeSearch()
+            destination==Destination.HOME&&personalOpen -> personalOpen=false
             else -> destination = Destination.HOME
         }
     }
@@ -298,17 +311,18 @@ class MainActivity : FragmentActivity() {
                     SearchResultsControls(sort,filters.languages,{sort=it;scope.launch{searchGrid.scrollToItem(0)}},{filters=filters.copy(languages=it);scope.launch{searchGrid.scrollToItem(0)}})
                     SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t},onEdit={openBuilder()})
                 }
-            }else EditorialHeader(destination,"Offline preview",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll,onTagBrowserBack={closeTagBrowser()})},
-        bottomBar = {if(builderSnapshot==null)EditorialNavigation(destination){keyboard?.hide();focusManager.clearFocus();focusSearch=false;destination=it;if(it!=Destination.SEARCH)detailReturns.clear()}}
+            }else EditorialHeader(destination,"Offline preview",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=if(savedTagView==SavedTagView.NONE)"Browse tags" else savedTagView.label)},
+        bottomBar = {if(builderSnapshot==null)EditorialNavigation(destination){keyboard?.hide();focusManager.clearFocus();focusSearch=false;if(it==Destination.HOME&&destination==Destination.HOME)personalOpen=false;destination=it;if(it!=Destination.SEARCH)detailReturns.clear()}}
     ) { insets ->
         Column(Modifier.padding(insets).fillMaxSize()) {
             when(destination) {
                 Destination.HOME -> {
                     if(onReturnLive!=null)ApiConnectionNotice(onReturnLive)
-                    EditorialFeeds(feed){feed=it;scope.launch{homeGrid.scrollToItem(0)}}
-                    Text(if(feed==Feed.LATEST)"Latest releases" else "Popular · "+feed.tabLabel,
-                        modifier=Modifier.padding(start=10.dp,top=3.dp,bottom=4.dp),fontSize=11.sp,color=MUTED,fontWeight=FontWeight.Medium)
-                    GalleryGrid(catalog.filtered("",emptySet(),blockedTags).ranked(feed), favorites, positions, onOpen = { openDetail(it) }, onFavorite = { toggleFavorite(it) },onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=homeGrid)
+                    EditorialFeeds(feed,personalOpen){personalOpen=false;if(feed!=it){feed=it;scope.launch{homeGrid.scrollToItem(0)}}}
+                    HomeFeedLabel(feed,personalOpen){openPersonal()}
+                    val rows=if(personalOpen)personalRows.filter{g->g.tags.none{it in blockedTags}&&(!settings.saveHistory||!g.completed(positions))} else catalog.filtered("",emptySet(),blockedTags).ranked(feed)
+                    GalleryGrid(rows, favorites, positions, onOpen = { openDetail(it) }, onFavorite = { toggleFavorite(it) },
+                        empty=if(personalOpen)"No new recommendations yet" else "No matching titles",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=if(personalOpen)personalGrid else homeGrid)
                 }
                 Destination.SEARCH -> {
                     val matches=catalog.unifiedSearch(query,filters,positions,include,exclude+blockedTags)
@@ -317,8 +331,13 @@ class MainActivity : FragmentActivity() {
                 }
                 Destination.TAGS -> {
                     val builder=builderSnapshot!=null
-                    val showTagList=browseAll||tagDraft.isNotBlank()
-                    val visibleTags=if(showTagList)sortDemoTags(tagCounts,tagDraft,tagLetter,tagSort) else emptyList()
+                    val localSaved=!builder&&savedTagView!=SavedTagView.NONE
+                    val showTagList=!localSaved&&(browseAll||tagDraft.isNotBlank())
+                    val visibleTags=if(localSaved){
+                        val pool=if(savedTagView==SavedTagView.FAVORITES)favoriteTags-blockedTags else blockedTags
+                        pool.filter{it.contains(tagDraft.trim(),ignoreCase=true)}.sortedBy{it.lowercase()}
+                            .associateWith{tagCounts[it]?:0}.entries.toList()
+                    }else if(showTagList)sortDemoTags(tagCounts,tagDraft,tagLetter,tagSort) else emptyList()
                     // Keep search above the scrolling list, including in the tag builder.
                     EditorialSearchField(tagDraft,{tagDraft=it;tagLetter="All";scope.launch{tagsList.scrollToItem(0)}},"Find tags…",{},
                         autoFocus=focusTagSearch,onAutoFocusConsumed={focusTagSearch=false})
@@ -326,14 +345,13 @@ class MainActivity : FragmentActivity() {
                         item(key="tag-tools"){
                             Column{
                                 if(builder)TagBuilderPanel(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t})
-                                if(!showTagList){
-                                    BrowseAllTags(false){browseAll=true;scope.launch{tagsList.scrollToItem(0)}}
-                                    TagManagementGroup{
-                                        FavoriteTagWrap((favoriteTags-blockedTags).sorted(),{it},{builder&&it in include}){tag->
-                                            if(builder)applyQuick(tag) else {query="";include=setOf(tag);exclude=emptySet();enterSearch()}
-                                        }
-                                        if(!builder){HorizontalDivider(color=LINE);BlockedTagWrap(blockedTags.sorted(),{it}){toggleBlock(it)}}
-                                    }
+                                if(!showTagList&&!localSaved){
+                                    if(builder){
+                                        BrowseAllTags(false){browseAll=true;scope.launch{tagsList.scrollToItem(0)}}
+                                        TagManagementGroup{FavoriteTagWrap((favoriteTags-blockedTags).sorted(),{it},{it in include}){applyQuick(it)}}
+                                    }else TagOverviewMenus((favoriteTags-blockedTags).size,blockedTags.size,
+                                        {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},
+                                        {openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)})
                                 }
                                 if(builder&&browseAll)BrowseAllTags(true){closeTagBrowser()}
                                 if(builder)TagGuide()
@@ -344,7 +362,7 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
                         }
-                        tagRegisterItems(visibleTags,tagSort,{it.key},{entry->"tag-"+entry.key}){entry->
+                        tagRegisterItems(visibleTags,if(localSaved)TagSort.NAME else tagSort,{it.key},{entry->"tag-"+entry.key}){entry->
                             val tag=entry.key
                             val blocked=tag in blockedTags
                             TagRegisterRow(tag,entry.value,blocked,builder,{
@@ -361,7 +379,7 @@ class MainActivity : FragmentActivity() {
                                 if(!builder)TagOptionsMenu(tag,blocked){toggleBlock(tag)}
                             }
                         }
-                        if(showTagList&&visibleTags.isEmpty())item{Text("No matching tags.",color=MUTED,modifier=Modifier.padding(16.dp))}
+                        if((showTagList||localSaved)&&visibleTags.isEmpty())item{Text(if(localSaved&&tagDraft.isBlank())"No saved tags yet." else "No matching tags.",color=MUTED,modifier=Modifier.padding(16.dp))}
                     }
                     if(builder)TagBuilderActions(include.size+exclude.size,{include=emptySet();exclude=emptySet()},{enterSearch()})
                 }

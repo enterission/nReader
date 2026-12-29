@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.24 — Personal discovery & permanent signing
+
+- Add a compact For you feed using the existing gallery grid and bounded, local recommendation ranking. Respect starred/blocked tags, favorites, enabled history and languages.
+- Separate Find tags from three searchable navigation menus; saved tag lists use the standard register. Advanced search unchanged.
+- Darker launcher mark and 50% larger lock-screen icon.
+- OkHttp 4.12.1; resolved Maven dependency inventory and automated OSV advisory reporting.
+- Manual main-only signed release with isolated signing job and SHA-256 certificate check; no publishing. VersionCode 27; existing data format compatible, with optional tag IDs for recommendations. Native CI and phone verification pending.
+
 ## v0.23 — Security & Performance
 
 - Paired Custom range / Random manga, lower Unlock, aligned Artist and Group labels. Advanced search unchanged.

@@ -51,9 +51,14 @@ private fun checkedGalleryRows(array:JSONArray):JSONArray{
             val id=validText(o.get("id"),32);require(validId(id,true)&&seen.add(id))
             val path=validText(o.get("thumbnail"),4096)
             // The app's existing CDN URL validator is applied again at use.
-            put(JSONObject().put("id",id).put("title",validText(o.get("title"),2048))
+            val row=JSONObject().put("id",id).put("title",validText(o.get("title"),2048))
                 .put("pages",validInt(o.get("pages"),10000)).put("thumbnail",path)
-                .put("language",validText(o.opt("language")?:"",100)))
+                .put("language",validText(o.opt("language")?:"",100))
+            if(o.has("tag_ids")){
+                val tags=o.getJSONArray("tag_ids");require(tags.length()<=128)
+                row.put("tag_ids",JSONArray((0 until tags.length()).map{validLong(tags.get(it))}.distinct()))
+            }
+            put(row)
         }
     }
 }

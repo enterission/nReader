@@ -1,0 +1,134 @@
+name: nReader signed release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    # Only the reviewed main branch may prepare a release.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      apk_sha: ${{ steps.unsigned.outputs.sha }}
+    env:
+      ORG_GRADLE_PROJECT_mangaReaderUpdateRepository: ${{ vars.NREADER_UPDATE_REPOSITORY || github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install verified Gradle 8.9
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --silent --show-error --retry 2 --proto '=https' --proto-redir '=https' --output gradle-8.9-bin.zip https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          printf '%s  %s\n' 'd725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab' gradle-8.9-bin.zip | sha256sum --check --strict
+          unzip -q gradle-8.9-bin.zip -d nreader-gradle
+          echo "$RUNNER_TEMP/nreader-gradle/gradle-8.9/bin" >> "$GITHUB_PATH"
+      - name: Check SDK and run tests/lint without signing credentials
+        run: |
+          test -d "$ANDROID_HOME/platforms/android-35"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          gradle --no-daemon :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
+      - name: Resolve and scan release dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/nreader-audit"
+          gradle :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/nreader-audit/release-dependencies.txt"
+          gradle buildEnvironment :app:buildEnvironment > "$RUNNER_TEMP/nreader-audit/build-dependencies.txt"
+          gradle -I scripts/dependency-inventory.gradle nReaderDependencyInventory -PnReaderAuditDir="$RUNNER_TEMP/nreader-audit"
+          python3 scripts/audit-dependencies.py "$RUNNER_TEMP/nreader-audit" --release-gate
+      - name: Align unsigned APK
+        id: unsigned
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/nreader-unsigned"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/nreader-unsigned/unsigned.apk"
+          echo "sha=$(sha256sum "$RUNNER_TEMP/nreader-unsigned/unsigned.apk" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nreader-unsigned-internal
+          path: ${{ runner.temp }}/nreader-unsigned/unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: nreader-release-dependency-review
+          path: ${{ runner.temp }}/nreader-audit/
+          if-no-files-found: ignore
+  sign:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: Release
+    timeout-minutes: 10
+    # No repository checkout, Gradle or third-party build plugins on this runner.
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: nreader-unsigned-internal
+          path: ${{ runner.temp }}/nreader-unsigned/
+      - name: Verify unsigned artifact
+        shell: bash
+        env:
+          EXPECTED_APK_SHA: ${{ needs.build.outputs.apk_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_APK_SHA" =~ ^[0-9a-f]{64}$ ]]
+          cd "$RUNNER_TEMP/nreader-unsigned"
+          printf '%s  %s\n' "$EXPECTED_APK_SHA" unsigned.apk | sha256sum --check --strict
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+      - name: Sign and verify APK
+        shell: bash
+        env:
+          NREADER_KEYSTORE_BASE64: ${{ secrets.NREADER_KEYSTORE_BASE64 }}
+          MANGAREADER_STORE_PASSWORD: ${{ secrets.MANGAREADER_STORE_PASSWORD }}
+          MANGAREADER_KEY_ALIAS: ${{ secrets.MANGAREADER_KEY_ALIAS }}
+          MANGAREADER_KEY_PASSWORD: ${{ secrets.MANGAREADER_KEY_PASSWORD }}
+          NREADER_SIGNING_SHA256: ${{ vars.NREADER_SIGNING_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ -z "$NREADER_KEYSTORE_BASE64" || -z "$MANGAREADER_STORE_PASSWORD" || -z "$MANGAREADER_KEY_ALIAS" || -z "$MANGAREADER_KEY_PASSWORD" ]]; then
+            echo "Configure the four secrets in the Release environment."; exit 1
+          fi
+          fingerprint="${NREADER_SIGNING_SHA256#SHA256:}"
+          expected="$(printf '%s' "$fingerprint" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Configure NREADER_SIGNING_SHA256 in the Release environment."; exit 1; }
+          keyfile="$(mktemp --suffix=.p12 "$RUNNER_TEMP/nreader-release.XXXXXX")"
+          trap 'rm -f -- "$keyfile"' EXIT
+          printf '%s' "$NREADER_KEYSTORE_BASE64" | base64 --decode > "$keyfile"
+          unset NREADER_KEYSTORE_BASE64
+          mkdir -p "$RUNNER_TEMP/nreader-signed" "$RUNNER_TEMP/nreader-audit"
+          apk="$RUNNER_TEMP/nreader-signed/MangaReader.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$keyfile" --ks-type PKCS12 --ks-key-alias "$MANGAREADER_KEY_ALIAS" \
+            --ks-pass env:MANGAREADER_STORE_PASSWORD --key-pass env:MANGAREADER_KEY_PASSWORD \
+            --out "$apk" "$RUNNER_TEMP/nreader-unsigned/unsigned.apk"
+          unset MANGAREADER_STORE_PASSWORD MANGAREADER_KEY_ALIAS MANGAREADER_KEY_PASSWORD
+          rm -f -- "$keyfile"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/nreader-audit/signature-verification.txt"
+          mapfile -t signers < <(sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' "$RUNNER_TEMP/nreader-audit/signature-verification.txt")
+          [[ "${#signers[@]}" == 1 ]] || { echo "Expected exactly one APK signer."; exit 1; }
+          actual="$(printf '%s' "${signers[0]}" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
+          [[ "$actual" == "$expected" ]] || { echo "APK signer does not match the registered fingerprint."; exit 1; }
+          rm -f "$RUNNER_TEMP/nreader-signed/MangaReader.apk.idsig"
+          (cd "$RUNNER_TEMP/nreader-signed" && sha256sum MangaReader.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nreader-signed-release
+          path: ${{ runner.temp }}/nreader-signed/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: nreader-signed-audit
+          path: ${{ runner.temp }}/nreader-audit/
+          if-no-files-found: ignore

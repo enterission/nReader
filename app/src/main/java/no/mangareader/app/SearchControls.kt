@@ -72,7 +72,7 @@ import androidx.compose.ui.unit.sp
         }
     }
 }
-@Composable internal fun SearchRankingTabs(sort:Feed,onSort:(Feed)->Unit)=EditorialFeeds(sort,onSort)
+@Composable internal fun SearchRankingTabs(sort:Feed,onSort:(Feed)->Unit)=EditorialFeeds(sort,onChange=onSort)
 
 @Composable internal fun SearchResultsControls(sort:Feed,languages:Set<String>,onSort:(Feed)->Unit,onLanguage:(Set<String>)->Unit){
     Column(Modifier.fillMaxWidth()){

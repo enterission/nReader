@@ -146,13 +146,13 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                         if(roomy)Spacer(Modifier.weight(.9f)) else Spacer(Modifier.height(14.dp))
                         val appIcon=remember(ctx){
                             ContextCompat.getDrawable(ctx,R.mipmap.ic_launcher)?.let{drawable->
-                                val bitmap=android.graphics.Bitmap.createBitmap(216,216,android.graphics.Bitmap.Config.ARGB_8888)
-                                drawable.setBounds(0,0,216,216)
+                                val bitmap=android.graphics.Bitmap.createBitmap(384,384,android.graphics.Bitmap.Config.ARGB_8888)
+                                drawable.setBounds(0,0,384,384)
                                 drawable.draw(android.graphics.Canvas(bitmap))
                                 bitmap.asImageBitmap()
                             }
                         }
-                        if(appIcon!=null)Image(appIcon,contentDescription=null,modifier=Modifier.size(76.dp).clip(RoundedCornerShape(19.dp)))
+                        if(appIcon!=null)Image(appIcon,contentDescription=null,modifier=Modifier.size(if(roomy)114.dp else 96.dp).clip(RoundedCornerShape(if(roomy)28.dp else 24.dp)))
                         Spacer(Modifier.height(16.dp))
                         Text("nReader",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
                         Text("App locked",color=MUTED,modifier=Modifier.padding(top=8.dp,bottom=12.dp))
