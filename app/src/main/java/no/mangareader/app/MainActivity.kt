@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +55,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -87,7 +91,7 @@ internal enum class Destination(val label:String, val icon: ImageVector) {
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Startup always opens the credential screen. Apply protection before the first frame.
+        // Protect credential restoration before the first frame.
         // AppEntry retains the flag on that screen and according to the user's privacy options.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
@@ -102,7 +106,7 @@ class MainActivity : FragmentActivity() {
 }
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
-@Composable internal fun ReaderApp(source: GallerySource,onConnectApi: (()->Unit)?=null) {
+@Composable internal fun ReaderApp(source: GallerySource,onConnectApi: (()->Unit)?=null,onReturnLive:(()->Unit)?=null) {
     val settings=LocalReaderSettings.current
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("reader_library", Context.MODE_PRIVATE) }
@@ -130,15 +134,14 @@ class MainActivity : FragmentActivity() {
     val focusManager=LocalFocusManager.current
     var feed by remember { mutableStateOf(Feed.TODAY) }
     var query by remember { mutableStateOf("") }
-    var mode by remember { mutableStateOf(SearchMode.TITLE) }
     var filters by remember { mutableStateOf(CatalogFilters()) }
     var sort by remember { mutableStateOf(Feed.LATEST) }
     var include by remember { mutableStateOf(setOf<String>()) }
     var exclude by remember { mutableStateOf(setOf<String>()) }
     var builderSnapshot by remember{mutableStateOf<Pair<Set<String>,Set<String>>?>(null)}
-    var builderTagView by remember{mutableStateOf<Triple<Boolean,String,String>?>(null)}
-    fun restoreTagView(){builderTagView?.let{browseAll=it.first;tagDraft=it.second;tagLetter=it.third};builderTagView=null}
-    fun openBuilder(){builderSnapshot=include to exclude;builderTagView=Triple(browseAll,tagDraft,tagLetter);browseAll=false;focusTagSearch=true;tagDraft="";tagLetter="All";destination=Destination.TAGS;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
+    var builderTagView by remember{mutableStateOf<TagBrowserView?>(null)}
+    fun restoreTagView(){builderTagView?.let{browseAll=it.browseAll;tagDraft=it.query;tagLetter=it.letter;tagSort=it.sort};builderTagView=null}
+    fun openBuilder(){builderSnapshot=include to exclude;builderTagView=TagBrowserView(browseAll,tagDraft,tagLetter,tagSort);browseAll=false;focusTagSearch=true;tagDraft="";tagLetter="All";destination=Destination.TAGS;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     fun cancelBuilder(){builderSnapshot?.let{include=it.first-blockedTags;exclude=it.second-blockedTags};builderSnapshot=null;restoreTagView();destination=Destination.SEARCH}
 
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())!!.toSet()) }
@@ -149,6 +152,11 @@ class MainActivity : FragmentActivity() {
         catalog.forEach { g -> if(prefs.contains("page_"+g.id))put(g.id,prefs.getInt("page_" + g.id,0)) }
     } }
     var detail by remember { mutableStateOf<Gallery?>(null) }
+    var detailList by remember{mutableStateOf(LazyListState())}
+    data class DemoReturn(val gallery:Gallery,val scroll:LazyListState,val destination:Destination,val searchReturn:Destination,
+        val query:String,val include:Set<String>,val exclude:Set<String>,val filters:CatalogFilters,val sort:Feed,val index:Int,val offset:Int)
+    val detailReturns=remember{mutableStateListOf<DemoReturn>()}
+    fun openDetail(g:Gallery){detailList=LazyListState();detail=g}
     var reading by remember { mutableStateOf(false) }
 
     fun recordTags(tags:Iterable<String>){}
@@ -174,6 +182,14 @@ class MainActivity : FragmentActivity() {
     }
     fun closeSearch(){
         keyboard?.hide();focusManager.clearFocus();focusSearch=false
+        if(detailReturns.isNotEmpty()){
+            val previous=detailReturns.removeAt(detailReturns.lastIndex)
+            destination=previous.destination;searchReturn=previous.searchReturn;query=previous.query
+            include=previous.include;exclude=previous.exclude;filters=previous.filters;sort=previous.sort
+            detailList=previous.scroll;detail=previous.gallery
+            scope.launch{searchGrid.scrollToItem(previous.index,previous.offset)}
+            return
+        }
         destination=if(searchReturn==Destination.SEARCH)Destination.HOME else searchReturn
     }
     fun applyQuick(tag: String) {
@@ -204,23 +220,25 @@ class MainActivity : FragmentActivity() {
         else{positions.remove(g.id);history=history.filter{it!=g.id};prefs.edit().remove("page_"+g.id).apply()}
         prefs.edit().putString("history",history.joinToString(",")).apply()
     }
-    fun openRead(g:Gallery){detail=g;startReading(g)}
+    fun openRead(g:Gallery){openDetail(g);startReading(g)}
     fun savePosition(id: String, page: Int) {
         if (settings.saveHistory && positions[id] != page) {
             positions[id] = page
             prefs.edit().putInt("page_" + id,page).apply()
         }
     }
+    fun closeTagBrowser(){browseAll=false;tagDraft="";tagLetter="All";keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     BackHandler(enabled = reading || detail != null || destination != Destination.HOME) {
         when {
             reading -> reading = false
             detail != null -> detail = null
             builderSnapshot!=null && destination==Destination.TAGS -> cancelBuilder()
+            destination==Destination.TAGS&&(browseAll||tagDraft.isNotBlank()) -> closeTagBrowser()
             destination == Destination.SEARCH -> closeSearch()
             else -> destination = Destination.HOME
         }
     }
-    if(showSettings){SettingsScreen({showSettings=false},{clearHistory()});return}
+    if(showSettings){SettingsScreen({showSettings=false},{clearHistory()},onConnectApi=onConnectApi,onReturnLive=onReturnLive);return}
     val selected = detail
     if (selected != null && reading) {
         ReaderScreen(selected, if(settings.saveHistory) selected.resumePage(positions) else 0,
@@ -230,83 +248,95 @@ class MainActivity : FragmentActivity() {
     if (selected != null) {
         DetailScreen(selected, selected.id in favorites, if(settings.saveHistory) positions[selected.id] ?: 0 else 0,
             { detail = null }, { toggleFavorite(selected) }, { startReading(selected) },
-            { tag -> detail = null; query = ""; include = setOf(tag); exclude = emptySet(); recordTags(listOf(tag)); enterSearch() },completed=selected.completed(positions))
+            { tag ->
+                if(tag.type!="tag"||tag.name !in blockedTags){
+                    if(detailReturns.size>=12)detailReturns.removeAt(0)
+                    detailReturns.add(DemoReturn(selected,detailList,destination,searchReturn,query,include,exclude,filters,sort,searchGrid.firstVisibleItemIndex,searchGrid.firstVisibleItemScrollOffset))
+                    detail=null;query=if(tag.type=="tag")"" else tag.term();include=if(tag.type=="tag")setOf(tag.name)else emptySet();exclude=emptySet();filters=CatalogFilters();enterSearch()
+                }
+            },completed=selected.completed(positions),listState=detailList)
         return
     }
     Scaffold(
         containerColor = BG,
-        topBar = {EditorialHeader(destination,"Offline preview",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()})},
-        bottomBar = {EditorialNavigation(destination){keyboard?.hide();focusManager.clearFocus();focusSearch=false;if(builderSnapshot!=null&&it!=Destination.TAGS)cancelBuilder();destination=it}}
+        topBar = {EditorialHeader(destination,"Offline preview",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll,onTagBrowserBack={closeTagBrowser()})},
+        bottomBar = {if(builderSnapshot==null)EditorialNavigation(destination){keyboard?.hide();focusManager.clearFocus();focusSearch=false;destination=it;if(it!=Destination.SEARCH)detailReturns.clear()}}
     ) { insets ->
         Column(Modifier.padding(insets).fillMaxSize()) {
             when(destination) {
                 Destination.HOME -> {
-                    if(onConnectApi!=null)ApiConnectionNotice(onConnectApi)
+                    if(onReturnLive!=null)ApiConnectionNotice(onReturnLive)
                     EditorialFeeds(feed){feed=it;scope.launch{homeGrid.scrollToItem(0)}}
-                    Text(if(feed==Feed.LATEST)"Latest releases" else "Popular · "+feed.label,
+                    Text(if(feed==Feed.LATEST)"Latest releases" else "Popular · "+feed.tabLabel,
                         modifier=Modifier.padding(start=10.dp,top=9.dp,bottom=9.dp),fontSize=11.sp,color=MUTED,fontWeight=FontWeight.Medium)
-                    GalleryGrid(catalog.filtered("",emptySet(),blockedTags).ranked(feed), favorites, positions, onOpen = { detail = it }, onFavorite = { toggleFavorite(it) },onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=homeGrid)
+                    GalleryGrid(catalog.filtered("",emptySet(),blockedTags).ranked(feed), favorites, positions, onOpen = { openDetail(it) }, onFavorite = { toggleFavorite(it) },onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=homeGrid)
                 }
                 Destination.SEARCH -> {
+                    val matches=catalog.unifiedSearch(query,filters,positions,include,exclude+blockedTags)
                     Row(Modifier.fillMaxWidth().padding(end=10.dp),verticalAlignment=Alignment.CenterVertically){
-                        EditorialSearchField(query,{query=it},mode.hint,{},autoFocus=focusSearch,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f))
-                        SearchFilterButton(filters){filters=it;scope.launch{searchGrid.scrollToItem(0)}}
+                        EditorialSearchField(query,{query=it},UNIFIED_SEARCH_HINT,{galleryIdInput(query)?.let{id->catalog.firstOrNull{it.id.trimStart('0')==id && it.tags.none{tag->tag in blockedTags}}?.let{openDetail(it)}}},autoFocus=focusSearch,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f))
+                        SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={openBuilder()},onRandom={keyboard?.hide();matches.randomOrNull()?.let{openDetail(it)}},randomEnabled=matches.isNotEmpty()){filters=it;scope.launch{searchGrid.scrollToItem(0)}}
                     }
-                    SearchModes(mode){mode=it;scope.launch{searchGrid.scrollToItem(0)}}
-                    val matches=catalog.searchCatalog(query,mode,filters,positions,include,exclude+blockedTags)
-                    SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t},{openBuilder()},{keyboard?.hide();matches.randomOrNull()?.let{detail=it}},matches.isNotEmpty())
+                    SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t})
                     SearchRankingTabs(sort){sort=it;scope.launch{searchGrid.scrollToItem(0)}}
                     Text("${matches.size} results",color=MUTED,fontSize=11.sp,modifier=Modifier.padding(horizontal=10.dp,vertical=4.dp))
-                    GalleryGrid(matches.ranked(sort),favorites,positions,{detail=it},{toggleFavorite(it)},onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=searchGrid)
+                    GalleryGrid(matches.ranked(sort),favorites,positions,{openDetail(it)},{toggleFavorite(it)},onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=searchGrid)
                 }
                 Destination.TAGS -> {
+                    val builder=builderSnapshot!=null
                     val showTagList=browseAll||tagDraft.isNotBlank()
                     val visibleTags=if(showTagList)sortDemoTags(tagCounts,tagDraft,tagLetter,tagSort) else emptyList()
-                    LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(horizontal=10.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    // Keep search above the scrolling list, including in the tag builder.
+                    EditorialSearchField(tagDraft,{tagDraft=it;tagLetter="All";scope.launch{tagsList.scrollToItem(0)}},"Find tags…",{},
+                        autoFocus=focusTagSearch,onAutoFocusConsumed={focusTagSearch=false})
+                    LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(start=10.dp,end=10.dp,bottom=8.dp)){
                         item(key="tag-tools"){
                             Column{
-                                TagBuilderPanel(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t}){EditorialSearchField(tagDraft,{tagDraft=it},"Find tags…",{},autoFocus=focusTagSearch,onAutoFocusConsumed={focusTagSearch=false})}
+                                if(builder)TagBuilderPanel(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t})
                                 if(!showTagList){
-                                    FavoriteTagWrap((favoriteTags-blockedTags).sorted(),{it},{it in include},{applyQuick(it)})
-                                    if(blockedTags.isNotEmpty()){
-                                        Text("Blocked tags",color=MUTED,modifier=Modifier.padding(horizontal=4.dp,vertical=5.dp))
-                                        LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){items(blockedTags.sorted()){tag->InputChip(true,{toggleBlock(tag)},label={Text("⊘ $tag ×")})}}
+                                    BrowseAllTags(false){browseAll=true;scope.launch{tagsList.scrollToItem(0)}}
+                                    TagManagementGroup{
+                                        FavoriteTagWrap((favoriteTags-blockedTags).sorted(),{it},{builder&&it in include}){tag->
+                                            if(builder)applyQuick(tag) else {query="";include=setOf(tag);exclude=emptySet();enterSearch()}
+                                        }
+                                        if(!builder){HorizontalDivider(color=LINE);BlockedTagWrap(blockedTags.sorted(),{it}){toggleBlock(it)}}
                                     }
                                 }
-                                BrowseAllTags(browseAll){browseAll=!browseAll;if(!browseAll)tagLetter="All"}
-                                TagBuilderActions(include.size+exclude.size,{include=emptySet();exclude=emptySet()},{enterSearch()},if(builderSnapshot!=null)({cancelBuilder()})else null)
-                                TagGuide()
-                                if(browseAll)TagIndexControls(tagSort,tagLetter,{tagSort=it;scope.launch{tagsList.scrollToItem(0)}},{tagLetter=it;if(it!="All")tagDraft="";scope.launch{tagsList.scrollToItem(0)}})
-                                if(showTagList)Text("${visibleTags.size} tags",fontSize=11.sp,color=MUTED,modifier=Modifier.padding(4.dp))
+                                if(builder&&browseAll)BrowseAllTags(true){closeTagBrowser()}
+                                if(builder)TagGuide()
+                                if(showTagList){
+                                    TagIndexControls(tagSort,tagLetter,{tagSort=it;if(it==TagSort.POPULAR)tagLetter="All";scope.launch{tagsList.scrollToItem(0)}},
+                                        {tagLetter=it;if(it!="All"){tagDraft="";browseAll=true};scope.launch{tagsList.scrollToItem(0)}})
+                                    Text("${visibleTags.size} tags",fontSize=11.sp,color=MUTED,modifier=Modifier.padding(4.dp))
+                                    if(visibleTags.isNotEmpty())TagRegisterHeading(builder)
+                                }
                             }
                         }
-                        items(visibleTags,key={"tag-"+it.key}){entry->
-                            val tag = entry.key
-                            Surface(shape=RoundedCornerShape(4.dp), color=PANEL) {
-                                Row(Modifier.padding(horizontal=12.dp,vertical=5.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) { Text(tag,fontWeight=FontWeight.Medium);Text("${entry.value} titles",color=MUTED,fontSize=12.sp) }
-                                    IconButton(onClick={ toggleFavoriteTag(tag) }, modifier=Modifier.size(42.dp)) {
-                                        Icon(if (tag in favoriteTags) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                            if (tag in favoriteTags) "Remove favorite tag " + tag else "Favorite tag " + tag,
-                                            tint=if (tag in favoriteTags) GOLD else MUTED)
-                                    }
-                                    FilterChip(selected=tag in include,enabled=tag !in blockedTags,onClick={ include=if(tag in include) include-tag else include+tag;exclude=exclude-tag },label={ Text("+") },colors=selectionColors(true))
-                                    Spacer(Modifier.width(6.dp))
-                                    FilterChip(selected=tag in exclude,onClick={ exclude=if(tag in exclude) exclude-tag else exclude+tag;include=include-tag },label={ Text("−") },colors=selectionColors(false))
-                                    IconButton(onClick={toggleBlock(tag)},modifier=Modifier.size(34.dp)){Icon(Icons.Outlined.Block,if(tag in blockedTags)"Unblock $tag" else "Block $tag",tint=if(tag in blockedTags)ACCENT else MUTED)}
+                        itemsIndexed(visibleTags,key={_,entry->"tag-"+entry.key}){index,entry->
+                            val tag=entry.key
+                            val initial=tagSectionInitial(tag)
+                            val section=if(tagSort==TagSort.NAME&&(index==0||tagSectionInitial(visibleTags[index-1].key)!=initial))initial else null
+                            TagRegisterRow(tag,entry.value,tag in blockedTags,builder,{query="";include=setOf(tag);exclude=emptySet();enterSearch()},section){
+                                TagIconButton(if(tag in favoriteTags)Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                    if(tag in favoriteTags)"Remove favorite tag $tag" else "Favorite tag $tag",
+                                    tag in favoriteTags,GOLD,ACTIVE){toggleFavoriteTag(tag)}
+                                if(builder){
+                                    TagSignButton(true,tag in include,tag !in blockedTags){include=if(tag in include)include-tag else include+tag;exclude=exclude-tag}
+                                    TagSignButton(false,tag in exclude){exclude=if(tag in exclude)exclude-tag else exclude+tag;include=include-tag}
                                 }
+                                TagIconButton(Icons.Outlined.Block,if(tag in blockedTags)"Unblock $tag" else "Block $tag",tag in blockedTags,ACCENT,ACTIVE){toggleBlock(tag)}
                             }
                         }
                         if(showTagList&&visibleTags.isEmpty())item{Text("No matching tags.",color=MUTED,modifier=Modifier.padding(16.dp))}
                     }
-
+                    if(builder)TagBuilderActions(include.size+exclude.size,{include=emptySet();exclude=emptySet()},{enterSearch()})
                 }
                 Destination.FAVORITES -> {
                     val ordered=(favoriteOrder.asReversed()+favorites.filter{it !in favoriteOrder}.sorted()).distinct().mapNotNull{id->catalog.find{it.id==id&&id in favorites}}
                     FavoriteSortBar(favoriteSort,ordered.size){favoriteSort=it;prefs.edit().putString("favorite_sort",it.name).apply();scope.launch{favoritesGrid.scrollToItem(0)}}
-                    GalleryGrid(sortFavorites(ordered,favoriteSort,history),favorites,positions,{detail=it},{toggleFavorite(it)},"No favorites yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=favoritesGrid)
+                    GalleryGrid(sortFavorites(ordered,favoriteSort,history),favorites,positions,{openDetail(it)},{toggleFavorite(it)},"No favorites yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=favoritesGrid)
                 }
-                Destination.HISTORY -> GalleryGrid(history.mapNotNull{ id -> catalog.find{ it.id==id } },favorites,positions,{ detail=it },{ toggleFavorite(it) },"No reading history yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=historyGrid)
+                Destination.HISTORY -> GalleryGrid(history.mapNotNull{ id -> catalog.find{ it.id==id } },favorites,positions,{openDetail(it)},{ toggleFavorite(it) },"No reading history yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=historyGrid)
             }
         }
     }
@@ -331,17 +361,17 @@ class MainActivity : FragmentActivity() {
     }
     var menu by remember{mutableStateOf<Gallery?>(null)}
     val chosen=menu
-    if(chosen!=null)AlertDialog(onDismissRequest={menu=null},title={Text(chosen.title)},text={
-        Column{
-            TextButton(onClick={menu=null;if(onRead!=null)onRead(chosen)else onOpen(chosen)}){Text(if(chosen.completed(positions))"Read again" else if(positions.containsKey(chosen.id))"Continue reading" else "Read")}
-            TextButton(onClick={menu=null;onOpen(chosen)}){Text("View details")}
-            TextButton(onClick={menu=null;onFavorite(chosen)}){Text(if(chosen.id in favorites)"Remove favorite" else "Add favorite")}
+    if(chosen!=null)AlertDialog(onDismissRequest={menu=null},title={Text(chosen.title,maxLines=3,overflow=TextOverflow.Ellipsis)},containerColor=PANEL,shape=RoundedCornerShape(10.dp),text={
+        Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
+            VelvetMenuRow(if(chosen.completed(positions))"Read again" else if(positions.containsKey(chosen.id))"Continue reading" else "Read",Icons.Outlined.MenuBook,{menu=null;if(onRead!=null)onRead(chosen)else onOpen(chosen)},ACCENT)
+            VelvetMenuRow("View details",Icons.Outlined.Info,{menu=null;onOpen(chosen)})
+            VelvetMenuRow(if(chosen.id in favorites)"Remove favorite" else "Add favorite",Icons.Outlined.FavoriteBorder,{menu=null;onFavorite(chosen)})
             if(settings.saveHistory&&onMark!=null){
-                TextButton(onClick={menu=null;onMark(chosen,true)}){Text("Mark as completed")}
-                TextButton(onClick={menu=null;onMark(chosen,false)}){Text("Mark as unread")}
+                VelvetMenuRow("Mark as completed",Icons.Outlined.CheckCircle,{menu=null;onMark(chosen,true)},VELVET_GREEN)
+                VelvetMenuRow("Mark as unread",Icons.Outlined.Refresh,{menu=null;onMark(chosen,false)})
             }
         }
-    },confirmButton={TextButton(onClick={menu=null}){Text("Cancel")}})
+    },confirmButton={VelvetAction("Cancel",{menu=null},compact=true)})
     LazyVerticalGrid(state=gridState,columns=GridCells.Fixed(settings.columns),modifier=Modifier.fillMaxSize(),
         contentPadding=PaddingValues(start=10.dp,end=10.dp,bottom=22.dp),
         horizontalArrangement=Arrangement.spacedBy(if(settings.columns==4)5.dp else 7.dp),verticalArrangement=Arrangement.spacedBy(if(settings.columns==4)9.dp else 16.dp)) {
@@ -365,11 +395,15 @@ class MainActivity : FragmentActivity() {
                             Text(g.title,color=Color.White,fontSize=if(compact)9.sp else 11.sp,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                     }
-                    if(settings.showPages)Surface(Modifier.align(Alignment.TopStart).padding(if(compact)3.dp else 4.dp),shape=RoundedCornerShape(4.dp),color=BG.copy(alpha=.86f)){
+                    Row(Modifier.align(Alignment.TopStart).padding(if(compact)3.dp else 4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                    if(settings.showPages)Surface(shape=RoundedCornerShape(4.dp),color=BG.copy(alpha=.86f)){
                         Row(Modifier.height(if(compact)21.dp else 25.dp).padding(horizontal=if(compact)3.dp else 5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
                             Icon(Icons.Outlined.MenuBook,"Pages",tint=Color.White,modifier=Modifier.size(if(compact)11.dp else 14.dp))
                             Text(g.pages.toString(),color=Color.White,fontSize=if(compact)9.sp else 11.sp,maxLines=1)
                         }
+                    }
+                        val flag=g.language.split(",").firstNotNullOfOrNull{languageFlag(it)}
+                        if(flag!=null)Text(flag,fontSize=if(compact)10.sp else 13.sp,maxLines=1)
                     }
                     Box(Modifier.align(Alignment.TopEnd).size(if(compact)34.dp else 44.dp).clickable{onFavorite(g)}.padding(if(compact)3.dp else 4.dp),contentAlignment=Alignment.TopEnd){
                         Surface(Modifier.size(if(compact)21.dp else 25.dp),shape=RoundedCornerShape(4.dp),color=BG.copy(alpha=.86f)){
@@ -385,11 +419,11 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-@Composable internal fun Cover(g: Gallery,modifier: Modifier=Modifier,showTitle:Boolean=true) {
+@Composable internal fun Cover(g: Gallery,modifier: Modifier=Modifier,showTitle:Boolean=true,fit:Boolean=false) {
     if(g.live){
         Box(modifier.clip(RoundedCornerShape(3.dp)).background(PANEL),contentAlignment=Alignment.Center){
             if(g.coverUrl != null || g.thumbnailUrl != null) {
-                AsyncImage(model=g.coverUrl ?: g.thumbnailUrl,contentDescription="Cover",modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+                AsyncImage(model=g.coverUrl ?: g.thumbnailUrl,contentDescription="Cover",modifier=Modifier.fillMaxSize(),contentScale=if(fit)ContentScale.Fit else ContentScale.Crop)
             } else Text("Cover unavailable",color=MUTED,fontSize=12.sp)
         }
         return
@@ -410,31 +444,98 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private fun demoDetailTags(g:Gallery):List<ApiTag>{
+    val fields=listOf("artist" to g.artist,"group" to g.group,"language" to g.language).filter{it.second.isNotBlank()}+g.tags.map{"tag" to it}
+    return fields.mapIndexed{i,(type,name)->ApiTag((i+1).toLong(),type,name,0)}
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable internal fun DetailScreen(g: Gallery, favorite: Boolean, position: Int, back:()->Unit,
-    toggle:()->Unit, read:()->Unit, onTag:(String)->Unit, completed:Boolean=false) {
-    Scaffold(containerColor=BG,topBar={ TopAppBar(title={Text("Details")},navigationIcon={IconButton(onClick=back){Icon(Icons.Filled.ArrowBack,"Back")}},colors=TopAppBarDefaults.topAppBarColors(containerColor=BG)) }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-            item {
-                Row(horizontalArrangement=Arrangement.spacedBy(15.dp)) {
-                    Cover(g,Modifier.width(124.dp).aspectRatio(.70f))
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                        Text(g.title,fontSize=24.sp,fontWeight=FontWeight.Bold)
-                        if(g.artist.isNotBlank()) Text(g.artist,color=MUTED)
-                        Text("${g.pages} pages" + if(g.live) " · Live source" else " · Sample catalog",color=MUTED,fontSize=12.sp)
-                        if(g.language.isNotBlank())Text(g.language.replaceFirstChar{it.uppercase()},color=MUTED,fontSize=12.sp)
-                        if(!g.live) Text(g.description,color=MUTED,fontSize=12.sp)
+    toggle:()->Unit, read:()->Unit, onTag:(ApiTag)->Unit, completed:Boolean=false,
+    metadata:List<ApiTag> = demoDetailTags(g),listState:LazyListState=rememberLazyListState()) {
+    val clipboard=LocalClipboardManager.current
+    val validId=g.id.removePrefix("net:")
+    var copied by remember(g.id){mutableStateOf(false)}
+    LaunchedEffect(copied){if(copied){delay(1800);copied=false}}
+    Scaffold(containerColor=BG,topBar={TopAppBar(title={Text("Details")},navigationIcon={IconButton(onClick=back){Icon(Icons.Filled.ArrowBack,"Back")}},colors=TopAppBarDefaults.topAppBarColors(containerColor=BG))}) { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)){
+            val coverHeight=minOf((maxWidth-16.dp)/.70f,(maxHeight-74.dp).coerceAtLeast(160.dp),680.dp)
+            LazyColumn(Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(start=8.dp,top=4.dp,end=8.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                item {
+                    Cover(g,Modifier.fillMaxWidth().height(coverHeight),showTitle=false,fit=true)
+                    Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                        Button(onClick=read,shape=RoundedCornerShape(5.dp),enabled=!g.live||g.pageUrls.isNotEmpty(),modifier=Modifier.weight(1f).heightIn(min=48.dp)){
+                            Icon(Icons.Outlined.MenuBook,null);Spacer(Modifier.width(7.dp))
+                            Text(if(completed)"Read again" else if(position>0)"Continue · page ${position+1}" else "Read")
+                        }
+                        OutlinedButton(onClick=toggle,shape=RoundedCornerShape(5.dp),modifier=Modifier.heightIn(min=48.dp)){
+                            Icon(if(favorite)Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,if(favorite)"Remove favorite" else "Add favorite")
+                        }
                     }
                 }
+                item {
+                    Column(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                        Text(g.title,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                            FlowRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
+                                Row(Modifier.heightIn(min=40.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                    Icon(Icons.Outlined.MenuBook,null,tint=MUTED,modifier=Modifier.size(16.dp))
+                                    Text("${g.pages} pages",fontSize=12.sp,color=MUTED)
+                                }
+                                metadata.filter{it.type=="language"&&it.name.isNotBlank()}.distinctBy{it.id}.forEach{t->
+                                    Row(Modifier.heightIn(min=40.dp).clip(VELVET_RADIUS).clickable{onTag(t)}.padding(horizontal=3.dp),verticalAlignment=Alignment.CenterVertically){
+                                        Text(listOfNotNull(languageFlag(t.name),t.name.replaceFirstChar{it.uppercase()}).joinToString(" "),fontSize=12.sp,color=ACCENT)
+                                    }
+                                }
+                            }
+                            Row(verticalAlignment=Alignment.CenterVertically){
+                                Text(if(copied)"Copied" else "#$validId",color=if(copied)ACCENT else MUTED,fontSize=12.sp)
+                                IconButton(onClick={clipboard.setText(AnnotatedString(validId));copied=true},modifier=Modifier.size(44.dp)){
+                                    Icon(Icons.Outlined.ContentCopy,"Copy gallery ID",modifier=Modifier.size(17.dp),tint=ACCENT)
+                                }
+                            }
+                        }
+                        HorizontalDivider(color=LINE)
+                    }
+                }
+                val artists=metadata.filter{it.type=="artist"&&it.name.isNotBlank()}.distinctBy{it.id}
+                val groups=metadata.filter{it.type=="group"&&it.name.isNotBlank()}.distinctBy{it.id}
+                if(artists.isNotEmpty()||groups.isNotEmpty())item{
+                    Surface(color=PANEL,shape=VELVET_RADIUS,border=androidx.compose.foundation.BorderStroke(1.dp,LINE),modifier=Modifier.fillMaxWidth().padding(horizontal=6.dp)){
+                        Column {
+                            if(artists.isNotEmpty())DetailCreatorRow("Artist",artists,onTag)
+                            if(artists.isNotEmpty()&&groups.isNotEmpty())HorizontalDivider(color=LINE,modifier=Modifier.padding(horizontal=10.dp))
+                            if(groups.isNotEmpty())DetailCreatorRow("Group",groups,onTag)
+                        }
+                    }
+                }
+                val tags=metadata.filter{it.type=="tag"&&it.name.isNotBlank()}.distinctBy{it.id}
+                if(tags.isNotEmpty())item{DetailMetaSection("Tags",tags,onTag,Modifier.fillMaxWidth().padding(horizontal=6.dp))}
             }
-            item {
-                Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Button(onClick=read,shape=RoundedCornerShape(4.dp),enabled=!g.live || g.pageUrls.isNotEmpty(),modifier=Modifier.weight(1f)) { Icon(Icons.Outlined.MenuBook,null);Spacer(Modifier.width(7.dp));Text(if(completed) "Read again" else if(position>0) "Continue · page ${position+1}" else "Read") }
-                    OutlinedButton(onClick=toggle,shape=RoundedCornerShape(4.dp)) { Icon(if(favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if(favorite) "Remove favorite" else "Add favorite") }
+        }
+    }
+}
+
+@Composable private fun DetailCreatorRow(label:String,entries:List<ApiTag>,onTag:(ApiTag)->Unit){
+    Row(Modifier.fillMaxWidth().padding(horizontal=10.dp),verticalAlignment=Alignment.Top){
+        Text(label,color=MUTED,fontSize=12.sp,modifier=Modifier.width(65.dp).padding(top=14.dp))
+        Column(Modifier.weight(1f)){
+            entries.forEach{entry->
+                Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clip(VELVET_RADIUS).clickable{onTag(entry)}.padding(horizontal=5.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text(entry.name,color=ACCENT,fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
+                    Icon(Icons.Outlined.ChevronRight,null,tint=MUTED,modifier=Modifier.size(17.dp))
                 }
             }
-            item { Text("Tags",fontWeight=FontWeight.Bold) }
-            item { LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) { items(g.tags) { tag -> AssistChip(onClick={onTag(tag)},label={Text(tag)}) } } }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun DetailMetaSection(title:String,entries:List<ApiTag>,onTag:(ApiTag)->Unit,modifier:Modifier=Modifier,accent:Boolean=false){
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)){
+        Text(title,fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=MUTED)
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
+            entries.forEach{t->VelvetChip(t.name,{onTag(t)},accent=accent)}
         }
     }
 }
@@ -496,18 +597,25 @@ class MainActivity : FragmentActivity() {
                 Row(Modifier.fillMaxWidth().padding(7.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(onClick=back){Icon(Icons.Filled.ArrowBack,"Back")}
                     Column(Modifier.weight(1f)){Text(g.title,maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=16.sp);Text("${page+1} / $pageCount",color=MUTED,fontSize=12.sp)}
-                    TextButton(onClick={immersive=true;chrome=false}){Text("Full screen")}
                 }
             }
-            Surface(color=BG.copy(alpha=.96f),modifier=Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()){
-                Column(Modifier.padding(horizontal=14.dp,vertical=6.dp)){
-                    Text("Page ${slide.toInt()+1} / $pageCount",color=MUTED,fontSize=12.sp)
-                    Slider(value=slide,onValueChange={controlActivity++;sliding=true;slide=it},onValueChangeFinished={sliding=false;jump(slide.toInt())},valueRange=0f..(pageCount-1).coerceAtLeast(1).toFloat(),enabled=pageCount>1)
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                        TextButton(onClick={controlActivity++;vertical=!vertical;zoom=1f;offset=Offset.Zero}){Text(if(vertical)"Swipe" else "Scroll")}
-                        TextButton(onClick={controlActivity++;rtl=!rtl;settings.rtl=rtl;settings.save()}){Text(if(rtl)"RTL" else "LTR")}
-                        TextButton(onClick={controlActivity++;toggleZoom()}){Text("Zoom")}
-                        TextButton(onClick={chrome=false}){Text("Hide")}
+            Surface(color=Color(0xE6121013),modifier=Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()){
+                Column(Modifier.padding(horizontal=12.dp,vertical=2.dp)){
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Text("${slide.toInt()+1} / $pageCount",color=Color(0xFFC5AFBB),fontSize=11.sp)
+                        Slider(value=slide,onValueChange={controlActivity++;sliding=true;slide=it},onValueChangeFinished={sliding=false;jump(slide.toInt())},valueRange=0f..(pageCount-1).coerceAtLeast(1).toFloat(),enabled=pageCount>1,
+                            modifier=Modifier.weight(1f).heightIn(min=40.dp),
+                            thumb={Box(Modifier.size(10.dp).background(Color(0xFFCE8BA5),RoundedCornerShape(50)))},
+                            track={Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(Color(0xFF493842))){
+                                Box(Modifier.fillMaxWidth((slide/(pageCount-1).coerceAtLeast(1)).coerceIn(0f,1f)).fillMaxHeight().background(Color(0xFFB46C8A)))
+                            }})
+                    }
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
+                        TextButton(onClick={controlActivity++;vertical=!vertical;zoom=1f;offset=Offset.Zero},contentPadding=PaddingValues(horizontal=9.dp)){Text(if(vertical)"Swipe" else "Scroll",color=Color(0xFFD1B3C2),fontSize=12.sp)}
+                        TextButton(onClick={controlActivity++;toggleZoom()},contentPadding=PaddingValues(horizontal=9.dp)){Text("Zoom",color=Color(0xFFD1B3C2),fontSize=12.sp)}
+                        IconButton(onClick={controlActivity++;rtl=!rtl;settings.rtl=rtl;settings.save()}){
+                            Icon(if(rtl)Icons.Filled.ArrowForward else Icons.Filled.ArrowBack,if(rtl)"Swipe right for next page" else "Swipe left for next page",tint=Color(0xFFD1B3C2),modifier=Modifier.size(20.dp))
+                        }
                     }
                 }
             }

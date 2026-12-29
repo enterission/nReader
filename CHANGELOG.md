@@ -1,5 +1,46 @@
 # Changelog
 
+## v0.16 — Guest mode and refined detail metadata
+
+- Live public Guest mode is the default when no saved API key is available. API connection is optional in Settings. Saved keys remain encrypted, restored automatically, and used only for appropriate API requests. Guest mode cannot access account favorites endpoints or execute sync. Disconnect returns to Guest mode while preserving local data.
+- Guest API requests omit authorization and use serialized, paced requests; denial and rate-limit responses are surfaced without bypass. Offline demo remains accessible in Settings.
+- Artist/group consolidated in a compact clickable information card; tags wrap separately. A–Z selection uses a highlighted letter and a separate All letters button. Removed the doubled ranking underline in the HTML preview.
+- VersionCode 19; preserve application ID, signing requirements, storage identifiers and official update configuration. PC diagnostic remains unchanged. The user confirmed three unauthenticated HTTP 200 JSON response headers; actual payloads, reader and Android build need validation.
+
+## v0.15 — nReader branding and tag register
+
+- App display name is now nReader. The rose book mark is part of the cleaner Home header, with Latest / Today / Week / Month / All time tabs and the explicit Popular time-period label retained. Existing gallery card and reader geometry are unchanged.
+- Tags overview now has a prominent Browse all tags card and grouped, collapsible Favorite tags / Blocked tags. Search stays fixed above the scrolling register, including in the tag builder.
+- Flat, compact tag register, thin separators, counts on the same line as names, matched action icons, direct Popular / A–Z tabs, alphabetical sections and an A–Z letter filter. Keep include/exclude controls in the builder, blocked-tag behavior and paged loading. The letter filter retains the existing provider autocomplete limit of 50 prefix matches when applicable.
+- Android versionCode 18. Preserve application ID, preference names, credential encryption identifiers, update repository configuration and release asset name for compatibility. Native compilation and real device/API tests remain pending. Offline 390 px preview uses fictional v0.16 update examples.
+
+## v0.14 — Velvet Noir refinement
+
+- Consistent outlined rose actions and icons throughout filters, tag browser, favorites sorting, settings, dialogs and gallery quick actions. Compact two-column language/page presets, smaller manual page range and clear Build your search / Random manga actions. Tags overview groups favorite and blocked tag cards above Browse all tags; counts and chevrons align, all tag action buttons share a 44dp target, and overview cards hide while searching.
+- Compact cover-first detail metadata: clickable language beside page count, artist/group side by side when space permits, wrapping tags and copyable gallery ID.
+- Settings accordion, compact switches, gallery-layout miniatures, and green indicator for a confirmed newer release.
+- App lock defaults on for fresh installs with supported device authentication; preserve saved settings and avoid enabling it on unsupported devices. The grace window remains 5 seconds by default.
+- Redesigned API connection notice and explicit nhentai.net profile/settings/API key instructions, including the offline app’s Settings > API connection > Connect API key path. Credential protection unchanged.
+- New adaptive app icon: rose open-book M on Velvet Noir. Android versionCode 17. Offline 390 px preview updated; no real keys, updates or sync in preview. Native build/device verification pending.
+
+## v0.13 — Gallery details & optional account sync
+
+- Cover-first gallery detail page, responsive cover height, actions directly below, full title, pages and copyable gallery ID.
+- Typed artist, group, language and tag links; wrap tags across rows; hide absent sections and omit categories. Back restores the previous detail and search state.
+- Experimental opt-in manual account favorite sync: merge first, reconcile later, confirm missing remote favorites individually, allow remote removals only after local heart toggles. Account ID guards against mixing sync baselines. Local history/progress remain private to the device.
+- Rate-paced bounded requests, partial-failure messages, cancel support, and reset sync metadata when disconnecting or restoring a backup. No sync keys or account ID in backups.
+- Android versionCode 16. Offline preview uses fictional data; native build, real account sync, and device testing remain pending.
+
+## v0.12 — Mobile polish
+
+- Compact rose-tinted reader controls, remove fullscreen/hide buttons; page tap toggles controls, swipe-left default, direction arrow and right-aligned actions.
+- Gallery layout: 2, 3 or 4. Preserve card badges and title geometry; add small language flags using bounded language-tag metadata. No favorites count.
+- Unified search and numeric gallery ID; place advanced tag builder in Filters, separate the Tags management destination, collapsible include/exclude and fixed results action.
+- Optional app lock with customizable grace period (5 seconds default); protect API and locked screens only.
+- Local backup/import, validated and bounded, no key or lock settings.
+- Carry forward CI SDK check and Kotlin PaddingValues fix; versionCode 15.
+- Offline preview updated; PC diagnostic UI unchanged. Live provider coverage, backup, lock timing and build/device behavior must be tested.
+
 ## v0.11 — Updates & security
 
 - Added automatic stable-release checks via the official, build-configured public GitHub repository, at most once per day when opening the app. The user can turn checks off and check manually from Settings > Updates.

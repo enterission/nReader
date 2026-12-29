@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CatalogTest {
+    @Test fun tagRegisterInitials(){
+        assertEquals("A",tagSectionInitial("adventure"))
+        assertEquals("F",tagSectionInitial(" Fantasy"))
+        assertEquals("#",tagSectionInitial("42"))
+        assertEquals("#",tagSectionInitial(""))
+    }
+
     private val catalog = DemoSource.catalog()
     @Test fun tagIndexSortAndPrefix() {
         val counts=mapOf("fantasy" to 3,"adventure" to 5,"action" to 1)
@@ -78,5 +85,23 @@ class CatalogTest {
         assertEquals(8,first.resumePage(mapOf("01" to 8)))
         assertTrue(first.completed(mapOf("01" to 27)))
         assertEquals(0,first.resumePage(mapOf("01" to 27)))
+    }
+    @Test fun unifiedSearchAndGalleryId(){
+        val f=CatalogFilters()
+        assertEquals(listOf("01","07"),catalog.unifiedSearch("Mori adventure",f,emptyMap(),emptySet(),emptySet()).map{it.id})
+        assertEquals(listOf("01","04","07","10"),catalog.unifiedSearch("Lantern Studio",f,emptyMap(),emptySet(),emptySet()).map{it.id})
+        assertEquals("123456",galleryIdInput(" 123456 "))
+        assertNull(galleryIdInput("123456 tag"))
+        assertNull(galleryIdInput("9223372036854775808"))
+        assertEquals("🇯🇵",languageFlag("Japanese"))
+        assertNull(languageFlag("unknown"))
+    }
+    @Test fun autoLockGracePeriod(){
+        assertFalse(lockAfterAbsence(100L,5099L,5))
+        assertTrue(lockAfterAbsence(100L,5100L,5))
+        assertFalse(lockAfterAbsence(500L,29999L,30))
+        assertTrue(lockAfterAbsence(500L,30500L,30))
+        assertEquals(5,validLockDelay(999))
+        assertTrue(lockAfterAbsence(1000L,900L,5))
     }
 }

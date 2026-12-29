@@ -1,5 +1,6 @@
 package no.mangareader.app
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -11,6 +12,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -25,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -38,22 +41,26 @@ import androidx.compose.ui.unit.sp
 internal val LINE = Color(0xFF382E41)
 internal val INK = Color(0xFFF1EDF4)
 
-@Composable internal fun EditorialHeader(destination:Destination,subtitle:String,onSearch:()->Unit,onCloseSearch:()->Unit,onSettings:()->Unit,builderOpen:Boolean=false,onBuilderBack:()->Unit={}) {
+@Composable internal fun EditorialHeader(destination:Destination,subtitle:String,onSearch:()->Unit,onCloseSearch:()->Unit,onSettings:()->Unit,builderOpen:Boolean=false,onBuilderBack:()->Unit={},tagBrowserOpen:Boolean=false,onTagBrowserBack:()->Unit={}) {
     Surface(color=BG,modifier=Modifier.fillMaxWidth()) {
-        Row(Modifier.statusBarsPadding().height(56.dp).padding(start=13.dp,end=5.dp),verticalAlignment=Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                if(destination==Destination.HOME) {
+        Row(Modifier.statusBarsPadding().height(56.dp).padding(start=10.dp,end=5.dp),verticalAlignment=Alignment.CenterVertically) {
+            if(tagBrowserOpen&&!builderOpen&&destination==Destination.TAGS)
+                IconButton(onClick=onTagBrowserBack,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.ArrowBack,"Back to Tags",tint=ACCENT)}
+            if(destination==Destination.HOME) {
+                Image(painterResource(R.drawable.mangareader_icon_foreground),contentDescription=null,modifier=Modifier.size(39.dp))
+                Column(Modifier.weight(1f)){
                     Text(buildAnnotatedString {
-                        append("Manga")
-                        withStyle(SpanStyle(color=ACCENT)){append("Reader")}
-                    },color=INK,fontSize=22.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.8).sp)
-                    Text(subtitle,fontSize=10.sp,color=MUTED,maxLines=1)
-                } else Text(destination.label,color=INK,fontWeight=FontWeight.Bold,fontSize=22.sp,letterSpacing=(-0.4).sp)
-            }
+                        withStyle(SpanStyle(color=ACCENT)){append("n")}
+                        append("Reader")
+                    },color=INK,fontSize=24.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.8).sp)
+                    if(subtitle.startsWith("Offline"))Text(subtitle,fontSize=10.sp,color=MUTED,maxLines=1)
+                }
+            } else Text(if(builderOpen)"Build your search" else if(tagBrowserOpen&&destination==Destination.TAGS)"Browse tags" else destination.label,
+                color=INK,fontWeight=FontWeight.Bold,fontSize=22.sp,letterSpacing=(-0.4).sp,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
             if(builderOpen)IconButton(onClick=onBuilderBack){Icon(Icons.Outlined.Close,"Cancel tag selection",tint=INK,modifier=Modifier.size(22.dp))}
-            else if(destination!=Destination.SEARCH)IconButton(onClick=onSearch){Icon(Icons.Outlined.Search,"Search",tint=INK,modifier=Modifier.size(22.dp))}
+            else if(destination!=Destination.SEARCH)IconButton(onClick=onSearch){Icon(Icons.Outlined.Search,"Search",tint=if(destination==Destination.HOME)ACCENT else INK,modifier=Modifier.size(22.dp))}
             else IconButton(onClick=onCloseSearch){Icon(Icons.Outlined.Close,"Close search",tint=INK,modifier=Modifier.size(22.dp))}
-            IconButton(onClick=onSettings){Icon(Icons.Outlined.Settings,"Settings",tint=INK,modifier=Modifier.size(21.dp))}
+            IconButton(onClick=onSettings){Icon(Icons.Outlined.Settings,"Settings",tint=MUTED,modifier=Modifier.size(21.dp))}
         }
     }
 }
@@ -83,13 +90,13 @@ internal val INK = Color(0xFFF1EDF4)
     Column(Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val tabWidth=maxOf((56.dp*LocalDensity.current.fontScale.coerceAtLeast(1f)),(maxWidth-16.dp)/Feed.entries.size.toFloat())
-            Row(Modifier.fillMaxWidth().height(48.dp).horizontalScroll(rememberScrollState()).padding(horizontal=8.dp)) {
-                Feed.entries.forEach{option->
+            Row(Modifier.fillMaxWidth().height(44.dp).horizontalScroll(rememberScrollState()).padding(horizontal=8.dp)) {
+                listOf(Feed.LATEST,Feed.TODAY,Feed.WEEKLY,Feed.MONTHLY,Feed.ALL_TIME).forEach{option->
                     val selected=feed==option
                     Box(Modifier.width(tabWidth).fillMaxHeight().selectable(selected,onClick={onChange(option)},role=Role.Tab)) {
-                        Text(option.tabLabel,color=if(selected)INK else MUTED,fontSize=13.sp,
+                        Text(option.tabLabel,color=if(selected)ACCENT else MUTED,fontSize=12.sp,
                             fontWeight=if(selected)FontWeight.Bold else FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.align(Alignment.Center))
-                        if(selected)Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.78f).height(2.dp).background(ACCENT))
+                        if(selected)Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(ACCENT))
                     }
                 }
             }
@@ -106,7 +113,7 @@ internal val INK = Color(0xFFF1EDF4)
     LaunchedEffect(autoFocus){
         if(autoFocus){requester.requestFocus();keyboard?.show();onAutoFocusConsumed()}
     }
-    Row(modifier.padding(horizontal=10.dp,vertical=5.dp).fillMaxWidth().height(43.dp)
+    Row(modifier.padding(horizontal=10.dp,vertical=5.dp).fillMaxWidth().height(44.dp)
         .clip(shape).background(PANEL).border(1.dp,LINE,shape).padding(start=11.dp,end=3.dp),
         verticalAlignment=Alignment.CenterVertically) {
         if(showSubmit)IconButton(onClick={onSubmit();keyboard?.hide()},modifier=Modifier.size(28.dp)){Icon(Icons.Outlined.Search,"Search",tint=ACCENT,modifier=Modifier.size(18.dp))}
@@ -116,7 +123,7 @@ internal val INK = Color(0xFFF1EDF4)
             modifier=Modifier.weight(1f).focusRequester(requester),textStyle=MaterialTheme.typography.bodyMedium.copy(color=INK,fontSize=14.sp),
             cursorBrush=SolidColor(ACCENT),keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
             keyboardActions=KeyboardActions(onSearch={onSubmit();keyboard?.hide()}),
-            decorationBox={inner->Box{if(value.isEmpty())Text(placeholder,color=MUTED,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis);inner()}})
+            decorationBox={inner->Box{if(value.isEmpty())Text(placeholder,color=MUTED,fontSize=if(placeholder==UNIFIED_SEARCH_HINT)11.sp else 13.sp,maxLines=1,overflow=TextOverflow.Ellipsis);inner()}})
         if(value.isNotEmpty())IconButton(onClick=onClear,modifier=Modifier.size(34.dp)){Icon(Icons.Outlined.Close,"Clear search",tint=MUTED,modifier=Modifier.size(17.dp))}
     }
 }

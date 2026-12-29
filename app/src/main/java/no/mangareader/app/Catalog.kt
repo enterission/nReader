@@ -78,6 +78,8 @@ fun toggleLanguage(selected:Set<String>, language:String, multiple:Boolean):Set<
     return if(next.size==3)emptySet() else next
 }
 enum class TagSort(val label:String,val apiValue:String){POPULAR("Popular","popular"),NAME("A–Z","name")}
+internal data class TagBrowserView(val browseAll:Boolean,val query:String,val letter:String,val sort:TagSort)
+internal fun tagSectionInitial(name:String):String = name.trim().firstOrNull()?.uppercaseChar()?.takeIf{it in 'A'..'Z'}?.toString() ?: "#"
 val tagLetters=listOf("All")+('A'..'Z').map{it.toString()}
 fun tagPrefix(query:String,letter:String):String=query.trim().ifBlank{if(letter=="All")"" else letter.lowercase()}.take(100)
 fun matchesTagPrefix(name:String,query:String,letter:String):Boolean =
@@ -151,3 +153,29 @@ fun List<Gallery>.filtered(query: String, include: Set<String> = emptySet(), exc
 fun tagTerms(query: String): List<String> =
     Regex("""-?tag:(?:"[^"]+"|[^\s"]+)""").findAll(query.lowercase())
         .map { it.value.removePrefix("-").removePrefix("tag:").trim('"') }.distinct().toList()
+
+// Lock delay applies only when returning to a living activity. Cold start is always locked.
+internal val LOCK_DELAYS=listOf(5,15,30,60,300)
+internal fun validLockDelay(seconds:Int)=seconds.takeIf{it in LOCK_DELAYS}?:5
+internal fun lockAfterAbsence(stoppedAt:Long,now:Long,seconds:Int)=now<stoppedAt || now-stoppedAt>=validLockDelay(seconds)*1000L
+internal fun galleryIdInput(query:String):String? = query.trim().takeIf{it.matches(Regex("[1-9][0-9]{0,18}"))&&it.toLongOrNull()!=null}
+internal const val UNIFIED_SEARCH_HINT="Search titles, tags, artists or groups"
+internal fun List<Gallery>.unifiedSearch(query:String,filters:CatalogFilters,positions:Map<String,Int>,include:Set<String>,exclude:Set<String>):List<Gallery> =
+    filtered("",include,exclude).filter { g ->
+        Regex("""(?:(?:artist|group|language|tag):)?(?:"[^"]+"|[^\s"]+)""").findAll(query).all { token ->
+            val raw=token.value
+            val kind=raw.substringBefore(':',"")
+            val term=if(kind in listOf("artist","group","language","tag"))raw.substringAfter(':').trim('"') else raw.trim('"')
+            when(kind){
+                "artist"->g.artist.equals(term,true)
+                "group"->g.group.equals(term,true)
+                "language"->g.language.equals(term,true)
+                "tag"->g.tags.any{it.equals(term,true)}
+                else->listOf(g.title,g.description,g.artist,g.group).any{matchesTerm(it,term)}||g.tags.any{matchesTerm(it,term)}||g.id.trimStart('0')==term.trimStart('0')
+            }
+        } &&
+        (filters.languages.isEmpty()||g.language in filters.languages) && g.pages in filters.min..filters.max && (!filters.hideCompleted||!g.completed(positions))
+    }
+internal fun languageFlag(language:String):String?=when(language.trim().lowercase()){
+    "english"->"🇬🇧";"japanese"->"🇯🇵";"chinese"->"🇨🇳";else->null
+}

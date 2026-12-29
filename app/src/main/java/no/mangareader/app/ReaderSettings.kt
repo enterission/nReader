@@ -2,6 +2,16 @@ package no.mangareader.app
 
 import android.content.Context
 import android.view.WindowManager
+import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.activity.compose.BackHandler
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -10,6 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,21 +47,26 @@ import kotlinx.coroutines.withContext
 
 internal class ReaderSettings(context:Context) {
     private val prefs=context.getSharedPreferences("reader_settings",Context.MODE_PRIVATE)
-    var columns by mutableIntStateOf(if(prefs.getInt("columns",2)==4)4 else 2)
+    var columns by mutableIntStateOf(prefs.getInt("columns",2).coerceIn(2,4))
     var showTitles by mutableStateOf(prefs.getBoolean("titles",true))
     var showPages by mutableStateOf(prefs.getBoolean("pages",true))
     var saveHistory by mutableStateOf(prefs.getBoolean("history",true))
-    var rtl by mutableStateOf(prefs.getBoolean("rtl",true))
+    var rtl by mutableStateOf(prefs.getBoolean("rtl",false))
     var vertical by mutableStateOf(prefs.getBoolean("vertical",false))
     var immersive by mutableStateOf(prefs.getBoolean("immersive",true))
     var awake by mutableStateOf(prefs.getBoolean("awake",true))
     var autoHide by mutableStateOf(prefs.getBoolean("auto_hide",true))
-    var protectPreviews by mutableStateOf(prefs.getBoolean("protect",false))
     var autoUpdates by mutableStateOf(prefs.getBoolean("auto_updates",true))
-    var deviceLock by mutableStateOf(prefs.getBoolean("lock",false))
+    // New installs only: opt in by default if the exact Android authentication
+    // mechanism is available. An upgrade never overwrites an existing choice.
+    private val newInstall=prefs.all.isEmpty()&&listOf("reader_credentials","reader_library","reader_live","reader_updates").all{context.getSharedPreferences(it,Context.MODE_PRIVATE).all.isEmpty()}
+    private val canLock=runCatching{BiometricManager.from(context).canAuthenticate(authenticators)==BiometricManager.BIOMETRIC_SUCCESS}.getOrDefault(false)
+    var deviceLock by mutableStateOf(prefs.getBoolean("lock",newInstall&&canLock))
+    init { if(!prefs.contains("lock"))prefs.edit().putBoolean("lock",deviceLock).apply() }
+    var lockDelay by mutableIntStateOf(validLockDelay(prefs.getInt("lock_delay",5)))
     fun save(){prefs.edit().putInt("columns",columns).putBoolean("titles",showTitles).putBoolean("pages",showPages)
         .putBoolean("history",saveHistory).putBoolean("rtl",rtl).putBoolean("vertical",vertical).putBoolean("immersive",immersive)
-        .putBoolean("awake",awake).putBoolean("auto_hide",autoHide).putBoolean("protect",protectPreviews).putBoolean("lock",deviceLock).putBoolean("auto_updates",autoUpdates).apply()}
+        .putBoolean("awake",awake).putBoolean("auto_hide",autoHide).remove("protect").putBoolean("lock",deviceLock).putInt("lock_delay",lockDelay).putBoolean("auto_updates",autoUpdates).apply()}
 }
 internal val LocalReaderSettings=staticCompositionLocalOf<ReaderSettings>{error("ReaderSettings missing")}
 private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -71,16 +90,30 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
             override fun onAuthenticationError(errorCode:Int,errString:CharSequence){prompting=false;authError=errString.toString()}
             override fun onAuthenticationFailed(){authError="Not recognized. Try again."}
         })
-        prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Unlock Manga Reader")
+        prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Unlock nReader")
             .setSubtitle("Use your device's screen lock or biometric").setAllowedAuthenticators(authenticators).build())
     }
     DisposableEffect(activity){
-        val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_STOP && settings.deviceLock)locked=true}
+        var stoppedAt:Long?=null
+        val observer=LifecycleEventObserver{_,event->
+            when(event){
+                Lifecycle.Event.ON_STOP -> stoppedAt=SystemClock.elapsedRealtime()
+                Lifecycle.Event.ON_START -> {
+                    val away=stoppedAt
+                    stoppedAt=null
+                    if(settings.deviceLock && away!=null && lockAfterAbsence(away,SystemClock.elapsedRealtime(),settings.lockDelay)){
+                        locked=true
+                        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
+                else -> Unit
+            }
+        }
         activity?.lifecycle?.addObserver(observer)
         onDispose{activity?.lifecycle?.removeObserver(observer)}
     }
     SideEffect{
-        if(credentialScreen||settings.protectPreviews||settings.deviceLock)activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if(credentialScreen||(locked&&settings.deviceLock))activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
     LaunchedEffect(settings.autoUpdates,locked,settings.deviceLock){
@@ -98,7 +131,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
             Dialog(onDismissRequest={},properties=DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false,usePlatformDefaultWidth=false,decorFitsSystemWindows=false,securePolicy=SecureFlagPolicy.SecureOn)){
                 Surface(color=BG,modifier=Modifier.fillMaxSize()){
                     Column(Modifier.fillMaxSize().padding(26.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
-                        Text("Manga Reader",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+                        Text("nReader",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
                         Text("App locked",color=MUTED,modifier=Modifier.padding(vertical=12.dp))
                         Button(onClick={unlock()},enabled=!prompting){Text("Unlock")}
                         if(authError.isNotBlank())Text(authError,color=ACCENT,modifier=Modifier.padding(top=10.dp))
@@ -112,82 +145,147 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun SettingsScreen(back:()->Unit,clearHistory:()->Unit,disconnect:(()->Unit)?=null){
+@Composable internal fun SettingsScreen(back:()->Unit,clearHistory:()->Unit,disconnect:(()->Unit)?=null,syncBusy:Boolean=false,accountSync:(@Composable ()->Unit)?=null,onConnectApi:(()->Unit)?=null,onOfflineDemo:(()->Unit)?=null,onReturnLive:(()->Unit)?=null,connectionNote:String=""){
     val settings=LocalReaderSettings.current
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var note by remember{mutableStateOf("")}
     var clear by remember{mutableStateOf(false)}
     var forgetKey by remember{mutableStateOf(false)}
+    var expanded by rememberSaveable{mutableStateOf<String?>("Appearance")}
+    var backupBusy by remember{mutableStateOf(false)}
+    val updates=LocalAppUpdates.current
+    val updateAvailable=updates.result is UpdateResult.Available
+    fun toggle(name:String){if(!syncBusy&&!backupBusy)expanded=if(expanded==name)null else name}
     if(forgetKey && disconnect!=null)AlertDialog(
-        onDismissRequest={forgetKey=false},
+        onDismissRequest={forgetKey=false},containerColor=PANEL,shape=RoundedCornerShape(10.dp),
         title={Text("Disconnect API?")},
-        text={Text("Your saved API key will be removed from this device. You'll need to enter a key again to reconnect. Favorites and reading history are kept.")},
-        confirmButton={TextButton(onClick={forgetKey=false;disconnect()}){Text("Disconnect & forget")}},
-        dismissButton={TextButton(onClick={forgetKey=false}){Text("Cancel")}}
+        text={Text("Your saved API key will be removed from this device. The app will return to Guest mode. Account sync will be off. Favorites and reading history are kept.")},
+        confirmButton={VelvetAction("Disconnect & forget",{forgetKey=false;disconnect()},destructive=true,compact=true)},
+        dismissButton={VelvetAction("Cancel",{forgetKey=false},compact=true)}
     )
-    BackHandler(onBack=back)
-    if(clear) AlertDialog(onDismissRequest={clear=false},title={Text("Clear reading history?")},text={Text("Saved reading positions are also removed. Your favorites are kept.")},confirmButton={TextButton(onClick={clear=false;clearHistory();listOf("reader_library","reader_live").forEach{name->
+    BackHandler { if(!syncBusy&&!backupBusy)back() }
+    if(clear) AlertDialog(onDismissRequest={clear=false},containerColor=PANEL,shape=RoundedCornerShape(10.dp),title={Text("Clear reading history?")},text={Text("Saved reading positions are also removed. Your favorites are kept.")},confirmButton={VelvetAction("Clear",{clear=false;clearHistory();listOf("reader_library","reader_live").forEach{name->
             val historyPrefs=ctx.getSharedPreferences(name,Context.MODE_PRIVATE)
             val editor=historyPrefs.edit().remove("history")
             historyPrefs.all.keys.filter{it.startsWith("page_")||it.startsWith("position_")}.forEach{editor.remove(it)}
             editor.apply()
-        };note="History cleared."}){Text("Clear")}},dismissButton={TextButton(onClick={clear=false}){Text("Cancel")}})
-    Scaffold(containerColor=BG,topBar={TopAppBar(title={Text("Settings",fontWeight=FontWeight.Bold)},navigationIcon={IconButton(onClick=back){Icon(Icons.Filled.ArrowBack,"Back")}})}){p->
-        Column(Modifier.padding(p).fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-            SettingsGroup("Appearance"){
-                Text("Gallery layout",fontSize=MaterialTheme.typography.bodyMedium.fontSize)
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    FilterChip(selected=settings.columns==2,onClick={settings.columns=2;settings.save()},label={Text("Comfortable · 2")})
-                    FilterChip(selected=settings.columns==4,onClick={settings.columns=4;settings.save()},label={Text("Compact · 4")})
-                }
-                ToggleSetting("Show manga titles",settings.showTitles){settings.showTitles=it;settings.save()}
-                ToggleSetting("Show page count",settings.showPages){settings.showPages=it;settings.save()}
+        };note="History cleared."},destructive=true,compact=true)},dismissButton={VelvetAction("Cancel",{clear=false},compact=true)})
+    Scaffold(containerColor=BG,topBar={TopAppBar(title={Text("Settings",fontWeight=FontWeight.Bold)},navigationIcon={IconButton(onClick=back,enabled=!syncBusy&&!backupBusy){Icon(Icons.Filled.ArrowBack,"Back")}})}){p->
+        Column(Modifier.padding(p).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+            if(syncBusy){
+                SettingsGroup("Account sync",Icons.Outlined.Sync,"Synchronize favorites",true,{},enabled=false){accountSync?.invoke()}
+                return@Column
             }
-            SettingsGroup("Reader"){
-                ToggleSetting("Start with controls hidden",settings.immersive){settings.immersive=it;settings.save()}
-                ToggleSetting("Keep screen awake",settings.awake){settings.awake=it;settings.save()}
-                ToggleSetting("Auto-hide reading controls",settings.autoHide){settings.autoHide=it;settings.save()}
-                Text("Reading direction")
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    FilterChip(settings.rtl,{settings.rtl=true;settings.save()},label={Text("Right to left")})
-                    FilterChip(!settings.rtl,{settings.rtl=false;settings.save()},label={Text("Left to right")})
-                }
-                Text("Default reading mode")
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    FilterChip(!settings.vertical,{settings.vertical=false;settings.save()},label={Text("Swipe")})
-                    FilterChip(settings.vertical,{settings.vertical=true;settings.save()},label={Text("Vertical scroll")})
-                }
+            SettingsGroup("Appearance",Icons.Outlined.GridView,"Gallery layout, titles and page count",expanded=="Appearance",{toggle("Appearance")},enabled=!backupBusy){
+                Text("Gallery layout",fontSize=12.sp,color=MUTED)
+                GalleryLayoutChoices(settings.columns){settings.columns=it;settings.save()}
+                VelvetSwitch("Show manga titles",settings.showTitles){settings.showTitles=it;settings.save()}
+                VelvetSwitch("Show page count",settings.showPages){settings.showPages=it;settings.save()}
             }
-            SettingsGroup("Privacy"){
-                ToggleSetting("Save reading history",settings.saveHistory){settings.saveHistory=it;settings.save()}
-                ToggleSetting("Protect app previews and screenshots",settings.protectPreviews){settings.protectPreviews=it;settings.save()}
-                ToggleSetting("Device PIN or biometric lock",settings.deviceLock){enabled->
+            SettingsGroup("Reader",Icons.Outlined.MenuBook,"Reading mode and controls",expanded=="Reader",{toggle("Reader")},enabled=!backupBusy){
+                VelvetSwitch("Start with controls hidden",settings.immersive){settings.immersive=it;settings.save()}
+                VelvetSwitch("Keep screen awake",settings.awake){settings.awake=it;settings.save()}
+                VelvetSwitch("Auto-hide reading controls",settings.autoHide){settings.autoHide=it;settings.save()}
+                Text("Reading direction",fontSize=12.sp,color=MUTED)
+                SettingsChoices(listOf("← Swipe left","Swipe right →"),if(settings.rtl)1 else 0){settings.rtl=it==1;settings.save()}
+                Text("Default reading mode",fontSize=12.sp,color=MUTED)
+                SettingsChoices(listOf("Swipe","Vertical scroll"),if(settings.vertical)1 else 0){settings.vertical=it==1;settings.save()}
+            }
+            SettingsGroup("Privacy",Icons.Outlined.Security,"App lock and reading history",expanded=="Privacy",{toggle("Privacy")},enabled=!backupBusy){
+                VelvetSwitch("Save reading history",settings.saveHistory){settings.saveHistory=it;settings.save()}
+                VelvetSwitch("Device PIN or biometric lock",settings.deviceLock){enabled->
                     if(!enabled||BiometricManager.from(ctx).canAuthenticate(authenticators)==BiometricManager.BIOMETRIC_SUCCESS){settings.deviceLock=enabled;settings.save();note=""}
                     else note="Set up a supported screen lock or biometric in Android settings first."
                 }
-                OutlinedButton(onClick={clear=true},modifier=Modifier.fillMaxWidth()){Text("Clear reading history")}
-                OutlinedButton(onClick={scope.launch{
+                if(settings.deviceLock){
+                    Text("Auto-lock delay",fontSize=12.sp,color=MUTED)
+                    SettingsChoices(listOf("5 s","15 s","30 s","1 min","5 min"),LOCK_DELAYS.indexOf(settings.lockDelay)){settings.lockDelay=LOCK_DELAYS[it];settings.save()}
+                }
+                VelvetAction("Clear reading history",{clear=true},Modifier.fillMaxWidth(),Icons.Outlined.History,destructive=true)
+                VelvetAction("Clear image cache",{scope.launch{
                     note=try{ctx.imageLoader.memoryCache?.clear();withContext(Dispatchers.IO){ctx.imageLoader.diskCache?.clear()};"Image cache cleared."}catch(_:Exception){"Could not clear image cache."}
-                }},modifier=Modifier.fillMaxWidth()){Text("Clear image cache")}
-                if(note.isNotBlank())Text(note,color=MUTED)
+                }},Modifier.fillMaxWidth(),Icons.Outlined.DeleteOutline)
+                if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
             }
-            SettingsGroup("Updates"){ UpdateSettings() }
-            if(disconnect!=null)SettingsGroup("API connection"){
-                Text("Your API key is stored locally with encryption. The app reconnects automatically when opened.",color=MUTED,style=MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick={forgetKey=true},modifier=Modifier.fillMaxWidth()){Text("Disconnect & forget API key")}
+            if(accountSync!=null)SettingsGroup("Account sync",Icons.Outlined.Sync,"Synchronize favorites",expanded=="Account sync",{toggle("Account sync")},enabled=!backupBusy){accountSync()}
+            SettingsGroup("Backup",Icons.Outlined.Save,"Export and import",expanded=="Backup",{toggle("Backup")},enabled=!backupBusy){BackupSettings{backupBusy=it}}
+            SettingsGroup("Updates",Icons.Outlined.Download,if(updateAvailable)"New version available" else "Version ${BuildConfig.VERSION_NAME}",expanded=="Updates",{toggle("Updates")},status=updateAvailable,enabled=!backupBusy){UpdateSettings()}
+            if(disconnect!=null||onConnectApi!=null)SettingsGroup("API connection",Icons.Outlined.Key,if(disconnect!=null)"API key saved" else if(onReturnLive!=null)"Offline demo" else "Guest mode",expanded=="API connection",{toggle("API connection")},enabled=!backupBusy){
+                if(disconnect!=null){
+                    Text("Your API key is stored locally with encryption. It is used automatically when opened; account access depends on the provider.",color=MUTED,style=MaterialTheme.typography.bodySmall)
+                    VelvetAction("Disconnect & forget API key",{forgetKey=true},Modifier.fillMaxWidth(),Icons.Outlined.KeyOff,destructive=true)
+                }else if(onConnectApi!=null){
+                    Text(if(onReturnLive!=null)"Return to live browsing or connect your own API key." else "Browse the public catalog without a key. Connect your own API key for account sync or if the provider requires it.",color=MUTED,style=MaterialTheme.typography.bodySmall)
+                    VelvetAction("Connect API key",onConnectApi,Modifier.fillMaxWidth(),trailing=Icons.Outlined.ArrowForward,primary=true)
+                }
+                if(connectionNote.isNotBlank())Text(connectionNote,color=ACCENT,style=MaterialTheme.typography.bodySmall)
+                if(onReturnLive!=null)VelvetAction("Return to live browsing",onReturnLive,Modifier.fillMaxWidth())
+                if(onOfflineDemo!=null)VelvetAction("Offline demo",onOfflineDemo,Modifier.fillMaxWidth())
             }
         }
     }
 }
-@Composable private fun SettingsGroup(title:String,content:@Composable ColumnScope.()->Unit){
-    Surface(color=PANEL,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()){
-        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text(title,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
-            content()
+@Composable internal fun FavoriteSyncSettings(enabled:Boolean,busy:Boolean,note:String,last:Long,onToggle:(Boolean)->Unit,onSync:()->Unit,onCancel:()->Unit){
+    var confirm by remember{mutableStateOf(false)}
+    VelvetSwitch("Sync favorites",enabled,enabled=!busy,description="Synchronize with your nhentai account"){if(it)confirm=true else onToggle(false)}
+    if(enabled){
+        Text(if(last==0L)"Not synchronized yet" else "Last sync · "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(java.util.Date(last)),color=MUTED,style=MaterialTheme.typography.bodySmall)
+        if(note.isNotBlank())Text(note,color=if(busy)MUTED else ACCENT,style=MaterialTheme.typography.bodySmall)
+        if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());VelvetAction("Cancel sync",onCancel,Modifier.fillMaxWidth())}
+        else VelvetAction("Sync now",onSync,Modifier.fillMaxWidth(),Icons.Outlined.Sync,accent=true)
+        Text("Manual sync. First sync combines both lists; later syncs apply additions and removals. History stays on this device.",color=MUTED,style=MaterialTheme.typography.bodySmall)
+    }
+    if(confirm)AlertDialog(onDismissRequest={confirm=false},containerColor=PANEL,shape=RoundedCornerShape(10.dp),title={Text("Sync favorites?")},
+        text={Text("Sync now will send local favorite IDs to your nhentai account and import account favorites. The first sync preserves both lists. Later syncs mirror changes in either direction, including removals. Your reading history and progress remain local.")},
+        confirmButton={VelvetAction("Enable",{confirm=false;onToggle(true)},primary=true,compact=true)},
+        dismissButton={VelvetAction("Cancel",{confirm=false},compact=true)})
+}
+
+@Composable private fun SettingsGroup(title:String,icon:ImageVector,subtitle:String,expanded:Boolean,onToggle:()->Unit,status:Boolean=false,enabled:Boolean=true,content:@Composable ColumnScope.()->Unit){
+    Surface(color=PANEL,shape=VELVET_RADIUS,border=androidx.compose.foundation.BorderStroke(1.dp,if(expanded)VELVET_ACCENT_BORDER else LINE),modifier=Modifier.fillMaxWidth()){
+        Column{
+            Row(Modifier.fillMaxWidth().heightIn(min=60.dp).clickable(enabled=enabled,role=Role.Button,onClick=onToggle).padding(horizontal=12.dp,vertical=9.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)){
+                Icon(icon,null,tint=ACCENT,modifier=Modifier.size(22.dp))
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                    Text(title,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
+                    Text(subtitle,fontSize=11.sp,color=if(status)VELVET_GREEN else MUTED)
+                }
+                if(status)Icon(Icons.Outlined.ArrowCircleDown,"New update available",tint=VELVET_GREEN,modifier=Modifier.size(20.dp))
+                Icon(if(expanded)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,null,tint=MUTED,modifier=Modifier.size(18.dp))
+            }
+            if(expanded){
+                HorizontalDivider(color=LINE,modifier=Modifier.padding(horizontal=12.dp))
+                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp),content=content)
+            }
         }
     }
 }
-@Composable private fun ToggleSetting(label:String,value:Boolean,onChange:(Boolean)->Unit){
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,modifier=Modifier.weight(1f));Switch(value,onChange)}
+
+@Composable private fun GalleryLayoutChoices(value:Int,onChange:(Int)->Unit){
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        (2..4).forEach{n->
+            val selected=n==value
+            Column(Modifier.weight(1f).heightIn(min=60.dp).clip(VELVET_RADIUS).background(if(selected)ACTIVE else BG)
+                .border(1.dp,if(selected)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS)
+                .selectable(selected,onClick={onChange(n)},role=Role.RadioButton).padding(5.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                verticalArrangement=Arrangement.Center){
+                Row(horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                    repeat(n){Box(Modifier.size(11.dp,20.dp).clip(RoundedCornerShape(2.dp)).background(if(selected)ACCENT else MUTED))}
+                }
+                Spacer(Modifier.height(4.dp));Text(n.toString(),fontSize=12.sp,color=if(selected)ACCENT else MUTED)
+            }
+        }
+    }
+}
+@Composable private fun SettingsChoices(labels:List<String>,selected:Int,onClick:(Int)->Unit){
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        labels.forEachIndexed{i,label->
+            Box(Modifier.weight(1f).heightIn(min=44.dp).clip(VELVET_RADIUS).background(if(i==selected)ACTIVE else BG)
+                .border(1.dp,if(i==selected)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS)
+                .selectable(i==selected,onClick={onClick(i)},role=Role.RadioButton).padding(horizontal=2.dp,vertical=4.dp),
+                contentAlignment=Alignment.Center){Text(label,color=if(i==selected)ACCENT else MUTED,fontSize=12.sp)}
+        }
+    }
 }

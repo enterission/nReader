@@ -1,6 +1,10 @@
 package no.mangareader.app
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import android.os.SystemClock
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,16 +53,31 @@ data class ApiCdn(val images: List<String>, val thumbs: List<String>) {
 }
 class ApiException(message: String): Exception(message)
 
-/** Read-only client based on the provided OpenAPI v2 snapshot. The active client holds the key in memory; persistent storage is handled separately by ApiCredentialStore. */
+/** Catalog client and opt-in favorite synchronization based on OpenAPI v2. The active client holds the key in memory; persistent storage is handled separately by ApiCredentialStore. */
 internal fun validApiKey(key:String)=key.length in 1..2048 && key.all{it.code in 33..126}
 internal fun safeContact(contact:String)=contact.trim().filter{it.code in 32..126}.take(160).ifBlank{"local development"}
 
-class LiveApi(private val key: String, contact: String = "") {
-    init { require(validApiKey(key)) { "Invalid API key." } }
+internal fun apiAuthorization(key:String?, auth:Boolean):String? = if(auth && key!=null) "Key $key" else null
+
+class LiveApi(private val key: String? = null, contact: String = "") {
+    init { require(key==null || validApiKey(key)) { "Invalid API key." } }
+    val hasApiKey:Boolean get()=key!=null
+    private fun requireAccount(){ if(!hasApiKey)throw ApiException("Connect your own API key to use account features.") }
     private val userAgent = "MangaReader/${BuildConfig.VERSION_NAME} (" + safeContact(contact) + ")"
     private val backoff = AtomicLong(0)
+    private val guestMutex=Mutex()
+    private var lastGuestRequest:Long?=null
     private var cdn: ApiCdn? = null
-    private suspend fun request(path: String, params: Map<String,String> = emptyMap(), body: JSONObject? = null, auth: Boolean = true): String = withContext(Dispatchers.IO) {
+    private suspend fun request(path: String, params: Map<String,String> = emptyMap(), body: JSONObject? = null, auth: Boolean = true, method:String = if(body!=null) "POST" else "GET"): String {
+        if(hasApiKey)return performRequest(path,params,body,auth,method)
+        return guestMutex.withLock {
+            if(System.currentTimeMillis()<backoff.get())throw ApiException("Rate limit reached. Wait before trying again.")
+            lastGuestRequest?.let{delay((2000L-(SystemClock.elapsedRealtime()-it)).coerceAtLeast(0))}
+            lastGuestRequest=SystemClock.elapsedRealtime()
+            performRequest(path,params,body,auth,method)
+        }
+    }
+    private suspend fun performRequest(path:String,params:Map<String,String>,body:JSONObject?,auth:Boolean,method:String):String = withContext(Dispatchers.IO) {
         if (System.currentTimeMillis() < backoff.get()) throw ApiException("Rate limit reached. Wait before trying again.")
         val query = params.entries.joinToString("&") { URLEncoder.encode(it.key,"UTF-8")+"="+URLEncoder.encode(it.value,"UTF-8") }
         val connection = URL("https://nhentai.net"+path+(if(query.isNotEmpty()) "?$query" else "")).openConnection() as HttpURLConnection
@@ -68,9 +87,10 @@ class LiveApi(private val key: String, contact: String = "") {
             connection.connectTimeout=15000;connection.readTimeout=25000
             connection.setRequestProperty("Accept","application/json")
             connection.setRequestProperty("User-Agent",userAgent)
-            if(auth) connection.setRequestProperty("Authorization","Key $key")
+            apiAuthorization(key,auth)?.let{connection.setRequestProperty("Authorization",it)}
+            connection.requestMethod=method
             if(body!=null){
-                connection.requestMethod="POST";connection.doOutput=true
+                connection.doOutput=true
                 connection.setRequestProperty("Content-Type","application/json")
                 connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             }
@@ -80,7 +100,7 @@ class LiveApi(private val key: String, contact: String = "") {
                 backoff.set(System.currentTimeMillis()+wait*1000)
                 throw ApiException("Rate limit reached. Wait before retrying.")
             }
-            if(status==401||status==403)throw ApiException("API denied access. Check the key and account permissions.")
+            if(status==401||status==403)throw ApiException(if(hasApiKey&&auth)"API denied access. Check the key and account permissions." else "Public API access denied. You can connect your own API key in Settings if required.")
             if(status in 300..399)throw ApiException("Unexpected redirect. Credentials were not forwarded.")
             if(status !in 200..299)throw ApiException("API returned HTTP $status.")
             if(connection.contentType?.contains("json",ignoreCase=true)!=true)throw ApiException("API returned non-JSON content.")
@@ -118,8 +138,65 @@ class LiveApi(private val key: String, contact: String = "") {
             pages=result.optInt("num_pages"),added=0,today=0,weekly=0,monthly=0,allTime=0,palette=0,
             thumbnailUrl=provider.url(result.getJSONObject("thumbnail").getString("path"),true),
             thumbnailPath=result.getJSONObject("thumbnail").getString("path"),
-            coverUrl=provider.url(result.getJSONObject("thumbnail").getString("path"),true),pageUrls=pages,live=true,tagIds=tags.map{it.id}.toSet(),language=tags.filter{it.type=="language"}.joinToString(", "){it.name})
+            coverUrl=result.optJSONObject("cover")?.optString("path")?.let{provider.url(it,false)} ?: provider.url(result.getJSONObject("thumbnail").getString("path"),true),pageUrls=pages,live=true,tagIds=tags.map{it.id}.toSet(),language=tags.filter{it.type=="language"}.joinToString(", "){it.name})
         return ApiDetail(gallery,tags)
+    }
+    private val favoritesMutex=Mutex()
+    private var lastFavoriteRequest:Long?=null
+    private suspend fun favoriteRequest(path:String,params:Map<String,String> = emptyMap(),method:String="GET"):JSONObject =
+        favoritesMutex.withLock {
+            requireAccount()
+            lastFavoriteRequest?.let{delay((4200L-(SystemClock.elapsedRealtime()-it)).coerceAtLeast(0))}
+            lastFavoriteRequest=SystemClock.elapsedRealtime()
+            JSONObject(request(path,params,method=method))
+        }
+
+    internal suspend fun favoriteAccountId():Long{ requireAccount();return JSONObject(request("/api/v2/user")).getLong("id").also{require(it>0)} }
+    internal data class FavoriteSnapshot(val ids:Set<String>,val galleries:List<Gallery>)
+    /** A partial, changing or malformed response must never be treated as an empty account. */
+    internal suspend fun favoriteSnapshot(progress:(Int,Int)->Unit):FavoriteSnapshot {
+        requireAccount()
+        val provider=cdnConfig()
+        val ids=linkedSetOf<String>();val rows=mutableListOf<Gallery>()
+        var pages=1;var total:Int?=null;var page=1
+        do {
+            val obj=favoriteRequest("/api/v2/favorites",mapOf("page" to page.toString()))
+            val reported=obj.getInt("num_pages")
+            if(reported !in 0..400)throw ApiException("Favorites list is too large or invalid. No local data changed.")
+            val expected=if(obj.has("total")&&!obj.isNull("total"))obj.getInt("total") else null
+            if(page==1){pages=reported.coerceAtLeast(1);total=expected}
+            else if(reported!=pages||expected!=total)throw ApiException("Favorites changed during sync. Try again.")
+            val list=obj.getJSONArray("result")
+            if((reported==0&&list.length()!=0)||(page<pages&&list.length()==0))throw ApiException("Incomplete favorites response.")
+            for(i in 0 until list.length()){
+                val id="net:"+list.getJSONObject(i).getLong("id")
+                if(syncGalleryId(id)==null||!ids.add(id)||ids.size>10000)throw ApiException("Invalid or changing favorites list. Try again.")
+            }
+            rows+=parseList(list,provider)
+            progress(page,pages);page++
+        }while(page<=pages)
+        if(total!=null&&total!=ids.size)throw ApiException("Incomplete favorites response. Try again.")
+        return FavoriteSnapshot(ids,rows)
+    }
+    internal suspend fun checkFavorite(id:String):Boolean {
+        val numeric=syncGalleryId(id)?:throw ApiException("Invalid gallery ID.")
+        return favoriteRequest("/api/v2/galleries/$numeric/favorite").getBoolean("favorited")
+    }
+    internal suspend fun setFavorite(id:String,wanted:Boolean){
+        val numeric=syncGalleryId(id)?:throw ApiException("Invalid gallery ID.")
+        val result=favoriteRequest("/api/v2/galleries/$numeric/favorite",method=if(wanted)"POST" else "DELETE")
+        if(result.getBoolean("favorited")!=wanted)throw ApiException("Favorite change was not confirmed. Try again.")
+    }
+
+    // The documented language-tag catalog is requested once per connection, never per gallery.
+    suspend fun languageTags():Map<Long,String>{
+        val result=mutableMapOf<Long,String>()
+        for(page in 1..4){
+            val obj=JSONObject(request("/api/v2/tags/language",mapOf("sort" to "name","page" to page.toString(),"per_page" to "40"),auth=false))
+            parseTags(obj.getJSONArray("result")).filter{it.type=="language"&&languageFlag(it.name)!=null}.forEach{result[it.id]=it.name}
+            if(page>=obj.getInt("num_pages"))break
+        }
+        return result
     }
     suspend fun tags(query:String,sort:TagSort=TagSort.POPULAR,page:Int=1):ApiTagPage {
         // OpenAPI v2: list by type is paginated and accepts name/popular; autocomplete is prefix-only, max 50.

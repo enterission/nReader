@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -107,10 +109,7 @@ internal val LocalAppUpdates = staticCompositionLocalOf<AppUpdateController> { e
     val updates = LocalAppUpdates.current
     val settings = LocalReaderSettings.current
     Text("Installed version · v${BuildConfig.VERSION_NAME}", color = MUTED)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Check automatically", modifier = Modifier.weight(1f).padding(top = 12.dp))
-        Switch(checked = settings.autoUpdates, onCheckedChange = { settings.autoUpdates = it; settings.save() }, enabled = updates.configured)
-    }
+    VelvetSwitch("Check automatically",settings.autoUpdates,enabled=updates.configured){settings.autoUpdates=it;settings.save()}
     Text("At most once a day when the app opens. Checks use GitHub without your API key.", color = MUTED, style = MaterialTheme.typography.bodySmall)
     val result = updates.result
     when (result) {
@@ -120,12 +119,11 @@ internal val LocalAppUpdates = staticCompositionLocalOf<AppUpdateController> { e
         UpdateResult.Latest -> Text("You're up to date.", color = MUTED)
         is UpdateResult.Failed -> Text(result.message, color = MUTED)
         is UpdateResult.Available -> {
-            Text("Version ${result.release.tag.removePrefix("v")} available", color = ACCENT, fontWeight = FontWeight.Bold)
-            OutlinedButton(onClick = { updates.showDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("What's new") }
+            Text("Version ${result.release.tag.removePrefix("v")} available", color = VELVET_GREEN, fontWeight = FontWeight.Bold)
+            VelvetAction("What's new",{updates.showDialog=true},Modifier.fillMaxWidth(),Icons.Outlined.Info)
         }
     }
-    OutlinedButton(onClick = { updates.check() }, enabled = updates.configured && result != UpdateResult.Checking,
-        modifier = Modifier.fillMaxWidth()) { Text("Check for updates") }
+    VelvetAction("Check for updates",{updates.check()},Modifier.fillMaxWidth(),Icons.Outlined.Sync,accent=true,enabled=updates.configured&&result!=UpdateResult.Checking)
 }
 
 @Composable internal fun UpdateAvailableDialog(controller: AppUpdateController) {
@@ -135,7 +133,7 @@ internal val LocalAppUpdates = staticCompositionLocalOf<AppUpdateController> { e
     val release = result.release
     var openError by remember(release.url) { mutableStateOf(false) }
     AlertDialog(
-        onDismissRequest = { controller.showDialog = false },
+        onDismissRequest = { controller.showDialog = false },containerColor=PANEL,shape=VELVET_RADIUS,
         title = { Text("Update available") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -150,13 +148,13 @@ internal val LocalAppUpdates = staticCompositionLocalOf<AppUpdateController> { e
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            VelvetAction(if(release.hasApk)"Download update" else "View release",{
                 try {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.url)).addCategory(Intent.CATEGORY_BROWSABLE))
                     controller.showDialog = false
                 } catch (_: Exception) { openError = true }
-            }) { Text(if (release.hasApk) "Download update" else "View release") }
+            },primary=true,compact=true)
         },
-        dismissButton = { TextButton(onClick = { controller.showDialog = false }) { Text("Later") } }
+        dismissButton = { VelvetAction("Later",{controller.showDialog=false},compact=true) }
     )
 }
