@@ -51,4 +51,12 @@ class LiveApiTest {
         assertEquals("tag:\"full color\"",ApiTag(1,"tag","full color",5).term())
         assertEquals("artist:\"A. Mori\"",ApiTag(2,"artist","A. Mori",1).term())
     }
+    @Test fun todayUsesPaginatedRanking(){
+        val (path,params)=catalogRequest(Feed.TODAY,"",2)
+        assertEquals("/api/v2/search",path)
+        assertEquals("popular-today",params["sort"])
+        assertEquals("2",params["page"])
+        assertEquals("pages:>0",params["query"])
+        assertEquals("/api/v2/galleries",catalogRequest(Feed.LATEST,"",1).first)
+    }
 }

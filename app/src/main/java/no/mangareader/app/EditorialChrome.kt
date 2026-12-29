@@ -56,12 +56,22 @@ internal val INK = Color(0xFFF1EDF4)
                     },color=INK,fontSize=20.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.8).sp)
                     if(subtitle.startsWith("Offline"))Text(subtitle,fontSize=10.sp,color=MUTED,maxLines=1)
                 }
-            } else Text(if(builderOpen)"Build your search" else if(tagBrowserOpen&&destination==Destination.TAGS)"Browse tags" else destination.label,
+            } else Text(if(builderOpen)"Advanced search" else if(tagBrowserOpen&&destination==Destination.TAGS)"Browse tags" else destination.label,
                 color=INK,fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=(-0.4).sp,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
             if(builderOpen)IconButton(onClick=onBuilderBack){Icon(Icons.Outlined.Close,"Cancel tag selection",tint=INK,modifier=Modifier.size(22.dp))}
             else if(destination!=Destination.SEARCH)IconButton(onClick=onSearch){Icon(Icons.Outlined.Search,"Search",tint=if(destination==Destination.HOME)ACCENT else INK,modifier=Modifier.size(22.dp))}
             else IconButton(onClick=onCloseSearch){Icon(Icons.Outlined.Close,"Close search",tint=INK,modifier=Modifier.size(22.dp))}
-            IconButton(onClick=onSettings){Icon(Icons.Outlined.Settings,"Settings",tint=MUTED,modifier=Modifier.size(21.dp))}
+            if(!builderOpen)IconButton(onClick=onSettings){Icon(Icons.Outlined.Settings,"Settings",tint=MUTED,modifier=Modifier.size(21.dp))}
+        }
+    }
+}
+
+@Composable internal fun CompactBackHeader(title:String,back:()->Unit,enabled:Boolean=true,actions:@Composable RowScope.()->Unit={}){
+    Surface(color=BG,modifier=Modifier.fillMaxWidth()){
+        Row(Modifier.statusBarsPadding().fillMaxWidth().heightIn(min=48.dp).padding(start=5.dp,end=5.dp),verticalAlignment=Alignment.CenterVertically){
+            IconButton(onClick=back,enabled=enabled,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.ArrowBack,"Back",tint=if(enabled)INK else MUTED)}
+            Text(title,color=INK,fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+            actions()
         }
     }
 }

@@ -45,15 +45,27 @@ internal fun eligibleRelated(rows:List<Gallery>,currentId:String,blocked:Set<Lon
         (blocked.isEmpty()||it.tagIds.isNotEmpty())&&it.tagIds.none{tag->tag in blocked}}
         .distinctBy{it.id}.take(6).toList()
 
+/** Largest approved complete layout; retain at most six and never invent results. */
+internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
+    val count=when{
+        available>=6&&preferredColumns!=4->6
+        available>=4->4
+        available>=2->2
+        else->available.coerceIn(0,1)
+    }
+    val columns=if(count==6&&preferredColumns==3)3 else if(count==4&&preferredColumns==4)4 else 2
+    return count to columns
+}
+
 @Composable internal fun RelatedGalleryRows(galleries:List<Gallery>,favorites:Set<String>,positions:Map<String,Int>,
     onOpen:(Gallery)->Unit,onFavorite:(Gallery)->Unit){
     if(galleries.isEmpty())return
-    val columns=LocalReaderSettings.current.columns.coerceIn(2,4)
+    val (count,columns)=relatedLayout(galleries.size,LocalReaderSettings.current.columns.coerceIn(2,4))
     Column(Modifier.fillMaxWidth().padding(horizontal=2.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
         Text("Recommended manga",fontSize=15.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(start=4.dp))
-        galleries.chunked(columns).forEach{row->
+        galleries.take(count).chunked(columns).forEach{row->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                row.forEach{g->GalleryTile(g,favorites,positions,onOpen,onFavorite,modifier=Modifier.weight(1f))}
+                row.forEach{g->GalleryTile(g,favorites,positions,onOpen,onFavorite,modifier=Modifier.weight(1f),displayColumns=columns)}
                 repeat(columns-row.size){Spacer(Modifier.weight(1f))}
             }
         }

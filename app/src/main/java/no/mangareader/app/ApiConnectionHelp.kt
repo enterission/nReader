@@ -14,23 +14,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@Composable private fun ApiKeyHeading(){
-    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        Box(Modifier.size(40.dp).clip(VELVET_RADIUS).background(ACTIVE),contentAlignment=Alignment.Center){Icon(Icons.Outlined.Key,null,tint=ACCENT,modifier=Modifier.size(23.dp))}
-        Text("Connect your API key",fontWeight=FontWeight.SemiBold,fontSize=16.sp)
-    }
-}
-@Composable private fun ApiKeyIntro(){
-    Text("Connect your personal API key from nhentai.net to use account features. Public browsing is available in Guest mode when supported.",color=INK,fontSize=13.sp)
-}
-
 @Composable internal fun ApiKeyInstructions() {
     Surface(color=PANEL,shape=VELVET_RADIUS,border=androidx.compose.foundation.BorderStroke(1.dp,VELVET_ACCENT_BORDER),modifier=Modifier.fillMaxWidth()){
-        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-            ApiKeyHeading()
-            ApiKeyIntro()
-            Text("How to get your API key",fontWeight=FontWeight.SemiBold,fontSize=14.sp)
-            listOf("Log in to your account at www.nhentai.net.","Open your profile and select Settings.","Scroll down to API Keys.","Create a new API key, or use an existing one.","Copy the API key.","In nReader, open Settings > Connection & sync > Connect API key (if you are not already on the connection screen).","Paste the copied key and tap Connect.").forEachIndexed{i,step->
+        Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+            listOf("Log in to your account at www.nhentai.net.","Open your profile and select Settings.","Scroll down to API Keys.","Create a new API key, or use an existing one.","Copy the API key.","In nReader, open Settings > Connection & sync > Connect API key (if you are not already on the connection screen).","Paste the copied key and tap Connect API key.").forEachIndexed{i,step->
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
                     Text("${i+1}.",color=ACCENT,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
                     Text(step,color=INK,fontSize=13.sp,modifier=Modifier.weight(1f))

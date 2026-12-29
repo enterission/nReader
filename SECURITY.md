@@ -1,8 +1,16 @@
-# nReader security review — v0.21
+# nReader security review — v0.22
 
 ## Scope and status
 
 This is a source-level review of the v0.10 Android app, its standalone fictional HTML preview, the local PC test server, dependency declarations and existing CI workflow, with fixes in v0.11. It is not an independent penetration test or a certificate of security. No upstream gallery/media or live API calls were made. No user API key was used. Gradle/Android SDK/Kotlin compiler and a working browser executable are unavailable in the build environment; Android tests, the merged manifest, resolved dependency tree, release-signature verification and physical device behaviour remain to be verified.
+
+## v0.22 review — compact search and UI
+
+- Today uses the same fixed-origin, bounded, rate-limited paginated search client as the other ranked feeds. No remote response was fetched here; confirm supported sorting/pagination in Guest and connected modes.
+- Advanced search remains transactional: explicit Show results commits tag/filter drafts; cancel reverts. Globally blocked tags cannot be newly included or excluded in this builder, and permanent blocking remains on the Tags register. Recommendation display truncates already fetched eligible rows only; no extra API requests.
+- API changes are presentation-only: masked password field, secure-window protection, encrypted storage, contact input length and existing auth flow remain intact. No new permissions, signing material, storage formats, account operations or update destinations are introduced.
+- Reader and zoom implementation, media enforcement, favorite sync, credential/store, backup, manifest and update trust policy are unchanged byte-for-byte. JVM test additions require CI; offline and mocked tests do not constitute a release security certification.
+- Public release remains gated on physical-device and signed-update tests plus verified release configuration.
 
 ## v0.21 review — reader and release preparation
 

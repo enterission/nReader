@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -29,6 +31,9 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -106,16 +111,23 @@ import org.json.JSONObject
             LiveReaderApp(api,disconnect={forget()},connect={showCredentialForm=true},offlineDemo={demo=true},connectionNote=note,networkEnabled=allowRestore)
         }
     } else Surface(color=BG,modifier=Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(22.dp),verticalArrangement=Arrangement.Center) {
-            Text("Connect API key",fontSize=21.sp,fontWeight=FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text("Enter your key from nhentai.net.",fontSize=13.sp,color=MUTED)
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(key,{key=it.take(2048)},modifier=Modifier.fillMaxWidth(),label={Text("API key")},shape=VELVET_RADIUS,singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
-            OutlinedTextField(contact,{contact=it.take(160)},modifier=Modifier.fillMaxWidth().padding(top=8.dp),label={Text("Contact URL for API (optional)")},shape=VELVET_RADIUS,singleLine=true)
-            Text("Your key is encrypted on this device and used automatically next time. It is never uploaded to us.",color=MUTED,fontSize=12.sp,modifier=Modifier.padding(vertical=9.dp))
+        Column(Modifier.fillMaxSize()){
+            CompactBackHeader("API connection",{closeCredentialForm()})
+            Column(Modifier.weight(1f).fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=10.dp),
+                verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                Box(Modifier.size(44.dp).clip(VELVET_RADIUS).background(ACTIVE),contentAlignment=Alignment.Center){
+                    Icon(Icons.Outlined.Key,null,tint=ACCENT)
+                }
+                Column(Modifier.weight(1f)){
+                    Text("Connect your account",fontSize=20.sp,fontWeight=FontWeight.Bold)
+                    Text("Use your personal API key from nhentai.net.",fontSize=12.sp,color=MUTED)
+                }
+            }
+            OutlinedTextField(key,{key=it.take(2048)},modifier=Modifier.fillMaxWidth(),label={Text("Paste API key")},colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=ACCENT,unfocusedBorderColor=VELVET_BORDER,focusedContainerColor=PANEL,unfocusedContainerColor=PANEL),shape=VELVET_RADIUS,singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
+            Text("Your key is encrypted on this device and used automatically next time. It is never uploaded to us.",color=MUTED,fontSize=12.sp,modifier=Modifier.padding(vertical=2.dp))
             if(note.isNotBlank())Text(note,color=ACCENT,style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(bottom=8.dp))
-            VelvetAction("Connect",{
+            VelvetAction("Connect API key",{
                 if(!busy){
                     val submitted=key.trim();val submittedContact=contact
                     busy=true;note=""
@@ -134,10 +146,22 @@ import org.json.JSONObject
                 }
             },Modifier.fillMaxWidth(),primary=true,enabled=validApiKey(key.trim()))
             var instructionsOpen by remember{mutableStateOf(true)}
-            TextButton(onClick={instructionsOpen=!instructionsOpen}){Text(if(instructionsOpen)"Hide setup instructions" else "How to create an API key")}
+            HorizontalDivider(color=LINE)
+            Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clickable{instructionsOpen=!instructionsOpen},verticalAlignment=Alignment.CenterVertically){
+                Text("How to connect",fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+                Icon(if(instructionsOpen)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,null,tint=MUTED)
+            }
             if(instructionsOpen)ApiKeyInstructions()
             if(recovery)TextButton(onClick={forget()},modifier=Modifier.fillMaxWidth()){Text("Forget saved API key")}
-            VelvetAction("Back",{closeCredentialForm()},Modifier.fillMaxWidth())
+            var advancedOpen by remember{mutableStateOf(false)}
+            HorizontalDivider(color=LINE)
+            Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clickable{advancedOpen=!advancedOpen},verticalAlignment=Alignment.CenterVertically){
+                Text("Advanced",color=MUTED,fontSize=12.sp,modifier=Modifier.weight(1f))
+                Icon(if(advancedOpen)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,null,tint=MUTED)
+            }
+            if(advancedOpen)OutlinedTextField(contact,{contact=it.take(160)},modifier=Modifier.fillMaxWidth(),label={Text("Contact URL for API (optional)")},
+                colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=ACCENT,unfocusedBorderColor=VELVET_BORDER),shape=VELVET_RADIUS,singleLine=true)
+            }
         }
     }
     }
@@ -193,6 +217,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     var included by remember{mutableStateOf(listOf<ApiTag>())}
     var excluded by remember{mutableStateOf(listOf<ApiTag>())}
     var builderSnapshot by remember{mutableStateOf<Pair<List<ApiTag>,List<ApiTag>>?>(null)}
+    var builderFiltersSnapshot by remember{mutableStateOf<CatalogFilters?>(null)}
     var builderTagView by remember{mutableStateOf<TagBrowserView?>(null)}
     fun restoreTagView(){builderTagView?.let{browseAll=it.browseAll;tagDraft=it.query;tagLetter=it.letter;tagSort=it.sort};builderTagView=null}
     var tags by remember{mutableStateOf(listOf<ApiTag>())}
@@ -292,21 +317,25 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         }
         return (listOf(term)+included.filter{activeFilters.languages.isEmpty()||it.type!="language"}.map{it.term()}+excluded.map{"-"+it.term()}+extra).filter{it.isNotBlank()}.joinToString(" ")
     }
-    fun openBuilder(){
+    fun openBuilder(draft:CatalogFilters=filters){
         randomJob?.cancel();focusTagSearch=true
-        builderSnapshot=included to excluded;builderTagView=TagBrowserView(browseAll,tagDraft,tagLetter,tagSort);browseAll=false;tagDraft="";tagLetter="All";tagPage=1;tagInputReady=false
+        builderSnapshot=included to excluded;builderFiltersSnapshot=filters
+        if(draft.languages!=filters.languages){
+            included=included.filter{it.type!="language"};excluded=excluded.filterNot{it.type=="language"&&it.name.lowercase() in draft.languages}
+        }
+        filters=draft;builderTagView=TagBrowserView(browseAll,tagDraft,tagLetter,tagSort);browseAll=false;tagDraft="";tagLetter="All";tagPage=1;tagInputReady=false
         keyboard?.hide();focusManager.clearFocus();tab=Destination.TAGS;scope.launch{tagsList.scrollToItem(0)}
     }
     fun cancelBuilder(){
         builderSnapshot?.let{snap->included=snap.first.filter{t->blockedTags.none{it.id==t.id}};excluded=snap.second.filter{t->blockedTags.none{it.id==t.id}}}
-        builderSnapshot=null;restoreTagView();tab=Destination.SEARCH
+        builderFiltersSnapshot?.let{filters=it};builderFiltersSnapshot=null;builderSnapshot=null;restoreTagView();tab=Destination.SEARCH
     }
     fun applySearch(){
         randomJob?.cancel();keyboard?.hide();focusManager.clearFocus()
         val next=buildQuery()
         val same=searchArmed&&submitted==next&&searchLoadedKey?.first==sort&&searchLoadedPage>0
         searchArmed=true;submitted=next
-        if(builderSnapshot!=null){builderSnapshot=null;restoreTagView()}else if(tab!=Destination.SEARCH)searchReturn=tab
+        if(builderSnapshot!=null){builderFiltersSnapshot=null;builderSnapshot=null;restoreTagView()}else if(tab!=Destination.SEARCH)searchReturn=tab
         tab=Destination.SEARCH
         if(!same){page=1;refresh++;galleries=emptyList();totalPages=1;loading=true;scope.launch{searchGrid.scrollToItem(0)}}
     }
@@ -613,7 +642,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                 Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(androidx.compose.material.icons.Icons.Outlined.Close,"Close search")}
                     EditorialSearchField(query,{query=it;randomJob?.cancel()},UNIFIED_SEARCH_HINT,{submitUnified()},autoFocus=focusSearch,showSubmit=true,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f),onClear={query="";applySearch()})
-                    SearchFilterButton(filters,false,tagCount=included.size+excluded.size,onBuildTags={openBuilder()},onRandom={draft->randomManga(draft)},randomEnabled=!randomBusy&&!loading){next->
+                    SearchFilterButton(filters,false,tagCount=included.size+excluded.size,onBuildTags={draft->openBuilder(draft)},onRandom={draft->randomManga(draft)},randomEnabled=!randomBusy&&!loading){next->
                         if(next.languages!=filters.languages){included=included.filter{it.type!="language"};excluded=excluded.filterNot{it.type=="language"&&it.name.lowercase() in next.languages}}
                         filters=next;applySearch()
                     }
@@ -623,7 +652,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                         included=included.filter{it.type!="language"};excluded=excluded.filterNot{it.type=="language"&&it.name.lowercase() in next};filters=filters.copy(languages=next);applySearch()
                     }
                 })
-                SelectedTagsRow(included,excluded,{it.name},{t,positive->if(positive)included=included.filter{it.id!=t.id}else excluded=excluded.filter{it.id!=t.id};applySearch()})
+                SelectedTagsRow(included,excluded,{it.name},{t,positive->if(positive)included=included.filter{it.id!=t.id}else excluded=excluded.filter{it.id!=t.id};applySearch()},onEdit={openBuilder()})
                 if(randomBusy)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
                 }
             }
@@ -722,14 +751,24 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                             tagRegisterItems(visibleTags,tagSort,{it.name},{t->"tag-"+t.id}){t->
                                 val blocked=blockedTags.any{it.id==t.id}
                                 val starred=favoriteTags.any{it.id==t.id}
-                                TagRegisterRow(t.name,t.count,blocked,builder,{browseTag(t)},kind=t.type.takeUnless{it=="tag"}){
+                                val isIncluded=included.any{it.id==t.id}
+                                val isExcluded=excluded.any{it.id==t.id}
+                                TagRegisterRow(t.name,t.count,blocked,builder,{
+                                    if(builder&&!blocked){
+                                        included=if(isIncluded)included.filter{it.id!=t.id}else included+t
+                                        excluded=excluded.filter{it.id!=t.id}
+                                    }else if(!builder)browseTag(t)
+                                },kind=t.type.takeUnless{it=="tag"},included=isIncluded,excluded=isExcluded){
+                                    if(builder){
+                                        TagSignButton(false,isExcluded,!blocked){
+                                            excluded=if(isExcluded)excluded.filter{it.id!=t.id}else excluded+t
+                                            included=included.filter{it.id!=t.id}
+                                        }
+                                        Box(Modifier.width(1.dp).height(24.dp).background(LINE))
+                                    }
                                     TagIconButton(if(starred)Icons.Filled.Star else Icons.Outlined.StarBorder,
                                         if(starred)"Remove favorite tag "+t.name else "Favorite tag "+t.name,starred,GOLD,ACTIVE){star(t)}
-                                    if(builder){
-                                        TagSignButton(true,included.any{it.id==t.id},!blocked){included=if(included.any{it.id==t.id})included.filter{it.id!=t.id}else included+t;excluded=excluded.filter{it.id!=t.id}}
-                                        TagSignButton(false,excluded.any{it.id==t.id}){excluded=if(excluded.any{it.id==t.id})excluded.filter{it.id!=t.id}else excluded+t;included=included.filter{it.id!=t.id}}
-                                    }
-                                    TagOptionsMenu(t.name,blocked){block(t)}
+                                    if(!builder)TagOptionsMenu(t.name,blocked){block(t)}
                                 }
                             }
                             if(visibleTags.isEmpty()&&!tagsLoading) item{Text("No matching tags.",color=MUTED,modifier=Modifier.padding(16.dp))}

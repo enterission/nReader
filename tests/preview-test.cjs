@@ -84,9 +84,8 @@ state.tagLetter="All";state.tagQuery="fan";assert.equal(matchingTags().join(",")
 state.tagQuery="not-found";assert(tagRowsMarkup().includes("No matching tags"));
 state.tagQuery="";assert(tagRowsMarkup().includes("data-tag-more"));
 loadMoreTags();assert(!tagRowsMarkup().includes("data-tag-more"));
-render();assert(!$("#app").innerHTML.includes("Build your search"));assert($("#app").innerHTML.includes("Find tags…"));assert(!tagRowMarkup("fantasy").includes("data-include"));
-click({tagGuide:"include"});assert(guideMarkup().includes("Require this tag"));
-click({tagGuide:"include"});assert(!guideMarkup().includes('role="status"'));
+render();assert(!$("#app").innerHTML.includes("Advanced search"));assert($("#app").innerHTML.includes("Find tags…"));assert(!tagRowMarkup("fantasy").includes("data-include"));
+assert(guideMarkup().includes("Tap a tag to include it"));assert(!guideMarkup().includes("data-tag-guide"));
 click({tagAlphabet:""});assert(state.tagAlphabetOpen);click({tagLetter:"M"});assert.equal(state.tagLetter,"M");assert(!state.tagAlphabetOpen);
 state.favoriteTags=allTags.slice();state.favoriteExpanded.Tags=false;assert(quickGroups().includes("favorite-list"));assert(quickGroups().includes('aria-expanded="false"'));assert(quickGroups().includes('class="favorite-list" hidden'));
 click({favoriteExpand:""});assert(state.favoriteExpanded.Tags);assert(quickGroups().includes('aria-expanded="true"'));assert(!quickGroups().includes('class="favorite-list" hidden'));
@@ -98,8 +97,8 @@ assert.equal(ids(filter(data,"Mori",[],[],true)),"01,07");
 assert.equal(ids(filter(data,"Mori",["adventure"],[],true)),"01,07");
 state.mode="group";assert.equal(ids(filter(data,"Lantern Studio",[],[],true)),"01,04,07,10");
 state.mode="artist";window.scrollY=330;enterSearch();state.include=["fantasy"];
-assert(!activeTags().includes("+ Add tags"));assert(filterMarkup().includes("Build your search"));click({addTags:""});assert.equal(state.tab,"Tags");
-assert($("#app").innerHTML.includes("Build your search"));assert(builderMarkup().includes("+ Include"));assert(builderMarkup().includes("Exclude"));
+assert(!activeTags().includes("+ Add tags"));assert(filterMarkup().includes("Advanced search"));click({addTags:""});assert.equal(state.tab,"Tags");
+assert($("#app").innerHTML.includes("Advanced search"));assert(builderMarkup().includes("+ Include"));assert(builderMarkup().includes("Exclude"));
 assert(!tagBrowserMarkup().includes('class="tagrow"'));assert(tagBrowserMarkup().includes('Browse all tags'));
 state.tagQuery="fan";assert(tagBrowserMarkup().includes('data-include="fantasy"'));state.tagQuery="";
 click({browseTags:""});assert(state.browseAll);assert(tagBrowserMarkup().includes('data-include='));
@@ -131,7 +130,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.21"));
+assert($("#app").innerHTML.includes("Installed version · v0.22"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -260,8 +259,9 @@ state.tab="Search";state.query="";state.include=[];state.exclude=[];state.blocke
 const builderRow20=tagRowMarkup("fantasy");assert(builderRow20.includes('data-include="fantasy"'));assert(builderRow20.includes('data-exclude="fantasy"'));
 assert(!builderRow20.includes("tag-navigation-arrow")&&!builderRow20.includes('data-filter="fantasy"'));
 click({include:"fantasy"});assert(state.include.includes("fantasy"));click({exclude:"fantasy"});assert(!state.include.includes("fantasy"));assert(state.exclude.includes("fantasy"));
-click({tagOptions:"fantasy"});click({tagBlockAction:"fantasy"});assert(!state.exclude.includes("fantasy"));assert(state.blockedTags.includes("fantasy"));
-click({tagOptions:"fantasy"});click({tagBlockAction:"fantasy"});assert(!state.blockedTags.includes("fantasy"));
+assert(!builderRow20.includes("data-tag-options"));assert(!builderRow20.includes("data-tag-block-action"));
+assert(builderRow20.indexOf("data-exclude")<builderRow20.indexOf("data-tag-star"));
+click({tagOptions:"fantasy"});click({tagBlockAction:"fantasy"});assert(state.exclude.includes("fantasy"));assert(!state.blockedTags.includes("fantasy"));
 click({showResults:""});assert.equal(state.tab,"Search");
 console.log("PASS: v0.20 tag navigation, two-line metadata, separate options, favorites, block/unblock, A–Z return position and builder controls");
 
@@ -280,4 +280,22 @@ click({jump:"6"});assert.equal(state.page,6);click({jump:"0"});assert.equal(stat
 click({mode:"scroll"});assert(state.vertical);assert(!$("#app").innerHTML.includes("data-direction"));click({mode:"swipe"});assert(!state.vertical);
 click({back:""});state.settingsOpen=true;state.settingsSection="Privacy";render();click({previewLock:""});assert($("#app").innerHTML.includes("App locked"));assert($("#app").innerHTML.includes("Visual preview only"));click({previewUnlock:""});assert(!state.lockPreview);
 console.log("PASS: v0.21 recommendation back/scroll, cover links, restart, arrows, mode buttons and lock preview");
+
+// v0.22: no new search bar, direct edit on existing row; filter draft commit and cancel.
+state.tab="Search";state.detail=null;state.settingsOpen=false;state.filtersOpen=false;state.include=[];state.exclude=[];state.languages=[];state.min=0;state.max=1000;state.hideCompleted=false;state.blockedTags=[];render();
+assert.equal(activeTags(),"");assert(!$("#app").innerHTML.includes("Advanced search"));
+click({filters:""});assert(filterMarkup().includes("Advanced search"));draftLanguages=["japanese"];$("#min-pages").value="5";$("#max-pages").value="50";$("#hide-completed").checked=true;
+click({addTags:""});assert.equal(state.tab,"Tags");assert.equal(state.languages[0],"japanese");assert.equal(state.min,5);assert.equal(state.max,50);assert(state.hideCompleted);
+assert(!header("Advanced search").includes("data-settings"));
+click({include:"adventure"});assert(state.include.includes("adventure"));assert(tagRowMarkup("adventure").includes("included"));
+click({include:"adventure"});assert(!state.include.includes("adventure"));
+click({exclude:"adventure"});assert(state.exclude.includes("adventure"));click({include:"adventure"});assert(!state.exclude.includes("adventure"));assert(state.include.includes("adventure"));
+state.blockedTags=["mystery"];assert(tagRowMarkup("mystery").includes("disabled"));click({exclude:"mystery"});assert(!state.exclude.includes("mystery"));
+click({showResults:""});assert.equal(state.tab,"Search");assert.equal(state.max,50);assert(state.hideCompleted);assert(activeTags().includes("data-edit-tags"));
+click({editTags:""});assert.equal(state.tab,"Tags");click({clear:""});click({builderBack:""});assert(state.include.includes("adventure"));assert.equal(state.max,50);
+click({filters:""});draftLanguages=["english"];$("#min-pages").value="0";$("#max-pages").value="100";$("#hide-completed").checked=false;click({addTags:""});assert.equal(state.max,100);click({builderBack:""});assert.equal(state.max,50);assert.equal(state.languages[0],"japanese");assert(state.hideCompleted);
+assert.equal(relatedLayout(5,2).count,4);assert.equal(relatedLayout(6,2).count,6);assert.equal(relatedLayout(5,3).columns,2);assert.equal(relatedLayout(6,4).count,4);
+state.settingsOpen=false;state.detail=null;state.tab="Home";state.feed="today";state.blockedTags=[];state.limit=6;render();assert(grid(data).includes("data-more"));loadMore();assert(state.limit>6);
+settings.vertical=true;state.settingsSection="Reader";assert(!settingsMarkup().includes("Swipe direction"));settings.vertical=false;assert(settingsMarkup().includes("Swipe direction"));
+console.log("PASS: v0.22 compact Advanced search, row toggles, filter transaction, related layouts, Today preview and Swipe-only direction");
 `,ctx)

@@ -149,7 +149,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                         Spacer(Modifier.height(16.dp))
                         Text("nReader",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
                         Text("App locked",color=MUTED,modifier=Modifier.padding(top=8.dp,bottom=20.dp))
-                        Button(onClick={unlock()},enabled=!prompting,shape=RoundedCornerShape(8.dp),modifier=Modifier.widthIn(max=230.dp).fillMaxWidth().heightIn(min=48.dp)){
+                        Button(onClick={unlock()},enabled=!prompting,shape=RoundedCornerShape(8.dp),modifier=Modifier.widthIn(max=310.dp).fillMaxWidth().heightIn(min=58.dp)){
                             Icon(Icons.Outlined.Fingerprint,null,modifier=Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text("Unlock",fontWeight=FontWeight.SemiBold)
                         }
                         Text("Use your biometrics or device PIN",color=MUTED,fontSize=12.sp,modifier=Modifier.padding(top=12.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
@@ -191,7 +191,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
             historyPrefs.all.keys.filter{it.startsWith("page_")||it.startsWith("position_")}.forEach{editor.remove(it)}
             editor.apply()
         };note="History cleared."},destructive=true,compact=true)},dismissButton={VelvetAction("Cancel",{clear=false},compact=true)})
-    Scaffold(containerColor=BG,topBar={TopAppBar(title={Text("Settings",fontWeight=FontWeight.Bold)},navigationIcon={IconButton(onClick=back,enabled=!syncBusy&&!backupBusy){Icon(Icons.Filled.ArrowBack,"Back")}})}){p->
+    Scaffold(containerColor=BG,topBar={CompactBackHeader("Settings",back,enabled=!syncBusy&&!backupBusy)}){p->
         Column(Modifier.padding(p).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
             if(syncBusy){
                 SettingsGroup("Connection & sync",Icons.Outlined.Sync,"Synchronizing favorites",true,{},enabled=false){accountSync?.invoke()}
@@ -207,10 +207,12 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 VelvetSwitch("Start with controls hidden",settings.immersive){settings.immersive=it;settings.save()}
                 VelvetSwitch("Keep screen awake",settings.awake){settings.awake=it;settings.save()}
                 VelvetSwitch("Auto-hide reading controls",settings.autoHide){settings.autoHide=it;settings.save()}
-                Text("Reading direction",fontSize=12.sp,color=MUTED)
-                SettingsChoices(listOf("← Swipe left","Swipe right →"),if(settings.rtl)1 else 0){settings.rtl=it==1;settings.save()}
                 Text("Default reading mode",fontSize=12.sp,color=MUTED)
                 SettingsChoices(listOf("Swipe","Vertical scroll"),if(settings.vertical)1 else 0){settings.vertical=it==1;settings.save()}
+                if(!settings.vertical){
+                    Text("Reading direction",fontSize=12.sp,color=MUTED)
+                    SettingsChoices(listOf("← Swipe left","Swipe right →"),if(settings.rtl)1 else 0){settings.rtl=it==1;settings.save()}
+                }
             }
             SettingsGroup("Privacy",Icons.Outlined.Security,"App lock and reading history",expanded=="Privacy",{toggle("Privacy")},enabled=!backupBusy){
                 VelvetSwitch("Save reading history",settings.saveHistory){settings.saveHistory=it;settings.save()}

@@ -149,10 +149,11 @@ class MainActivity : FragmentActivity() {
     var include by remember { mutableStateOf(setOf<String>()) }
     var exclude by remember { mutableStateOf(setOf<String>()) }
     var builderSnapshot by remember{mutableStateOf<Pair<Set<String>,Set<String>>?>(null)}
+    var builderFiltersSnapshot by remember{mutableStateOf<CatalogFilters?>(null)}
     var builderTagView by remember{mutableStateOf<TagBrowserView?>(null)}
     fun restoreTagView(){builderTagView?.let{browseAll=it.browseAll;tagDraft=it.query;tagLetter=it.letter;tagSort=it.sort};builderTagView=null}
-    fun openBuilder(){builderSnapshot=include to exclude;builderTagView=TagBrowserView(browseAll,tagDraft,tagLetter,tagSort);browseAll=false;focusTagSearch=true;tagDraft="";tagLetter="All";destination=Destination.TAGS;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
-    fun cancelBuilder(){builderSnapshot?.let{include=it.first-blockedTags;exclude=it.second-blockedTags};builderSnapshot=null;restoreTagView();destination=Destination.SEARCH}
+    fun openBuilder(draft:CatalogFilters=filters){builderSnapshot=include to exclude;builderFiltersSnapshot=filters;filters=draft;builderTagView=TagBrowserView(browseAll,tagDraft,tagLetter,tagSort);browseAll=false;focusTagSearch=true;tagDraft="";tagLetter="All";destination=Destination.TAGS;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
+    fun cancelBuilder(){builderSnapshot?.let{include=it.first-blockedTags;exclude=it.second-blockedTags};builderFiltersSnapshot?.let{filters=it};builderFiltersSnapshot=null;builderSnapshot=null;restoreTagView();destination=Destination.SEARCH}
 
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())!!.toSet()) }
     var favoriteOrder by remember{mutableStateOf(prefs.getString("favorite_order","")!!.split(",").filter{it.isNotBlank()})}
@@ -196,7 +197,7 @@ class MainActivity : FragmentActivity() {
     }
     fun enterSearch(focus:Boolean=false){
         if(!focus){keyboard?.hide();focusManager.clearFocus()}
-        if(builderSnapshot!=null){builderSnapshot=null;restoreTagView()}else if(destination!=Destination.SEARCH)searchReturn=destination
+        if(builderSnapshot!=null){builderFiltersSnapshot=null;builderSnapshot=null;restoreTagView()}else if(destination!=Destination.SEARCH)searchReturn=destination
         focusSearch=focus;destination=Destination.SEARCH;scope.launch{searchGrid.scrollToItem(0)}
     }
     fun closeSearch(){
@@ -292,10 +293,10 @@ class MainActivity : FragmentActivity() {
                     Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
                         IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close search")}
                         EditorialSearchField(query,{query=it},UNIFIED_SEARCH_HINT,{galleryIdInput(query)?.let{id->catalog.firstOrNull{it.id.trimStart('0')==id && it.tags.none{tag->tag in blockedTags}}?.let{openDetail(it)}}},autoFocus=focusSearch,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f))
-                        SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={openBuilder()},onRandom={draft->keyboard?.hide();catalog.unifiedSearch(query,draft,positions,include,exclude+blockedTags).randomOrNull()?.let{openDetail(it)}},randomEnabled=true){filters=it;scope.launch{searchGrid.scrollToItem(0)}}
+                        SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={draft->openBuilder(draft)},onRandom={draft->keyboard?.hide();catalog.unifiedSearch(query,draft,positions,include,exclude+blockedTags).randomOrNull()?.let{openDetail(it)}},randomEnabled=true){filters=it;scope.launch{searchGrid.scrollToItem(0)}}
                     }
                     SearchResultsControls(sort,filters.languages,{sort=it;scope.launch{searchGrid.scrollToItem(0)}},{filters=filters.copy(languages=it);scope.launch{searchGrid.scrollToItem(0)}})
-                    SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t})
+                    SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t},onEdit={openBuilder()})
                 }
             }else EditorialHeader(destination,"Offline preview",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll,onTagBrowserBack={closeTagBrowser()})},
         bottomBar = {if(builderSnapshot==null)EditorialNavigation(destination){keyboard?.hide();focusManager.clearFocus();focusSearch=false;destination=it;if(it!=Destination.SEARCH)detailReturns.clear()}}
@@ -345,15 +346,19 @@ class MainActivity : FragmentActivity() {
                         }
                         tagRegisterItems(visibleTags,tagSort,{it.key},{entry->"tag-"+entry.key}){entry->
                             val tag=entry.key
-                            TagRegisterRow(tag,entry.value,tag in blockedTags,builder,{query="";include=setOf(tag);exclude=emptySet();enterSearch()}){
+                            val blocked=tag in blockedTags
+                            TagRegisterRow(tag,entry.value,blocked,builder,{
+                                if(builder&&!blocked){include=if(tag in include)include-tag else include+tag;exclude=exclude-tag}
+                                else if(!builder&&!blocked){query="";include=setOf(tag);exclude=emptySet();enterSearch()}
+                            },included=tag in include,excluded=tag in exclude){
+                                if(builder){
+                                    TagSignButton(false,tag in exclude,!blocked){exclude=if(tag in exclude)exclude-tag else exclude+tag;include=include-tag}
+                                    Box(Modifier.width(1.dp).height(24.dp).background(LINE))
+                                }
                                 TagIconButton(if(tag in favoriteTags)Icons.Filled.Star else Icons.Outlined.StarBorder,
                                     if(tag in favoriteTags)"Remove favorite tag $tag" else "Favorite tag $tag",
                                     tag in favoriteTags,GOLD,ACTIVE){toggleFavoriteTag(tag)}
-                                if(builder){
-                                    TagSignButton(true,tag in include,tag !in blockedTags){include=if(tag in include)include-tag else include+tag;exclude=exclude-tag}
-                                    TagSignButton(false,tag in exclude){exclude=if(tag in exclude)exclude-tag else exclude+tag;include=include-tag}
-                                }
-                                TagOptionsMenu(tag,tag in blockedTags){toggleBlock(tag)}
+                                if(!builder)TagOptionsMenu(tag,blocked){toggleBlock(tag)}
                             }
                         }
                         if(showTagList&&visibleTags.isEmpty())item{Text("No matching tags.",color=MUTED,modifier=Modifier.padding(16.dp))}
@@ -414,13 +419,14 @@ class MainActivity : FragmentActivity() {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable internal fun GalleryTile(g:Gallery,favorites:Set<String>,positions:Map<String,Int>,
-    onOpen:(Gallery)->Unit,onFavorite:(Gallery)->Unit,modifier:Modifier=Modifier,onLongClick:(()->Unit)?=null){
+    onOpen:(Gallery)->Unit,onFavorite:(Gallery)->Unit,modifier:Modifier=Modifier,onLongClick:(()->Unit)?=null,displayColumns:Int?=null){
     val settings=LocalReaderSettings.current
+    val tileColumns=displayColumns?:settings.columns
             Column(modifier.combinedClickable(onClick={onOpen(g)},onLongClick=onLongClick)) {
-                Box(Modifier.fillMaxWidth().aspectRatio(0.70f).clip(RoundedCornerShape(if(settings.columns==4)2.dp else 3.dp))) {
+                BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(0.70f).clip(RoundedCornerShape(if(tileColumns==4)2.dp else 3.dp))) {
                     Cover(g, Modifier.matchParentSize(),showTitle=false)
                     val position=positions[g.id]
-                    val compact=settings.columns==4
+                    val compact=tileColumns==4
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()){
                         if(position!=null&&g.pages>0){
                             val done=g.completed(positions)
@@ -435,17 +441,25 @@ class MainActivity : FragmentActivity() {
                             Text(g.title,color=Color.White,fontSize=if(compact)9.sp else 11.sp,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                     }
-                    Row(Modifier.align(Alignment.TopStart).padding(if(compact)3.dp else 4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                    if(settings.showPages)Surface(shape=RoundedCornerShape(4.dp),color=BG.copy(alpha=.86f)){
-                        Row(Modifier.height(if(compact)21.dp else 25.dp).padding(horizontal=if(compact)3.dp else 5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                            Icon(Icons.Outlined.MenuBook,"Pages",tint=Color.White,modifier=Modifier.size(if(compact)11.dp else 14.dp))
-                            Text(g.pages.toString(),color=Color.White,fontSize=if(compact)9.sp else 11.sp,maxLines=1)
+                    val flag=g.language.split(",").firstNotNullOfOrNull{languageFlag(it)}
+                    val stacked=settings.showPages&&flag!=null&&(maxWidth<100.dp||LocalDensity.current.fontScale>1.25f)
+                    val pageBadge:@Composable ()->Unit={
+                        if(settings.showPages)Surface(shape=RoundedCornerShape(4.dp),color=BG.copy(alpha=.86f)){
+                            Row(Modifier.height(if(compact)21.dp else 25.dp).padding(horizontal=if(compact)3.dp else 5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                                Icon(Icons.Outlined.MenuBook,"Pages",tint=Color.White,modifier=Modifier.size(if(compact)11.dp else 14.dp))
+                                Text(g.pages.toString(),color=Color.White,fontSize=if(compact)9.sp else 11.sp,maxLines=1)
+                            }
                         }
                     }
-                        val flag=g.language.split(",").firstNotNullOfOrNull{languageFlag(it)}
+                    val flagBadge:@Composable ()->Unit={
                         if(flag!=null)Surface(shape=RoundedCornerShape(4.dp),color=Color.Black.copy(alpha=.60f)){
                             Text(flag,fontSize=if(compact)10.sp else 13.sp,maxLines=1,modifier=Modifier.padding(horizontal=3.dp,vertical=2.dp))
                         }
+                    }
+                    if(stacked)Column(Modifier.align(Alignment.TopStart).padding(3.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        pageBadge();flagBadge()
+                    }else Row(Modifier.align(Alignment.TopStart).padding(if(compact)3.dp else 4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                        pageBadge();flagBadge()
                     }
                     Box(Modifier.align(Alignment.TopEnd).size(44.dp).clickable{onFavorite(g)}.padding(if(compact)3.dp else 4.dp),contentAlignment=Alignment.TopEnd){
                         Surface(Modifier.size(if(compact)21.dp else 25.dp),shape=RoundedCornerShape(4.dp),color=BG.copy(alpha=.86f)){
@@ -505,14 +519,14 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
     LaunchedEffect(copied){if(copied){delay(1800);copied=false}}
     val ready=!loading&&failure.isBlank()&&(!g.live||g.pageUrls.isNotEmpty())
     var detailMenu by remember(g.id){mutableStateOf(false)}
-    Scaffold(containerColor=BG,topBar={TopAppBar(title={Text("Details")},navigationIcon={IconButton(onClick=back){Icon(Icons.Filled.ArrowBack,"Back")}},actions={
+    Scaffold(containerColor=BG,topBar={CompactBackHeader("Details",back,actions={
         if(ready&&hasProgress&&!completed&&position>0&&restart!=null)Box{
             IconButton(onClick={detailMenu=true}){Icon(Icons.Outlined.MoreVert,"Reading options")}
             DropdownMenu(expanded=detailMenu,onDismissRequest={detailMenu=false}){
                 DropdownMenuItem(text={Text("Start from first page")},onClick={detailMenu=false;restart()})
             }
         }
-    },colors=TopAppBarDefaults.topAppBarColors(containerColor=BG))}) { padding ->
+    })}) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)){
             val coverHeight=minOf((maxWidth-16.dp)/.70f,(maxHeight-74.dp).coerceAtLeast(160.dp),680.dp)
             LazyColumn(Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(start=8.dp,top=4.dp,end=8.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
@@ -547,11 +561,11 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
                                     }
                                 }
                             }
-                            Row(verticalAlignment=Alignment.CenterVertically){
+                            Row(Modifier.heightIn(min=44.dp).clip(VELVET_RADIUS).clickable(role=androidx.compose.ui.semantics.Role.Button){
+                                clipboard.setText(AnnotatedString(validId));copied=true
+                            }.padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                 Text(if(copied)"Copied" else "#$validId",color=if(copied)ACCENT else MUTED,fontSize=12.sp)
-                                IconButton(onClick={clipboard.setText(AnnotatedString(validId));copied=true},modifier=Modifier.size(44.dp)){
-                                    Icon(Icons.Outlined.ContentCopy,"Copy gallery ID",modifier=Modifier.size(17.dp),tint=ACCENT)
-                                }
+                                Icon(Icons.Outlined.ContentCopy,"Copy gallery ID",modifier=Modifier.size(17.dp),tint=ACCENT)
                             }
                         }
                         HorizontalDivider(color=LINE)

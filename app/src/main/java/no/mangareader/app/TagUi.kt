@@ -34,24 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private data class Guide(val icon:String,val label:String,val help:String)
-private val guideItems=listOf(
-    Guide("★","Favorite","Save this tag in Favorite tags for quick access."),
-    Guide("+","Include","Require this tag in the current search. Combine multiple tags."),
-    Guide("−","Exclude","Remove titles containing this tag from the current search."),
-    Guide("⋯","Block","Hide titles with this tag from discovery and search until you unblock it.")
-)
 @Composable internal fun TagGuide(){
-    var chosen by remember{mutableIntStateOf(-1)}
-    Column(Modifier.fillMaxWidth().padding(vertical=3.dp)){
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-            guideItems.forEachIndexed{i,g->
-                Text(g.icon+" "+g.label,fontSize=11.sp,color=when(i){0->GOLD;1->INCLUDE_COLOR;2->EXCLUDE_COLOR;else->MUTED},
-                    modifier=Modifier.clickable{chosen=if(chosen==i)-1 else i}.padding(vertical=8.dp,horizontal=2.dp))
-            }
-        }
-        if(chosen>=0)Text(guideItems[chosen].help,color=MUTED,fontSize=11.sp,modifier=Modifier.padding(4.dp))
-    }
+    Text("Tap a tag to include it, or − to exclude it.",color=MUTED,fontSize=11.sp,modifier=Modifier.padding(horizontal=4.dp,vertical=5.dp))
 }
 @Composable internal fun TagIndexControls(sort:TagSort,letter:String,onSort:(TagSort)->Unit,onLetter:(String)->Unit){
     var showAlphabet by remember{mutableStateOf(false)}
@@ -132,23 +116,28 @@ internal fun <T> LazyListScope.tagRegisterItems(values:List<T>,sort:TagSort,name
 }
 
 @Composable internal fun TagRegisterRow(name:String,count:Int,blocked:Boolean,builder:Boolean,onOpen:()->Unit,
-    kind:String?=null,actions:@Composable RowScope.()->Unit){
+    kind:String?=null,included:Boolean=false,excluded:Boolean=false,actions:@Composable RowScope.()->Unit){
     val formattedCount=remember(count){java.text.NumberFormat.getIntegerInstance().format(count)}
     val interaction=remember{MutableInteractionSource()}
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
     BoxWithConstraints(Modifier.fillMaxWidth()){
-        val narrow=builder&&(maxWidth<345.dp||LocalDensity.current.fontScale>1.2f)
+        val narrow=builder&&(maxWidth<235.dp||LocalDensity.current.fontScale>1.45f)
         Column(Modifier.fillMaxWidth()){
-            Row(Modifier.fillMaxWidth().heightIn(min=if(narrow)44.dp else 56.dp),
+            Row(Modifier.fillMaxWidth().heightIn(min=if(narrow)44.dp else 56.dp).clip(VELVET_RADIUS)
+                .background(if(builder&&included&&!blocked)INCLUDE_BG else if(builder&&excluded&&!blocked)EXCLUDE_BG else Color.Transparent),
                 verticalAlignment=Alignment.CenterVertically){
                 Row(Modifier.weight(1f).heightIn(min=if(narrow)44.dp else 56.dp)
                     .clip(VELVET_RADIUS)
-                    .background(if((pressed||focused)&&!builder)ACTIVE else Color.Transparent)
-                    .then(if(!builder)Modifier.clickable(interactionSource=interaction,indication=null,enabled=!blocked,role=Role.Button,onClick=onOpen)else Modifier)
+                    .background(if(pressed||focused)ACTIVE else Color.Transparent)
+                    .then(if(builder)Modifier.selectable(selected=included,enabled=!blocked,role=Role.Checkbox,onClick=onOpen)
+                        else Modifier.clickable(interactionSource=interaction,indication=null,enabled=!blocked,role=Role.Button,onClick=onOpen))
                     .padding(start=4.dp,end=6.dp,top=7.dp,bottom=7.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
                     if(!builder)TagNavigationArrow(!blocked)
+                    else Icon(if(included)Icons.Outlined.CheckCircle else if(excluded)Icons.Outlined.RemoveCircleOutline else Icons.Outlined.AddCircleOutline,
+                        contentDescription=if(blocked)"Blocked" else if(included)"Included" else if(excluded)"Excluded" else "Include",
+                        tint=if(blocked)MUTED else if(included)INCLUDE_COLOR else if(excluded)EXCLUDE_COLOR else MUTED,modifier=Modifier.size(19.dp))
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
                         Text(name,color=if(blocked)MUTED else INK,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
                         Text(buildString{
@@ -232,15 +221,22 @@ private val EXCLUDE_BG=Color(0xFF40232F)
     }
 }
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun <T> SelectedTagsRow(inc:List<T>,exc:List<T>,name:(T)->String,remove:(T,Boolean)->Unit){
+@Composable internal fun <T> SelectedTagsRow(inc:List<T>,exc:List<T>,name:(T)->String,remove:(T,Boolean)->Unit,onEdit:(()->Unit)?=null){
     if(inc.isEmpty()&&exc.isEmpty())return
     var expanded by remember{mutableStateOf(false)}
     Column(Modifier.padding(horizontal=10.dp,vertical=2.dp)){
-        Row(Modifier.fillMaxWidth().heightIn(min=30.dp).clickable{expanded=!expanded},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
-            Text("Active tags",color=MUTED,fontSize=11.sp)
-            Text("+${inc.size}",color=INCLUDE_COLOR,fontSize=12.sp)
-            Text("−${exc.size}",color=EXCLUDE_COLOR,fontSize=12.sp)
-            Icon(Icons.Outlined.ExpandMore,"Show selected tags",tint=MUTED,modifier=Modifier.size(15.dp))
+        Row(Modifier.fillMaxWidth().heightIn(min=30.dp),verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.weight(1f).heightIn(min=30.dp).clickable{expanded=!expanded},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                Text("Active tags",color=MUTED,fontSize=11.sp)
+                Text("+${inc.size}",color=INCLUDE_COLOR,fontSize=12.sp)
+                Text("−${exc.size}",color=EXCLUDE_COLOR,fontSize=12.sp)
+                Icon(if(expanded)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,"Show selected tags",tint=MUTED,modifier=Modifier.size(15.dp))
+            }
+            if(onEdit!=null)Row(Modifier.heightIn(min=30.dp).widthIn(min=52.dp).clip(VELVET_RADIUS).clickable(role=Role.Button,onClick=onEdit).padding(horizontal=3.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                Icon(Icons.Outlined.Edit,"Edit active tags",tint=ACCENT,modifier=Modifier.size(15.dp))
+                Text("Edit",color=ACCENT,fontSize=12.sp)
+            }
         }
         if(expanded)FlowRow(Modifier.fillMaxWidth().heightIn(max=118.dp).verticalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             inc.forEach{t->SelectionChip(name(t),true){remove(t,true)}}
@@ -250,7 +246,7 @@ private val EXCLUDE_BG=Color(0xFF40232F)
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun <T> TagBuilderPanel(inc:List<T>,exc:List<T>,name:(T)->String,remove:(T,Boolean)->Unit,search:@Composable ()->Unit={}){
-    var includeOpen by remember{mutableStateOf(true)}
+    var includeOpen by remember{mutableStateOf(false)}
     var excludeOpen by remember{mutableStateOf(false)}
     Column(Modifier.fillMaxWidth()){
         search()

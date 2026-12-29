@@ -69,6 +69,12 @@ internal fun safeContact(contact:String)=contact.trim().filter{it.code in 32..12
 
 internal fun apiAuthorization(key:String?, auth:Boolean):String? = if(auth && key!=null) "Key $key" else null
 
+/** The same paginated search route is used for every ranked feed. */
+internal fun catalogRequest(feed:Feed,query:String,page:Int):Pair<String,Map<String,String>>{
+    val sort=when(feed){Feed.TODAY->"popular-today";Feed.WEEKLY->"popular-week";Feed.MONTHLY->"popular-month";Feed.ALL_TIME->"popular";Feed.LATEST->"date"}
+    return if(query.isBlank()&&feed==Feed.LATEST) "/api/v2/galleries" to mapOf("page" to page.toString(),"per_page" to "25")
+    else "/api/v2/search" to mapOf("query" to query.ifBlank{"pages:>0"},"sort" to sort,"page" to page.toString())
+}
 class LiveApi(private val key: String? = null, contact: String = "") {
     init { require(key==null || validApiKey(key)) { "Invalid API key." } }
     val hasApiKey:Boolean get()=key!=null
@@ -162,17 +168,8 @@ class LiveApi(private val key: String? = null, contact: String = "") {
         val cacheKey=BrowseKey(feed,query,page)
         catalogCache.get(cacheKey)?.let{return it}
         val provider=cdnConfig()
-        val sort=when(feed){Feed.TODAY->"popular-today";Feed.WEEKLY->"popular-week";Feed.MONTHLY->"popular-month";Feed.ALL_TIME->"popular";Feed.LATEST->"date"}
-        if(query.isBlank()&&feed==Feed.TODAY){
-            val result=ApiPage(parseList(JSONArray(request("/api/v2/galleries/popular")),provider),1)
-            currentCoroutineContext().ensureActive()
-            return catalogCache.put(cacheKey,result)
-        }
-        val result=if(query.isBlank()&&feed==Feed.LATEST){
-            JSONObject(request("/api/v2/galleries",mapOf("page" to page.toString(),"per_page" to "25")))
-        }else{
-            JSONObject(request("/api/v2/search",mapOf("query" to query.ifBlank{"pages:>0"},"sort" to sort,"page" to page.toString())))
-        }
+        val (path,params)=catalogRequest(feed,query,page)
+        val result=JSONObject(request(path,params))
         val parsed=ApiPage(parseList(result.getJSONArray("result"),provider),result.getInt("num_pages"))
         currentCoroutineContext().ensureActive()
         return catalogCache.put(cacheKey,parsed)

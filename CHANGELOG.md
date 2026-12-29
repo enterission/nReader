@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.22 — Compact Advanced search and release candidate
+
+- Paginated Today through the ranked search endpoint; provider support still requires live testing.
+- Rename to Advanced search, keep the Filters entry, make tag-name area toggle inclusion, color rows, move favorite star right, remove block menu from builder. Direct Edit in existing Active tags row only.
+- Transfer filter drafts into builder; commit on Show results, restore on Cancel. Disable redundant exclusion of blocked tags.
+- Six or four recommended galleries, adapt columns to complete rows; stack flag on narrow cards to avoid overlay collisions.
+- Larger Unlock button, full Gallery ID copy target, compact Details/Settings headers, conditional Swipe direction, and cohesive API connection screen with optional contact field collapsed.
+- Reader/zoom, storage formats, authentication, update policy and app ID unchanged. VersionCode 25. Offline/mock tests passed, native/live checks outstanding.
+
 ## v0.21 — Refined reader and release preparation
 
 - Translucent flag backgrounds, cover-to-read action and discreet restart option.
