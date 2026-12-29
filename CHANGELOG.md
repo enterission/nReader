@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.21 — Refined reader and release preparation
+
+- Translucent flag backgrounds, cover-to-read action and discreet restart option.
+- Six related galleries with viewport-triggered loading, memory caching, provider order, blocked-tag filtering and detail back/scroll restoration. Live endpoint compatibility remains to be tested.
+- Centered, uncropped Swipe pages and matching zoom overlay/pan geometry; continuous Scroll stays intact. First/previous/next/last controls, thin slider, passive page count, separate Swipe/Scroll and conditional direction; remove redundant hint and Zoom button.
+- Velvet Noir lock screen with launcher icon; underlying Android authentication and secure flags unchanged.
+- Foreground automatic update check with existing daily limit; optional explicit CI update repository variable. Public release signing is not performed here.
+- VersionCode 24. Offline and mock tests pass; Android CI, physical device, live authorized API and signed update testing pending.
+
 ## v0.20 — Velvet Noir tag register
 
 - Flat two-line tag navigation in Popular and A–Z, left-aligned rose chevron, full navigation hit area, touch feedback and separate favorite/options controls.

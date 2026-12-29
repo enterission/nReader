@@ -25,6 +25,16 @@ class ReaderTransformTest {
         val result=readerTransform(1f,Offset.Zero,1.25f,Offset(200f,400f),Offset.Zero,400f,800f,2f)
         assertEquals(100f,result.offset.y,.001f)
     }
+    @Test fun centeredShortPageStaysCenteredUntilItFillsViewport(){
+        val result=readerTransform(1f,Offset.Zero,1.25f,Offset(200f,400f),Offset(0f,800f),400f,800f,2f,centered=true)
+        assertEquals(0f,result.offset.y,.001f)
+    }
+    @Test fun centeredPortraitPagePansSymmetrically(){
+        val top=readerTransform(1f,Offset.Zero,2f,Offset(200f,400f),Offset(0f,999f),400f,800f,.5f,centered=true)
+        val bottom=readerTransform(1f,Offset.Zero,2f,Offset(200f,400f),Offset(0f,-999f),400f,800f,.5f,centered=true)
+        assertEquals(400f,top.offset.y,.001f)
+        assertEquals(-400f,bottom.offset.y,.001f)
+    }
     @Test fun invalidScaleDoesNotChangeTransform(){
         val offset=Offset(15f,10f)
         assertEquals(ReaderTransform(2f,offset),readerTransform(2f,offset,Float.NaN,Offset.Zero,Offset.Zero,400f,800f,null))

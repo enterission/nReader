@@ -150,11 +150,12 @@ private fun decodeRows(value:String):List<JSONObject> = try{val a=JSONArray(valu
 private fun encodeRows(rows:List<JSONObject>)=JSONArray().apply{rows.forEach{put(it)}}.toString()
 private fun tagJson(t:ApiTag)=JSONObject().put("id",t.id).put("type",t.type).put("name",t.name).put("count",t.count)
 private fun parseTag(o:JSONObject)=ApiTag(o.getLong("id"),o.getString("type"),o.getString("name"),o.optInt("count"))
+private data class RelatedReturn(val detail:ApiDetail,val scroll:LazyListState)
 private data class DetailSearchReturn(
     val detail:ApiDetail,val detailList:LazyListState,val tab:Destination,val searchReturn:Destination,
     val query:String,val submitted:String,val included:List<ApiTag>,val excluded:List<ApiTag>,
     val filters:CatalogFilters,val sort:Feed,val galleries:List<Gallery>,val page:Int,val totalPages:Int,
-    val firstIndex:Int,val firstOffset:Int,val error:String
+    val firstIndex:Int,val firstOffset:Int,val error:String,val related:List<RelatedReturn>
 )
 private data class TagUse(val tag:ApiTag,val count:Int)
 
@@ -250,7 +251,18 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     var detailList by remember{mutableStateOf(LazyListState())}
     val detailReturns=remember{mutableStateListOf<DetailSearchReturn>()}
     var restoreSearchOnce by remember{mutableStateOf(false)}
-    fun closeDetail(){selectedId=null;detail=null;pendingRead=false;selectedThumbnail=null;previewGallery=null}
+    val relatedReturns=remember{mutableStateListOf<RelatedReturn>()}
+    fun clearDetail(){selectedId=null;detail=null;pendingRead=false;selectedThumbnail=null;previewGallery=null;detailError=""}
+    fun closeDetail(){
+        while(relatedReturns.isNotEmpty()){
+            val previous=relatedReturns.removeAt(relatedReturns.lastIndex)
+            if(previous.detail.gallery.tagIds.any{id->blockedTags.any{it.id==id}})continue
+            detail=previous.detail;detailList=previous.scroll;selectedId=previous.detail.gallery.id
+            previewGallery=previous.detail.gallery;selectedThumbnail=previous.detail.gallery.thumbnailUrl;pendingRead=false;detailError=""
+            return
+        }
+        clearDetail()
+    }
 
     fun recordUsage(items:List<ApiTag>){}
     fun block(t:ApiTag){
@@ -320,7 +332,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     }
     fun activate(t:Destination){
         randomJob?.cancel()
-        if(t!=Destination.SEARCH)detailReturns.clear()
+        if(t!=Destination.SEARCH){detailReturns.clear();relatedReturns.clear()}
         if(t==Destination.SEARCH){if(tab!=Destination.SEARCH)searchReturn=tab;tab=Destination.SEARCH;return}
         if(builderSnapshot!=null&&t!=Destination.TAGS)cancelBuilder()
         tab=t
@@ -335,7 +347,8 @@ private data class TagUse(val tag:ApiTag,val count:Int)
             galleries=previous.galleries;page=previous.page;totalPages=previous.totalPages;error=previous.error
             searchLoadedKey=previous.sort to (listOf(previous.submitted)+blockedTags.map{"-"+it.term()}).filter{it.isNotBlank()}.joinToString(" ")
             restoreSearchOnce=tab==Destination.SEARCH;searchArmed=tab==Destination.SEARCH||searchArmed;searchLoadedPage=previous.page;refresh++;searchLoadedRefresh=refresh
-            detailList=previous.detailList;detail=previous.detail;previewGallery=previous.detail.gallery;selectedId=previous.detail.gallery.id;pendingRead=false
+            detailList=previous.detailList;detail=previous.detail;previewGallery=previous.detail.gallery;selectedId=previous.detail.gallery.id;pendingRead=false;relatedReturns.clear();relatedReturns.addAll(previous.related)
+            if(previous.detail.gallery.tagIds.any{id->blockedTags.any{it.id==id}})closeDetail()
             scope.launch{searchGrid.scrollToItem(previous.firstIndex,previous.firstOffset)}
             return
         }
@@ -447,7 +460,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
             finally{randomBusy=false}
         }
     }
-    fun begin(g:Gallery){if(g.pageUrls.isNotEmpty()){if(settings.saveHistory){val initial=g.resumePage(positions);history=(listOf(recordJson(g))+history.filter{it.optString("id")!=g.id}).take(100);prefs.edit().putString("history",encodeRows(history)).apply();savePosition(g.id,initial)};reading=true}}
+    fun begin(g:Gallery,restart:Boolean=false){if(g.pageUrls.isNotEmpty()){if(settings.saveHistory){val initial=if(restart)0 else g.resumePage(positions);history=(listOf(recordJson(g))+history.filter{it.optString("id")!=g.id}).take(100);prefs.edit().putString("history",encodeRows(history)).apply();savePosition(g.id,initial)};reading=true}}
     fun mark(g:Gallery,done:Boolean){
         if(!settings.saveHistory||g.pages<=0)return
         if(done){savePosition(g.id,g.pages-1);history=(listOf(recordJson(g))+history.filter{it.optString("id")!=g.id}).take(100)}
@@ -581,10 +594,16 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                 if(blockedTags.none{it.id==t.id}){
                     if(detailReturns.size>=12)detailReturns.removeAt(0)
                     detailReturns.add(DetailSearchReturn(d,detailList,tab,searchReturn,query,submitted,included,excluded,
-                        filters,sort,galleries,page,totalPages,searchGrid.firstVisibleItemIndex,searchGrid.firstVisibleItemScrollOffset,error))
-                    filters=CatalogFilters();recordUsage(listOf(t));closeDetail();browseTag(t)
+                        filters,sort,galleries,page,totalPages,searchGrid.firstVisibleItemIndex,searchGrid.firstVisibleItemScrollOffset,error,relatedReturns.toList()))
+                    filters=CatalogFilters();recordUsage(listOf(t));relatedReturns.clear();clearDetail();browseTag(t)
                 }
-            },completed=d.gallery.completed(positions),metadata=d.tags,listState=detailList,hasProgress=settings.saveHistory&&positions.containsKey(d.gallery.id))
+            },completed=d.gallery.completed(positions),metadata=d.tags,listState=detailList,hasProgress=settings.saveHistory&&positions.containsKey(d.gallery.id),restart={begin(d.gallery,true)},
+                relatedContent={
+                    LiveRelatedSection(d.gallery.id,detailList,networkEnabled,api,blockedTags.map{it.id}.toSet(),languageNames,favIds,positions,{next->
+                        if(relatedReturns.size>=12)relatedReturns.removeAt(0)
+                        relatedReturns.add(RelatedReturn(d,detailList));showDetail(next)
+                    },{favorite(it)})
+                })
         return
     }
     Scaffold(containerColor=BG,topBar={

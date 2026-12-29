@@ -9,6 +9,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Optional public update source; repository variable contains owner/repository, never a token.
+    env:
+      ORG_GRADLE_PROJECT_mangaReaderUpdateRepository: ${{ vars.NREADER_UPDATE_REPOSITORY }}
     steps:
       - uses: actions/checkout@v4
         with:

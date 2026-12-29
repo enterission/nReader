@@ -13,7 +13,7 @@ const elements=new Map();
 const storage=new Map();
 const handlers={};const viewport={scrollY:0,scrollTo(x,y){this.scrollY=y}};
 const doc={querySelectorAll(){return []},querySelector(sel){if(!elements.has(sel))elements.set(sel,{innerHTML:'',className:'',textContent:'',classList:{toggle(){}},addEventListener(){},focus(){},appendChild(){}});return elements.get(sel)},addEventListener(type,fn){(handlers[type]??=[]).push(fn)},visibilityState:'visible'};
-const ctx={document:doc,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},window:viewport,handlers,navigator:{},setTimeout,clearTimeout,console,assert,confirm:()=>true};
+const ctx={document:doc,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},window:viewport,handlers,navigator:{},setTimeout,clearTimeout,console,assert,requestAnimationFrame:fn=>fn(),confirm:()=>true};
 assert(html.includes("max-width:390px"));assert(!html.includes("max-width:520px"));
 assert(html.includes("overflow-x:auto;overflow-y:hidden"));
 vm.createContext(ctx);
@@ -131,7 +131,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.20"));
+assert($("#app").innerHTML.includes("Installed version · v0.21"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -152,7 +152,7 @@ state.query="Mori adventure";assert.equal(ids(filter(data,state.query,[],[],true
 state.detail="01";state.reading=true;state.vertical=false;state.chrome=true;render();
 assert($("#app").innerHTML.includes("compact-reader"));
 assert(!$("#app").innerHTML.includes("data-full"));assert(!$("#app").innerHTML.includes("data-hide"));
-assert($("#app").innerHTML.indexOf("data-zoom")<$("#app").innerHTML.indexOf("data-direction"));
+assert(!$("#app").innerHTML.includes("data-zoom"));assert($("#app").innerHTML.includes("data-mode=\"swipe\""));assert($("#app").innerHTML.includes("data-direction"));
 state.reading=false;state.detail=null;
 console.log("PASS: v0.12 unified search, distinct tag overview, compact reader, language markers, 3 columns and auto-lock setting");
 // v0.13 cover-first detail links, typed filtering, return scroll, sync simulation.
@@ -220,7 +220,7 @@ render();click({open:"01"});assert.equal(state.detail,"01");assert.equal(state.r
 assert($("#app").innerHTML.includes("Continue · page 1"));
 state.positions["01"]=8;render();assert($("#app").innerHTML.includes("Continue · page 9"));
 settings.vertical=false;settings.immersive=false;settings.autoHide=false;click({read:""});assert(state.reading);assert.equal(state.page,8);
-assert($("#app").innerHTML.includes('class="reader-float back"'));assert($("#app").innerHTML.includes('class="reader-float count"'));
+assert($("#app").innerHTML.includes('class="reader-float back"'));assert(!$("#app").innerHTML.includes('class="reader-float count"'));assert($("#app").innerHTML.includes("reader-arrows"));
 assert(!$("#app").innerHTML.includes("<header>"));
 click({back:""});assert(!state.reading);assert.equal(state.detail,"01");
 state.detail=null;state.tab="Tags";state.include=["fantasy"];state.exclude=[];state.languages=[];enterSearch();render();
@@ -265,4 +265,19 @@ click({tagOptions:"fantasy"});click({tagBlockAction:"fantasy"});assert(!state.bl
 click({showResults:""});assert.equal(state.tab,"Search");
 console.log("PASS: v0.20 tag navigation, two-line metadata, separate options, favorites, block/unblock, A–Z return position and builder controls");
 
+
+// v0.21: related detail navigation, restart, reader controls and mock lock screen.
+state.settingsOpen=false;state.lockPreview=false;state.reading=false;state.detail=null;state.blockedTags=[];relatedReturns.length=0;
+state.positions["01"]=9;state.tab="Home";settings.history=true;settings.vertical=false;settings.immersive=false;
+render();click({open:"01"});assert($("#app").innerHTML.includes("Recommended manga"));
+assert($("#app").innerHTML.includes('data-read aria-label="Read gallery"'));assert(!relatedMarkup(data[0]).includes('data-related="01"'));
+const suggested=relatedMarkup(data[0]).match(/data-related="([^"]+)"/)[1];
+window.scrollTo(0,240);click({related:suggested});assert.equal(state.detail,suggested);click({back:""});assert.equal(state.detail,"01");assert.equal(window.scrollY,240);
+click({detailOptions:""});assert($("#app").innerHTML.includes("Start from first page"));click({restart:""});assert.equal(state.page,0);assert(state.reading);
+assert(!$("#app").innerHTML.includes("Tap page to show controls"));assert(!$("#app").innerHTML.includes("data-zoom"));
+assert($("#app").innerHTML.includes('aria-label="First page"'));assert($("#app").innerHTML.includes('aria-label="Last page"'));
+click({jump:"6"});assert.equal(state.page,6);click({jump:"0"});assert.equal(state.page,0);
+click({mode:"scroll"});assert(state.vertical);assert(!$("#app").innerHTML.includes("data-direction"));click({mode:"swipe"});assert(!state.vertical);
+click({back:""});state.settingsOpen=true;state.settingsSection="Privacy";render();click({previewLock:""});assert($("#app").innerHTML.includes("App locked"));assert($("#app").innerHTML.includes("Visual preview only"));click({previewUnlock:""});assert(!state.lockPreview);
+console.log("PASS: v0.21 recommendation back/scroll, cover links, restart, arrows, mode buttons and lock preview");
 `,ctx)

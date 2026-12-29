@@ -1,8 +1,16 @@
-# nReader security review — v0.20
+# nReader security review — v0.21
 
 ## Scope and status
 
 This is a source-level review of the v0.10 Android app, its standalone fictional HTML preview, the local PC test server, dependency declarations and existing CI workflow, with fixes in v0.11. It is not an independent penetration test or a certificate of security. No upstream gallery/media or live API calls were made. No user API key was used. Gradle/Android SDK/Kotlin compiler and a working browser executable are unavailable in the build environment; Android tests, the merged manifest, resolved dependency tree, release-signature verification and physical device behaviour remain to be verified.
+
+## v0.21 review — reader and release preparation
+
+- No new Android permissions, backup paths, credential storage or account synchronization changes. Lock screen visuals are separate from the existing secure authentication dialog and successful-authentication gate.
+- Optional recommendation requests use the same fixed HTTPS API origin, cancellable bounded JSON client, guest rate limiter and no-redirect transport. Only six eligible results are rendered, and results are kept in a bounded memory-only cache. Unknown-tag recommendations are omitted when blocked-tag rules are active; provider-blacklisted rows, invalid IDs and duplicate/current galleries are omitted. Actual live response shape still requires testing; the reader remains usable when recommendations fail.
+- Details cover and restart are gated by the same readiness condition as Read. Navigation stacks are bounded. Page position preferences and backup schema remain unchanged.
+- Update checks remain isolated from gallery and credential traffic. Explicit build-time repository only, no GitHub token in the app. Public release remains blocked until signing and authorized live/device tests are complete. CI debug artifacts are not public distribution packages.
+- Existing historical source-review limitations remain; new JVM cases are included but cannot be run without Android build tooling here.
 
 ## v0.20 tag UI review
 

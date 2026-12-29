@@ -5,6 +5,8 @@ import android.view.WindowManager
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -83,6 +85,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     var locked by remember{mutableStateOf(settings.deviceLock)}
     var authError by remember{mutableStateOf("")}
     var prompting by remember{mutableStateOf(false)}
+    var foregroundEntry by remember{mutableIntStateOf(0)}
     fun unlock(){
         if(activity==null || prompting)return
         if(BiometricManager.from(ctx).canAuthenticate(authenticators)!=BiometricManager.BIOMETRIC_SUCCESS){authError="Set up a screen lock or biometric in Android settings.";return}
@@ -101,6 +104,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
             when(event){
                 Lifecycle.Event.ON_STOP -> stoppedAt=SystemClock.elapsedRealtime()
                 Lifecycle.Event.ON_START -> {
+                    foregroundEntry++
                     val away=stoppedAt
                     stoppedAt=null
                     if(settings.deviceLock && away!=null && lockAfterAbsence(away,SystemClock.elapsedRealtime(),settings.lockDelay)){
@@ -118,7 +122,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
         if(credentialScreen||(locked&&settings.deviceLock))activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
-    LaunchedEffect(settings.autoUpdates,locked,settings.deviceLock){
+    LaunchedEffect(settings.autoUpdates,locked,settings.deviceLock,foregroundEntry){
         if(settings.autoUpdates && (!locked || !settings.deviceLock)){delay(8000);updates.check(automatic=true)}
     }
     CompositionLocalProvider(LocalReaderSettings provides settings, LocalAppUpdates provides updates){
@@ -132,10 +136,23 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
         if(hideReader){
             Dialog(onDismissRequest={},properties=DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false,usePlatformDefaultWidth=false,decorFitsSystemWindows=false,securePolicy=SecureFlagPolicy.SecureOn)){
                 Surface(color=BG,modifier=Modifier.fillMaxSize()){
-                    Column(Modifier.fillMaxSize().padding(26.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+                    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(26.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+                        val appIcon=remember(ctx){
+                            ContextCompat.getDrawable(ctx,R.mipmap.ic_launcher)?.let{drawable->
+                                val bitmap=android.graphics.Bitmap.createBitmap(216,216,android.graphics.Bitmap.Config.ARGB_8888)
+                                drawable.setBounds(0,0,216,216)
+                                drawable.draw(android.graphics.Canvas(bitmap))
+                                bitmap.asImageBitmap()
+                            }
+                        }
+                        if(appIcon!=null)Image(appIcon,contentDescription=null,modifier=Modifier.size(76.dp).clip(RoundedCornerShape(19.dp)))
+                        Spacer(Modifier.height(16.dp))
                         Text("nReader",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                        Text("App locked",color=MUTED,modifier=Modifier.padding(vertical=12.dp))
-                        Button(onClick={unlock()},enabled=!prompting){Text("Unlock")}
+                        Text("App locked",color=MUTED,modifier=Modifier.padding(top=8.dp,bottom=20.dp))
+                        Button(onClick={unlock()},enabled=!prompting,shape=RoundedCornerShape(8.dp),modifier=Modifier.widthIn(max=230.dp).fillMaxWidth().heightIn(min=48.dp)){
+                            Icon(Icons.Outlined.Fingerprint,null,modifier=Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text("Unlock",fontWeight=FontWeight.SemiBold)
+                        }
+                        Text("Use your biometrics or device PIN",color=MUTED,fontSize=12.sp,modifier=Modifier.padding(top=12.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                         if(authError.isNotBlank())Text(authError,color=ACCENT,modifier=Modifier.padding(top=10.dp))
                     }
                 }

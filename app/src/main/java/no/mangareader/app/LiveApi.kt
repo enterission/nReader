@@ -91,6 +91,8 @@ class LiveApi(private val key: String? = null, contact: String = "") {
     private data class TagKey(val query:String,val sort:TagSort,val page:Int)
     private val catalogCache=SessionCache<BrowseKey,ApiPage>(16,45_000L)
     private val detailCache=SessionCache<String,ApiDetail>(6,120_000L)
+    private val relatedCache=SessionCache<String,List<Gallery>>(20,Long.MAX_VALUE)
+    private val relatedMutex=Mutex()
     private val tagCache=SessionCache<TagKey,ApiTagPage>(12,120_000L)
     private val languageCache=SessionCache<Unit,Map<Long,String>>(1,15*60_000L)
     internal fun invalidateCatalog(){catalogCache.clear();tagCache.clear()}
@@ -201,6 +203,22 @@ class LiveApi(private val key: String? = null, contact: String = "") {
             coverUrl=result.optJSONObject("cover")?.optString("path")?.let{provider.url(it,false)} ?: provider.url(result.getJSONObject("thumbnail").getString("path"),true),pageUrls=pages,pageRatios=ratios,live=true,tagIds=tags.map{it.id}.toSet(),language=tags.filter{it.type=="language"}.joinToString(", "){it.name})
         currentCoroutineContext().ensureActive()
         return detailCache.put(numeric,ApiDetail(gallery,tags))
+    }
+    internal fun cachedRelated(id:String):List<Gallery>? = relatedCache.get(id.removePrefix("net:"))
+    /** Optional provider relation feed; one request, bounded memory, no fallback search. */
+    internal suspend fun related(id:String):List<Gallery>{
+        val numeric=id.removePrefix("net:")
+        if(galleryIdInput(numeric)!=numeric)throw ApiException("Invalid gallery ID.")
+        return relatedCache.get(numeric)?:relatedMutex.withLock{
+            relatedCache.get(numeric)?.let{return@withLock it}
+            withContext(Dispatchers.Default){
+                val provider=cdnConfig()
+                val raw=request("/api/v2/galleries/$numeric/related")
+                val result=parseRelatedResponse(raw,provider)
+                currentCoroutineContext().ensureActive()
+                relatedCache.put(numeric,result)
+            }
+        }
     }
     private val favoritesMutex=Mutex()
     private var lastFavoriteRequest:Long?=null

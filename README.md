@@ -1,8 +1,17 @@
-# nReader — v0.20
+# nReader — v0.21
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Guest mode is the default when no personal API key is stored; public access depends on the provider and the user's connection.
 
-## Current version — v0.20 (Android and offline preview)
+## Current version — v0.21 (Android and offline preview)
+
+- Gallery language flags gain a small translucent black backdrop; page and heart overlays stay in place.
+- Detail cover and Read/Continue share the same guarded action. Reading options offer Start from first page for an unfinished gallery. Recommended manga uses six eligible provider results, loaded only when the section becomes visible. Recommendations are memory-only, deduplicated, filtered and keep the detail back stack and scroll position. Offline preview uses fictional examples.
+- Swipe fits and centers complete pages; the high-resolution overlay and pan bounds use the same centered coordinates. Scroll remains edge-to-edge and sequential. Compact first/previous/next/last controls, a passive page counter and thin slider replace the old toolbar; Swipe/Scroll and conditional direction controls are separated at the top. Pinch and double-tap remain; the redundant Zoom button and hint are removed.
+- The lock screen has the actual launcher icon and a Velvet Noir unlock button. Android's own biometric/PIN dialog, lock delay and secure-screen behavior are unchanged.
+- Automatic update checks also run on app foreground entry after unlock, subject to the existing daily cooldown. The CI variable `NREADER_UPDATE_REPOSITORY` optionally configures the public update repository at build time. No repository is assumed or made public automatically.
+- Android versionCode **24**. Application ID, existing storage formats, signing configuration, credential and network protections remain intact. Offline preview regression tests and mock PC tests pass. Native build, live recommendations schema and physical device checks are **pending**. See [RELEASE-v0.21.md](RELEASE-v0.21.md) before distribution.
+
+## v0.20 (Android and offline preview)
 
 - Popular and A–Z now share a flat, two-line tag register. Counts sit below the name and the slightly heavier rose chevron is aligned on the left. The entire navigation area responds to touch or keyboard focus. Favorites and More remain separate 44dp controls.
 - Blocking and unblocking are accessible from the three-dot menu; blocked tags have a visible label and cannot open results. The existing blocked-tag preferences, favorite data and search behavior are preserved.
@@ -115,7 +124,7 @@ Replace OWNER/REPOSITORY with the actual public GitHub owner and repository name
 
 - Create a production keystore privately using Android Studio's Generate Signed Bundle / APK flow. Keep the keystore and its password outside the repository and back them up securely. Do not send them to anyone. This project does not generate or contain a production signing key.
 - Android Studio can sign an APK itself. If using Gradle directly, provide the four private environment variables `MANGAREADER_KEYSTORE` (absolute path), `MANGAREADER_STORE_PASSWORD`, `MANGAREADER_KEY_ALIAS`, `MANGAREADER_KEY_PASSWORD` via a secure local workflow. Do not type secrets into public scripts or commit them. A partial configuration fails; with no signing configuration Gradle's normal release output is unsigned, not debug-signed. Verify the file rather than assuming it is signed.
-- Keep applicationId `no.mangareader.app`, use the same production signing certificate and increase versionCode on each public update (v0.20 = 23). An APK signed with a debug key cannot normally upgrade in place to a release APK signed with a different key. Avoid uninstalling if it would lose data; test this before public distribution.
+- Keep applicationId `no.mangareader.app`, use the same production signing certificate and increase versionCode on each public update (v0.21 = 24). An APK signed with a debug key cannot normally upgrade in place to a release APK signed with a different key. Avoid uninstalling if it would lose data; test this before public distribution.
 - Verify the signed release with the Android SDK build-tools `apksigner verify --verbose --print-certs` and review the security release gate in SECURITY.md. Rename only the verified release APK to MangaReader.apk before attaching it to a GitHub Release.
 - GitHub's CI builds a debug test APK only, never a public signed release. Do not distribute its debug artifact as the production app.
 
