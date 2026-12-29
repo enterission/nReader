@@ -81,6 +81,17 @@ fun toggleLanguage(selected:Set<String>, language:String, multiple:Boolean):Set<
 enum class TagSort(val label:String,val apiValue:String){POPULAR("Popular","popular"),NAME("A–Z","name")}
 internal data class TagBrowserView(val browseAll:Boolean,val query:String,val letter:String,val sort:TagSort)
 internal fun tagSectionInitial(name:String):String = name.trim().firstOrNull()?.uppercaseChar()?.takeIf{it in 'A'..'Z'}?.toString() ?: "#"
+/** Group adjacent initials without reordering provider results (including non-Latin names). */
+internal fun <T> tagSectionRuns(items:List<T>,name:(T)->String):List<Pair<String,List<T>>>{
+    val sections=mutableListOf<Pair<String,MutableList<T>>>()
+    items.forEach{item->
+        val initial=tagSectionInitial(name(item))
+        val last=sections.lastOrNull()
+        if(last!=null&&last.first==initial)last.second.add(item)
+        else sections.add(initial to mutableListOf(item))
+    }
+    return sections
+}
 val tagLetters=listOf("All")+('A'..'Z').map{it.toString()}
 fun tagPrefix(query:String,letter:String):String=query.trim().ifBlank{if(letter=="All")"" else letter.lowercase()}.take(100)
 fun matchesTagPrefix(name:String,query:String,letter:String):Boolean =

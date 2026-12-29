@@ -11,6 +11,19 @@ class CatalogTest {
         assertEquals("#",tagSectionInitial(""))
     }
 
+    @Test fun stickyTagSectionsPreserveOrderAndKeepHeadersStable(){
+        val values=listOf("42","adventure","artbook","blue","猫","fantasy","冬")
+        val groups=tagSectionRuns(values){it}
+        assertEquals(listOf("#","A","B","#","F","#"),groups.map{it.first})
+        assertEquals(values,groups.flatMap{it.second})
+        assertEquals(listOf("adventure","artbook"),groups[1].second)
+        assertTrue(tagSectionRuns(emptyList<String>()){it}.isEmpty())
+        val loaded=listOf("adventure","blue")
+        val appended=tagSectionRuns(loaded+"blue sky"){it}
+        assertEquals(loaded,appended.map{it.second.first()})
+        assertEquals(listOf("blue","blue sky"),appended.last().second)
+    }
+
     private val catalog = DemoSource.catalog()
     @Test fun tagIndexSortAndPrefix() {
         val counts=mapOf("fantasy" to 3,"adventure" to 5,"action" to 1)

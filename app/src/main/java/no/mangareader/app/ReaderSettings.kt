@@ -150,6 +150,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
 @Composable internal fun SettingsScreen(back:()->Unit,clearHistory:()->Unit,disconnect:(()->Unit)?=null,syncBusy:Boolean=false,accountSync:(@Composable ()->Unit)?=null,onConnectApi:(()->Unit)?=null,onOfflineDemo:(()->Unit)?=null,onReturnLive:(()->Unit)?=null,connectionNote:String=""){
     val settings=LocalReaderSettings.current
     val ctx=LocalContext.current
+    val covers=LocalCoverPreviews.current
     val scope=rememberCoroutineScope()
     var note by remember{mutableStateOf("")}
     var clear by remember{mutableStateOf(false)}
@@ -176,7 +177,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     Scaffold(containerColor=BG,topBar={TopAppBar(title={Text("Settings",fontWeight=FontWeight.Bold)},navigationIcon={IconButton(onClick=back,enabled=!syncBusy&&!backupBusy){Icon(Icons.Filled.ArrowBack,"Back")}})}){p->
         Column(Modifier.padding(p).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
             if(syncBusy){
-                SettingsGroup("Account sync",Icons.Outlined.Sync,"Synchronize favorites",true,{},enabled=false){accountSync?.invoke()}
+                SettingsGroup("Connection & sync",Icons.Outlined.Sync,"Synchronizing favorites",true,{},enabled=false){accountSync?.invoke()}
                 return@Column
             }
             SettingsGroup("Appearance",Icons.Outlined.GridView,"Gallery layout, titles and page count",expanded=="Appearance",{toggle("Appearance")},enabled=!backupBusy){
@@ -206,25 +207,25 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 }
                 VelvetAction("Clear reading history",{clear=true},Modifier.fillMaxWidth(),Icons.Outlined.History,destructive=true)
                 VelvetAction("Clear image cache",{scope.launch{
-                    note=try{ctx.imageLoader.memoryCache?.clear();withContext(Dispatchers.IO){ctx.imageLoader.diskCache?.clear()};"Image cache cleared."}catch(_:Exception){"Could not clear image cache."}
+                    note=try{covers.clear();ctx.imageLoader.memoryCache?.clear();withContext(Dispatchers.IO){ctx.imageLoader.diskCache?.clear()};"Image cache cleared."}catch(_:Exception){"Could not clear image cache."}
                 }},Modifier.fillMaxWidth(),Icons.Outlined.DeleteOutline)
                 if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
             }
-            if(accountSync!=null)SettingsGroup("Account sync",Icons.Outlined.Sync,"Synchronize favorites",expanded=="Account sync",{toggle("Account sync")},enabled=!backupBusy){accountSync()}
-            SettingsGroup("Backup",Icons.Outlined.Save,"Export and import",expanded=="Backup",{toggle("Backup")},enabled=!backupBusy){BackupSettings{backupBusy=it}}
-            SettingsGroup("Updates",Icons.Outlined.Download,if(updateAvailable)"New version available" else "Version ${BuildConfig.VERSION_NAME}",expanded=="Updates",{toggle("Updates")},status=updateAvailable,enabled=!backupBusy){UpdateSettings()}
-            if(disconnect!=null||onConnectApi!=null)SettingsGroup("API connection",Icons.Outlined.Key,if(disconnect!=null)"API key saved" else if(onReturnLive!=null)"Offline demo" else "Guest mode",expanded=="API connection",{toggle("API connection")},enabled=!backupBusy){
+            if(disconnect!=null||onConnectApi!=null)SettingsGroup("Connection & sync",Icons.Outlined.Key,if(disconnect!=null)"API key saved" else if(onReturnLive!=null)"Offline demo" else "Guest mode",expanded=="Connection & sync",{toggle("Connection & sync")},enabled=!backupBusy){
                 if(disconnect!=null){
                     Text("Your API key is stored locally with encryption. It is used automatically when opened; account access depends on the provider.",color=MUTED,style=MaterialTheme.typography.bodySmall)
+                    if(accountSync!=null){HorizontalDivider(color=LINE);accountSync();HorizontalDivider(color=LINE)}
                     VelvetAction("Disconnect & forget API key",{forgetKey=true},Modifier.fillMaxWidth(),Icons.Outlined.KeyOff,destructive=true)
                 }else if(onConnectApi!=null){
-                    Text(if(onReturnLive!=null)"Return to live browsing or connect your own API key." else "Browse the public catalog without a key. Connect your own API key for account sync or if the provider requires it.",color=MUTED,style=MaterialTheme.typography.bodySmall)
+                    Text(if(onReturnLive!=null)"Return to live browsing or connect your own API key." else "Browse the public catalog without a key. Favorites and reading progress are stored on this device. Connect your own API key to synchronize favorites or if the provider requires it.",color=MUTED,style=MaterialTheme.typography.bodySmall)
                     VelvetAction("Connect API key",onConnectApi,Modifier.fillMaxWidth(),trailing=Icons.Outlined.ArrowForward,primary=true)
                 }
                 if(connectionNote.isNotBlank())Text(connectionNote,color=ACCENT,style=MaterialTheme.typography.bodySmall)
                 if(onReturnLive!=null)VelvetAction("Return to live browsing",onReturnLive,Modifier.fillMaxWidth())
                 if(onOfflineDemo!=null)VelvetAction("Offline demo",onOfflineDemo,Modifier.fillMaxWidth())
             }
+            SettingsGroup("Backup",Icons.Outlined.Save,"Export and import",expanded=="Backup",{toggle("Backup")},enabled=!backupBusy){BackupSettings{backupBusy=it}}
+            SettingsGroup("Updates",Icons.Outlined.Download,if(updateAvailable)"New version available" else "Version ${BuildConfig.VERSION_NAME}",expanded=="Updates",{toggle("Updates")},status=updateAvailable,enabled=!backupBusy){UpdateSettings()}
         }
     }
 }

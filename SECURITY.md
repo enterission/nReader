@@ -1,8 +1,22 @@
-# nReader security review — v0.18
+# nReader security review — v0.20
 
 ## Scope and status
 
 This is a source-level review of the v0.10 Android app, its standalone fictional HTML preview, the local PC test server, dependency declarations and existing CI workflow, with fixes in v0.11. It is not an independent penetration test or a certificate of security. No upstream gallery/media or live API calls were made. No user API key was used. Gradle/Android SDK/Kotlin compiler and a working browser executable are unavailable in the build environment; Android tests, the merged manifest, resolved dependency tree, release-signature verification and physical device behaviour remain to be verified.
+
+## v0.20 tag UI review
+
+- Source-only UI update; blocked-tag checks, favorite/block writes, query composition, account gates, media validation, credential protection, application ID and backup schema are unchanged. Block/unblock invokes the existing callback only after explicit selection from More. Blocked tags cannot navigate to results.
+- Alphabetical sectioning preserves provider order and stable tag keys; the lazy-load trigger now tracks the last actual tag rows. No bulk fetch, new endpoints or persistent data was added.
+- Offline tests use fictional data; Android CI, physical touch handling, sticky heading behavior and small-screen layout still require verification.
+
+## v0.19 reader and connection review
+
+- No new permissions, origins, credentials, logging, signing, preferences or account endpoints. Same protected media loader; use only API-validated URLs for thumbnail and first reader page. No guessed media paths or untrusted redirects.
+- Decoded thumbnail buffer stays in memory per active connection/demo, bounded by entry count and estimated decoded bytes. Clearing image cache also clears this buffer. It is not persisted or exported. Actual allocations and lifecycle should be verified on device.
+- Account sync remains manual, opt-in and gated by a saved key at UI and API levels. A saved key is not proof of authentication. Disconnection still confirms deletion and preserves local reader data. Backup and lock screens are unchanged.
+- Normal gallery taps show Details; the existing detail ID/blocked-tag checks still gate Read and favorite changes. Explicit long-press reading retains those checks. No new persistent user records.
+- Source review and offline tests only; GitHub Android compilation, device zoom/tap/scroll, live media decode, signed update, and launcher mask behavior remain verification steps.
 
 ## v0.18 responsiveness and storage review
 
@@ -76,7 +90,7 @@ This is a source-level review of the v0.10 Android app, its standalone fictional
 ## Credential persistence (v0.11 final draft)
 - The Android app uses a distinct app-private preference named reader_credentials containing only a versioned encrypted envelope (fresh provider-generated 96-bit IV, AES-256-GCM, authenticated tag and application-specific associated data). The API key and optional contact are never stored as plaintext. Encryption key material is managed by Android Keystore; hardware backing depends on device capabilities. No cloud sync or backup of credentials is enabled; existing backup/transfer exclusions cover these preferences.
 - Cold start automatically restores the credential without additional user prompts when the optional app lock is disabled. When the lock is enabled, restoration waits until the user authenticates. The encryption key itself is not bound to biometric authentication because automatic use is intentional; the lock is a UI control, not a cryptographic barrier against a compromised app process. Keep the device protected. The active client's API key remains usable in memory during its session and is only sent to the fixed API endpoint.
-- Connect commits ciphertext before transitioning into the live catalog. A malformed, missing or un-decryptable envelope fails closed; no plaintext fallback is offered. An unavailable credential can be forgotten or replaced. If the provider rejects a key, enter a replacement using Settings > API connection > Disconnect & forget API key. A normal Back or app close never deletes the key.
+- Connect commits ciphertext before transitioning into the live catalog. A malformed, missing or un-decryptable envelope fails closed; no plaintext fallback is offered. An unavailable credential can be forgotten or replaced. If the provider rejects a key, enter a replacement using Settings > Connection & sync > Disconnect & forget API key. A normal Back or app close never deletes the key.
 - Explicit disconnect stops the live UI and attempts both ciphertext removal and Keystore key deletion. Failure is surfaced with recovery instructions; deleting all app storage is a last resort and also removes favorites/history. This does not revoke the provider-issued key, and normal app data deletion/reinstall or a new phone requires reconnecting.
 - Added JVM unit tests for authenticated encryption round-trip, fresh randomized IV, tampering, wrong key, malformed envelope. They still require Gradle to run. Test real Keystore behaviour on Android: connect, force-close and relaunch; reboot and relaunch; optional lock cold start; normal Back/restart; in-place signed update; disconnect and restart; invalidated key/corrupted ciphertext; uninstall and reinstall. Browser preview never accepts real secrets; PC developer test remains session-only.
 - Reference: https://developer.android.com/privacy-and-security/keystore and https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec

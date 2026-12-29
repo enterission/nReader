@@ -12,7 +12,10 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import android.view.WindowManager
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clipToBounds
+import android.graphics.drawable.BitmapDrawable
+import kotlinx.coroutines.Job
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -23,7 +26,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -260,14 +262,25 @@ class MainActivity : FragmentActivity() {
                 if(tag.type!="tag"||tag.name !in blockedTags){
                     if(detailReturns.size>=12)detailReturns.removeAt(0)
                     detailReturns.add(DemoReturn(selected,detailList,destination,searchReturn,query,include,exclude,filters,sort,searchGrid.firstVisibleItemIndex,searchGrid.firstVisibleItemScrollOffset))
-                    detail=null;query=if(tag.type=="tag")"" else tag.term();include=if(tag.type=="tag")setOf(tag.name)else emptySet();exclude=emptySet();filters=CatalogFilters();enterSearch()
+                    detail=null;query=if(tag.type=="tag"||tag.type=="language")"" else tag.term();include=if(tag.type=="tag")setOf(tag.name)else emptySet();exclude=emptySet();filters=if(tag.type=="language")CatalogFilters(languages=setOf(tag.name.lowercase()))else CatalogFilters();enterSearch()
                 }
-            },completed=selected.completed(positions),listState=detailList)
+            },completed=selected.completed(positions),listState=detailList,hasProgress=settings.saveHistory&&positions.containsKey(selected.id))
         return
     }
     Scaffold(
         containerColor = BG,
-        topBar = {EditorialHeader(destination,"Offline preview",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll,onTagBrowserBack={closeTagBrowser()})},
+        topBar = {
+            if(destination==Destination.SEARCH)Surface(color=BG,modifier=Modifier.fillMaxWidth().statusBarsPadding()){
+                Column(Modifier.fillMaxWidth()){
+                    Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
+                        IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close search")}
+                        EditorialSearchField(query,{query=it},UNIFIED_SEARCH_HINT,{galleryIdInput(query)?.let{id->catalog.firstOrNull{it.id.trimStart('0')==id && it.tags.none{tag->tag in blockedTags}}?.let{openDetail(it)}}},autoFocus=focusSearch,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f))
+                        SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={openBuilder()},onRandom={draft->keyboard?.hide();catalog.unifiedSearch(query,draft,positions,include,exclude+blockedTags).randomOrNull()?.let{openDetail(it)}},randomEnabled=true){filters=it;scope.launch{searchGrid.scrollToItem(0)}}
+                    }
+                    SearchResultsControls(sort,filters.languages,{sort=it;scope.launch{searchGrid.scrollToItem(0)}},{filters=filters.copy(languages=it);scope.launch{searchGrid.scrollToItem(0)}})
+                    SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t})
+                }
+            }else EditorialHeader(destination,"Offline preview",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll,onTagBrowserBack={closeTagBrowser()})},
         bottomBar = {if(builderSnapshot==null)EditorialNavigation(destination){keyboard?.hide();focusManager.clearFocus();focusSearch=false;destination=it;if(it!=Destination.SEARCH)detailReturns.clear()}}
     ) { insets ->
         Column(Modifier.padding(insets).fillMaxSize()) {
@@ -281,14 +294,6 @@ class MainActivity : FragmentActivity() {
                 }
                 Destination.SEARCH -> {
                     val matches=catalog.unifiedSearch(query,filters,positions,include,exclude+blockedTags)
-                    Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
-                        IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close search")}
-                        EditorialSearchField(query,{query=it},UNIFIED_SEARCH_HINT,{galleryIdInput(query)?.let{id->catalog.firstOrNull{it.id.trimStart('0')==id && it.tags.none{tag->tag in blockedTags}}?.let{openDetail(it)}}},autoFocus=focusSearch,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f))
-                        SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={openBuilder()},onRandom={draft->keyboard?.hide();catalog.unifiedSearch(query,draft,positions,include,exclude+blockedTags).randomOrNull()?.let{openDetail(it)}},randomEnabled=true){filters=it;scope.launch{searchGrid.scrollToItem(0)}}
-                    }
-                    SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t})
-                    SearchRankingTabs(sort){sort=it;scope.launch{searchGrid.scrollToItem(0)}}
-                    SearchLanguageBar(filters.languages){filters=filters.copy(languages=it);scope.launch{searchGrid.scrollToItem(0)}}
                     Text("${matches.size} results",color=MUTED,fontSize=11.sp,modifier=Modifier.padding(horizontal=10.dp,vertical=4.dp))
                     GalleryGrid(matches.ranked(sort),favorites,positions,{openDetail(it)},{toggleFavorite(it)},onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=searchGrid)
                 }
@@ -299,7 +304,7 @@ class MainActivity : FragmentActivity() {
                     // Keep search above the scrolling list, including in the tag builder.
                     EditorialSearchField(tagDraft,{tagDraft=it;tagLetter="All";scope.launch{tagsList.scrollToItem(0)}},"Find tags…",{},
                         autoFocus=focusTagSearch,onAutoFocusConsumed={focusTagSearch=false})
-                    LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(start=10.dp,end=10.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(start=10.dp,end=10.dp,bottom=8.dp)){
                         item(key="tag-tools"){
                             Column{
                                 if(builder)TagBuilderPanel(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t})
@@ -318,15 +323,12 @@ class MainActivity : FragmentActivity() {
                                     TagIndexControls(tagSort,tagLetter,{tagSort=it;if(it==TagSort.POPULAR)tagLetter="All";scope.launch{tagsList.scrollToItem(0)}},
                                         {tagLetter=it;if(it!="All"){tagDraft="";browseAll=true};scope.launch{tagsList.scrollToItem(0)}})
                                     Text("${visibleTags.size} tags",fontSize=11.sp,color=MUTED,modifier=Modifier.padding(4.dp))
-                                    if(visibleTags.isNotEmpty())TagRegisterHeading(builder)
                                 }
                             }
                         }
-                        itemsIndexed(visibleTags,key={_,entry->"tag-"+entry.key}){index,entry->
+                        tagRegisterItems(visibleTags,tagSort,{it.key},{entry->"tag-"+entry.key}){entry->
                             val tag=entry.key
-                            val initial=tagSectionInitial(tag)
-                            val section=if(tagSort==TagSort.NAME&&(index==0||tagSectionInitial(visibleTags[index-1].key)!=initial))initial else null
-                            TagRegisterRow(tag,entry.value,tag in blockedTags,builder,{query="";include=setOf(tag);exclude=emptySet();enterSearch()},section){
+                            TagRegisterRow(tag,entry.value,tag in blockedTags,builder,{query="";include=setOf(tag);exclude=emptySet();enterSearch()}){
                                 TagIconButton(if(tag in favoriteTags)Icons.Filled.Star else Icons.Outlined.StarBorder,
                                     if(tag in favoriteTags)"Remove favorite tag $tag" else "Favorite tag $tag",
                                     tag in favoriteTags,GOLD,ACTIVE){toggleFavoriteTag(tag)}
@@ -334,7 +336,7 @@ class MainActivity : FragmentActivity() {
                                     TagSignButton(true,tag in include,tag !in blockedTags){include=if(tag in include)include-tag else include+tag;exclude=exclude-tag}
                                     TagSignButton(false,tag in exclude){exclude=if(tag in exclude)exclude-tag else exclude+tag;include=include-tag}
                                 }
-                                TagIconButton(Icons.Outlined.Block,if(tag in blockedTags)"Unblock $tag" else "Block $tag",tag in blockedTags,ACCENT,ACTIVE){toggleBlock(tag)}
+                                TagOptionsMenu(tag,tag in blockedTags){toggleBlock(tag)}
                             }
                         }
                         if(showTagList&&visibleTags.isEmpty())item{Text("No matching tags.",color=MUTED,modifier=Modifier.padding(16.dp))}
@@ -386,7 +388,7 @@ class MainActivity : FragmentActivity() {
         contentPadding=PaddingValues(start=6.dp,end=6.dp,bottom=12.dp),
         horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
         items(galleries,key={it.id}) { g ->
-            Column(Modifier.combinedClickable(onClick={if(settings.saveHistory&&positions.containsKey(g.id)&&onRead!=null)onRead(g)else onOpen(g)},onLongClick={menu=g})) {
+            Column(Modifier.combinedClickable(onClick={onOpen(g)},onLongClick={menu=g})) {
                 Box(Modifier.fillMaxWidth().aspectRatio(0.70f).clip(RoundedCornerShape(if(settings.columns==4)2.dp else 3.dp))) {
                     Cover(g, Modifier.matchParentSize(),showTitle=false)
                     val position=positions[g.id]
@@ -431,26 +433,17 @@ class MainActivity : FragmentActivity() {
 
 @Composable internal fun Cover(g: Gallery,modifier: Modifier=Modifier,showTitle:Boolean=true,fit:Boolean=false) {
     if(g.live){
+        if(fit){DetailCover(g,modifier);return}
+        val previews=LocalCoverPreviews.current
+        val thumbnail=g.thumbnailUrl?:g.coverUrl
         Box(modifier.clip(RoundedCornerShape(3.dp)).background(PANEL),contentAlignment=Alignment.Center){
-            val thumbnail=g.thumbnailUrl ?: if(!fit)g.coverUrl else null
-            val full=if(fit)g.coverUrl?.takeIf{it!=thumbnail} else null
-            val scale=if(fit)ContentScale.Fit else ContentScale.Crop
-            var coverRetry by remember(g.id,thumbnail,full){mutableIntStateOf(0)}
-            key(coverRetry){
-            var thumbFailed by remember(g.id,thumbnail){mutableStateOf(thumbnail==null)}
-            var fullReady by remember(g.id,full){mutableStateOf(false)}
-            var fullFailed by remember(g.id,full){mutableStateOf(full==null)}
-            // Show the already cached list thumbnail immediately. A failed larger image
-            // must never hide it. Both candidates are validated provider URLs.
-            if(thumbnail!=null&&!fullReady)AsyncImage(model=thumbnail,contentDescription="Cover",modifier=Modifier.fillMaxSize(),
-                contentScale=scale,onSuccess={thumbFailed=false},onError={thumbFailed=true})
-            if(full!=null&&!fullFailed)AsyncImage(model=full,contentDescription="Cover",modifier=Modifier.fillMaxSize(),
-                contentScale=scale,alpha=if(fullReady)1f else 0f,onSuccess={fullReady=true},onError={fullFailed=true;fullReady=false})
-            if(thumbFailed&&!fullReady){
-                if(fullFailed)Column(horizontalAlignment=Alignment.CenterHorizontally){Text("Cover unavailable",color=MUTED,fontSize=12.sp);if(fit&&(thumbnail!=null||full!=null))TextButton(onClick={coverRetry++}){Text("Retry")}}
-                else CircularProgressIndicator(Modifier.size(26.dp),strokeWidth=2.dp)
-            }
-            }
+            var failed by remember(g.id,thumbnail){mutableStateOf(thumbnail==null)}
+            if(thumbnail!=null)AsyncImage(model=thumbnail,contentDescription="Cover",modifier=Modifier.fillMaxSize(),
+                contentScale=ContentScale.Crop,onSuccess={state->
+                    failed=false
+                    (state.result.drawable as? BitmapDrawable)?.bitmap?.let{previews.put(thumbnail,it)}
+                },onError={failed=true})
+            if(failed)Text("Cover unavailable",color=MUTED,fontSize=12.sp)
         }
         return
     }
@@ -478,7 +471,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable internal fun DetailScreen(g: Gallery, favorite: Boolean, position: Int, back:()->Unit,
     toggle:()->Unit, read:()->Unit, onTag:(ApiTag)->Unit, completed:Boolean=false,
-    metadata:List<ApiTag> = demoDetailTags(g),listState:LazyListState=rememberLazyListState(),loading:Boolean=false,failure:String="",retry:(()->Unit)?=null) {
+    metadata:List<ApiTag> = demoDetailTags(g),listState:LazyListState=rememberLazyListState(),loading:Boolean=false,failure:String="",retry:(()->Unit)?=null,hasProgress:Boolean=position>0) {
     val clipboard=LocalClipboardManager.current
     val validId=g.id.removePrefix("net:")
     var copied by remember(g.id){mutableStateOf(false)}
@@ -492,7 +485,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
                     Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                         Button(onClick=read,shape=RoundedCornerShape(5.dp),enabled=!loading&&failure.isBlank()&&(!g.live||g.pageUrls.isNotEmpty()),modifier=Modifier.weight(1f).heightIn(min=48.dp)){
                             Icon(Icons.Outlined.MenuBook,null);Spacer(Modifier.width(7.dp))
-                            Text(if(completed)"Read again" else if(position>0)"Continue · page ${position+1}" else "Read")
+                            Text(if(completed)"Read again" else if(hasProgress)"Continue · page ${position+1}" else "Read")
                         }
                         OutlinedButton(onClick=toggle,enabled=!loading&&failure.isBlank(),shape=RoundedCornerShape(5.dp),modifier=Modifier.heightIn(min=48.dp)){
                             Icon(if(favorite)Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,if(favorite)"Remove favorite" else "Add favorite")
@@ -529,12 +522,9 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
                 val artists=metadata.filter{it.type=="artist"&&it.name.isNotBlank()}.distinctBy{it.id}
                 val groups=metadata.filter{it.type=="group"&&it.name.isNotBlank()}.distinctBy{it.id}
                 if(artists.isNotEmpty()||groups.isNotEmpty())item{
-                    Surface(color=PANEL,shape=VELVET_RADIUS,border=androidx.compose.foundation.BorderStroke(1.dp,LINE),modifier=Modifier.fillMaxWidth().padding(horizontal=6.dp)){
-                        Column {
-                            if(artists.isNotEmpty())DetailCreatorRow("Artist",artists,onTag)
-                            if(artists.isNotEmpty()&&groups.isNotEmpty())HorizontalDivider(color=LINE,modifier=Modifier.padding(horizontal=10.dp))
-                            if(groups.isNotEmpty())DetailCreatorRow("Group",groups,onTag)
-                        }
+                    Column(Modifier.fillMaxWidth().padding(horizontal=6.dp)){
+                        if(artists.isNotEmpty())DetailCreatorRow("Artist",artists,onTag)
+                        if(groups.isNotEmpty())DetailCreatorRow("Group",groups,onTag)
                     }
                 }
                 val tags=metadata.filter{it.type=="tag"&&it.name.isNotBlank()}.distinctBy{it.id}
@@ -544,14 +534,15 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable private fun DetailCreatorRow(label:String,entries:List<ApiTag>,onTag:(ApiTag)->Unit){
-    Row(Modifier.fillMaxWidth().padding(horizontal=10.dp),verticalAlignment=Alignment.Top){
-        Text(label,color=MUTED,fontSize=12.sp,modifier=Modifier.width(65.dp).padding(top=14.dp))
-        Column(Modifier.weight(1f)){
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){
+        Text(label,color=MUTED,fontSize=12.sp,modifier=Modifier.width(56.dp).padding(top=14.dp))
+        FlowRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(6.dp)){
             entries.forEach{entry->
-                Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clip(VELVET_RADIUS).clickable{onTag(entry)}.padding(horizontal=5.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text(entry.name,color=ACCENT,fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
-                    Icon(Icons.Outlined.ChevronRight,null,tint=MUTED,modifier=Modifier.size(17.dp))
+                Row(Modifier.widthIn(max=260.dp).heightIn(min=44.dp).clip(VELVET_RADIUS).clickable{onTag(entry)}.padding(end=6.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text(entry.name,color=ACCENT,fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f,fill=false))
+                    Icon(Icons.Outlined.ChevronRight,null,tint=MUTED,modifier=Modifier.size(14.dp))
                 }
             }
         }
@@ -593,6 +584,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
     var sliding by remember{mutableStateOf(false)}
     var zoom by remember{mutableFloatStateOf(1f)}
     var offset by remember{mutableStateOf(Offset.Zero)}
+    var transformActive by remember{mutableStateOf(false)}
     val list=rememberLazyListState(initialFirstVisibleItemIndex=page)
     val pager=rememberPagerState(initialPage=page,pageCount={pageCount})
     val measuredRatios=remember(g.id){mutableStateMapOf<Int,Float>()}
@@ -605,96 +597,123 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
         onDispose{controller?.show(WindowInsetsCompat.Type.systemBars())}
     }
     LaunchedEffect(vertical){
-        if(vertical){list.scrollToItem(page);snapshotFlow{list.firstVisibleItemIndex}.collect{page=it;if(!sliding)slide=it.toFloat();onPage(it)}}
-        else {pager.scrollToPage(page);snapshotFlow{pager.settledPage}.collect{page=it;if(!sliding)slide=it.toFloat();onPage(it)}}
+        if(vertical)list.scrollToItem(page) else pager.scrollToPage(page)
+        snapshotFlow{if(transformActive||zoom>1f)null else if(vertical)list.firstVisibleItemIndex else pager.settledPage}
+            .collect{index->if(index!=null){page=index;if(!sliding)slide=index.toFloat();onPage(index)}}
     }
     LaunchedEffect(page){zoom=1f;offset=Offset.Zero}
     fun jump(i:Int){val target=i.coerceIn(0,pageCount-1);zoom=1f;offset=Offset.Zero;scope.launch{if(vertical)list.scrollToItem(target)else pager.scrollToPage(target)}}
     fun toggleZoom(){zoom=if(zoom>1f)1f else 2f;offset=Offset.Zero}
     fun transform(factor:Float,centroid:Offset,pan:Offset,w:Float,h:Float){
-        val old=zoom
-        val next=(old*factor).coerceIn(1f,4f)
-        val center=Offset(w/2f,h/2f)
-        val relative=centroid-center
-        val scaled=next/old
-        val translated=relative-(relative-offset)*scaled+pan
-        zoom=next
         val ratio=if(!vertical)measuredRatios[page]?:g.pageRatios.getOrNull(page) else null
-        val fitWidth=if(ratio!=null)minOf(w,h*ratio) else w
-        val fitHeight=if(ratio!=null)fitWidth/ratio else h
-        val boundX=((fitWidth*next-w)/2f).coerceAtLeast(0f)
-        val topOffset=h*(next-1f)/2f
-        val lowerY=if(ratio!=null)(h-fitHeight*next+topOffset).coerceAtMost(topOffset) else -topOffset
-        offset=if(next<=1f)Offset.Zero else Offset(
-            translated.x.coerceIn(-boundX,boundX),translated.y.coerceIn(lowerY,topOffset))
+        val result=readerTransform(zoom,offset,factor,centroid,pan,w,h,ratio)
+        zoom=result.scale;offset=result.offset
     }
-    val gestures=Modifier.pointerInput(g.id){
-        detectTapGestures(onTap={chrome=!chrome},onDoubleTap={point->
-            if(zoom>1f){zoom=1f;offset=Offset.Zero}
-            else transform(2f,point,Offset.Zero,size.width.toFloat(),size.height.toFloat())
-        })
-    }.pointerInput(g.id){
-        awaitEachGesture{
-            awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
-            var transforming=false
-            do{
-                val event=awaitPointerEvent(PointerEventPass.Initial)
-                val fingers=event.changes.count{it.pressed&&it.previousPressed}
-                if(fingers>=2||zoom>1f||transforming){
-                    val centroid=event.calculateCentroid(useCurrent=false)
-                    val pan=event.calculatePan()
-                    val factor=if(fingers>=2)event.calculateZoom() else 1f
-                    if(centroid!=Offset.Unspecified&&fingers>0&&(factor!=1f||pan!=Offset.Zero)){
-                        transforming=true
-                        transform(factor,centroid,pan,size.width.toFloat(),size.height.toFloat())
-                        event.changes.forEach{if(it.pressed)it.consume()}
-                    }else if(transforming)event.changes.forEach{if(it.pressed)it.consume()}
-                }
-            }while(event.changes.any{it.pressed})
-        }
+    // One recognizer owns taps, pinch and zoomed panning. Intercept a second
+    // pointer in the Initial pass before the pager/list can start another scroll.
+    val gestures=Modifier.pointerInput(g.id,vertical){
+        var tapJob:Job?=null
+        var lastTapTime=0L
+        var lastTapPoint=Offset.Zero
+        try{
+            awaitEachGesture{
+                val down=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
+                var moved=false
+                var claimed=false
+                var multi=false
+                val slop=viewConfiguration.touchSlop
+                try{
+                    do{
+                        val event=awaitPointerEvent(PointerEventPass.Initial)
+                        val pointer=event.changes.firstOrNull{it.id==down.id}
+                        if(pointer!=null&&(pointer.position-down.position).getDistance()>slop)moved=true
+                        val pressed=event.changes.count{it.pressed}
+                        val stable=event.changes.count{it.pressed&&it.previousPressed}
+                        if(pressed>=2&&!multi){
+                            multi=true;claimed=true;transformActive=true
+                            tapJob?.cancel()
+                        }
+                        if(!claimed&&zoom>1f&&moved){claimed=true;transformActive=true;tapJob?.cancel()}
+                        if(claimed){
+                            val centroid=event.calculateCentroid(useCurrent=false)
+                            if(stable>0&&centroid!=Offset.Unspecified){
+                                val factor=if(stable>=2)event.calculateZoom() else 1f
+                                val pan=event.calculatePan()
+                                transform(factor,centroid,pan,size.width.toFloat(),size.height.toFloat())
+                            }
+                            event.changes.forEach{it.consume()}
+                        }else{
+                            val finalEvent=awaitPointerEvent(PointerEventPass.Final)
+                            val last=finalEvent.changes.firstOrNull{it.id==down.id}
+                            if(last?.isConsumed==true)moved=true
+                            if(pressed==0&&!moved&&!multi&&last!=null&&last.uptimeMillis-down.uptimeMillis<400){
+                                val point=last.position
+                                if(tapJob?.isActive==true&&last.uptimeMillis-lastTapTime<300&&(point-lastTapPoint).getDistance()<48.dp.toPx()){
+                                    tapJob?.cancel()
+                                    if(zoom>1f){zoom=1f;offset=Offset.Zero}
+                                    else transform(2f,point,Offset.Zero,size.width.toFloat(),size.height.toFloat())
+                                }else{
+                                    tapJob?.cancel()
+                                    lastTapTime=last.uptimeMillis;lastTapPoint=point
+                                    tapJob=scope.launch{delay(290);chrome=!chrome;controlActivity++}
+                                }
+                            }
+                        }
+                    }while(event.changes.any{it.pressed})
+                }finally{transformActive=false}
+            }
+        }finally{tapJob?.cancel();transformActive=false}
     }
-    Box(Modifier.fillMaxSize().background(Color.Black).then(gestures)){
+    Box(Modifier.fillMaxSize().background(Color.Black)){
+        Box(Modifier.fillMaxSize().clipToBounds().then(gestures)){
         val viewport=Modifier.fillMaxSize().graphicsLayer{scaleX=zoom;scaleY=zoom;translationX=offset.x;translationY=offset.y}
-        if(vertical)LazyColumn(state=list,modifier=viewport,userScrollEnabled=zoom<=1f,verticalArrangement=Arrangement.spacedBy(if(g.live)0.dp else 5.dp)){
+        if(vertical)LazyColumn(state=list,modifier=viewport,userScrollEnabled=zoom<=1f&&!transformActive,verticalArrangement=Arrangement.spacedBy(if(g.live)0.dp else 5.dp)){
             items(pageCount){i->
                 if(g.live)NaturalScrollPage(g,i,measuredRatios[i]?:g.pageRatios.getOrNull(i)?:.70f,highRes=i==page&&zoom>=1.5f){ratio->measuredRatios[i]=ratio}
                 else SamplePage(g,i,Modifier.fillMaxWidth().aspectRatio(.70f))
             }
-        }else HorizontalPager(state=pager,modifier=viewport,reverseLayout=rtl,userScrollEnabled=zoom<=1f,beyondViewportPageCount=if(zoom>1f)0 else 1){i->
+        }else HorizontalPager(state=pager,modifier=viewport,reverseLayout=rtl,userScrollEnabled=zoom<=1f&&!transformActive,beyondViewportPageCount=if(zoom>1f)0 else 1){i->
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter){
                 if(g.live)DisplayPage(g,i,Modifier.fillMaxSize(),highRes=i==page&&zoom>=1.5f){ratio->measuredRatios[i]=ratio}
                 else SamplePage(g,i,Modifier.fillMaxWidth().aspectRatio(.70f))
             }
         }
+        }
         if(!chrome&&hint)Surface(color=BG.copy(alpha=.85f),shape=RoundedCornerShape(8.dp),modifier=Modifier.align(Alignment.TopCenter).padding(12.dp)){Text("Tap page to show controls",fontSize=12.sp,modifier=Modifier.padding(8.dp))}
         if(chrome){
-            Surface(color=BG.copy(alpha=.96f),modifier=Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding()){
-                Row(Modifier.fillMaxWidth().padding(7.dp),verticalAlignment=Alignment.CenterVertically){
-                    IconButton(onClick=back){Icon(Icons.Filled.ArrowBack,"Back")}
-                    Column(Modifier.weight(1f)){Text(g.title,maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=16.sp);Text("${page+1} / $pageCount",color=MUTED,fontSize=12.sp)}
-                }
+            Surface(color=BG.copy(alpha=.86f),shape=RoundedCornerShape(9.dp),modifier=Modifier.align(Alignment.TopStart).statusBarsPadding().padding(6.dp)){
+                IconButton(onClick=back,modifier=Modifier.size(44.dp)){Icon(Icons.Filled.ArrowBack,"Back",tint=Color.White)}
             }
-            Surface(color=Color(0xE6121013),modifier=Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()){
-                Column(Modifier.padding(horizontal=12.dp,vertical=2.dp)){
+            Surface(color=BG.copy(alpha=.86f),shape=RoundedCornerShape(8.dp),modifier=Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(6.dp)){
+                Text("${page+1} / $pageCount",color=Color.White,fontSize=12.sp,modifier=Modifier.padding(horizontal=10.dp,vertical=7.dp))
+            }
+            Surface(color=Color(0xE61E1720),shape=RoundedCornerShape(9.dp),modifier=Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start=6.dp,end=6.dp,bottom=5.dp).fillMaxWidth()){
+                Column(Modifier.padding(horizontal=9.dp)){
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         Text("${slide.toInt()+1} / $pageCount",color=Color(0xFFC5AFBB),fontSize=11.sp)
                         Slider(value=slide,onValueChange={controlActivity++;sliding=true;slide=it},onValueChangeFinished={sliding=false;jump(slide.toInt())},valueRange=0f..(pageCount-1).coerceAtLeast(1).toFloat(),enabled=pageCount>1,
-                            modifier=Modifier.weight(1f).heightIn(min=40.dp),
+                            modifier=Modifier.weight(1f).height(40.dp),
                             thumb={Box(Modifier.size(10.dp).background(Color(0xFFCE8BA5),RoundedCornerShape(50)))},
                             track={Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(Color(0xFF493842))){
                                 Box(Modifier.fillMaxWidth((slide/(pageCount-1).coerceAtLeast(1)).coerceIn(0f,1f)).fillMaxHeight().background(Color(0xFFB46C8A)))
                             }})
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
-                        TextButton(onClick={controlActivity++;vertical=!vertical;zoom=1f;offset=Offset.Zero},contentPadding=PaddingValues(horizontal=9.dp)){Text(if(vertical)"Swipe" else "Scroll",color=Color(0xFFD1B3C2),fontSize=12.sp)}
-                        TextButton(onClick={controlActivity++;toggleZoom()},contentPadding=PaddingValues(horizontal=9.dp)){Text("Zoom",color=Color(0xFFD1B3C2),fontSize=12.sp)}
-                        IconButton(onClick={controlActivity++;rtl=!rtl;settings.rtl=rtl;settings.save()}){
+                        ReaderControl(if(vertical)"Swipe" else "Scroll"){controlActivity++;vertical=!vertical;zoom=1f;offset=Offset.Zero}
+                        ReaderControl("Zoom"){controlActivity++;toggleZoom()}
+                        IconButton(onClick={controlActivity++;rtl=!rtl;settings.rtl=rtl;settings.save()},modifier=Modifier.size(44.dp)){
                             Icon(if(rtl)Icons.Filled.ArrowForward else Icons.Filled.ArrowBack,if(rtl)"Swipe right for next page" else "Swipe left for next page",tint=Color(0xFFD1B3C2),modifier=Modifier.size(20.dp))
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable private fun ReaderControl(label:String,onClick:()->Unit){
+    Box(Modifier.height(44.dp).clip(VELVET_RADIUS).clickable(role=androidx.compose.ui.semantics.Role.Button,onClick=onClick).padding(horizontal=12.dp),contentAlignment=Alignment.Center){
+        Text(label,color=Color(0xFFD1B3C2),fontSize=12.sp)
     }
 }
 

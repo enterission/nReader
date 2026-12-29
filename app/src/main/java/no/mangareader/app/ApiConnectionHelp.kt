@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.sp
             ApiKeyHeading()
             ApiKeyIntro()
             Text("How to get your API key",fontWeight=FontWeight.SemiBold,fontSize=14.sp)
-            listOf("Log in to your account at www.nhentai.net.","Open your profile and select Settings.","Scroll down to API Keys.","Create a new API key, or use an existing one.","Copy the API key.","In nReader, open Settings > API connection > Connect API key (if you are not already on the connection screen).","Paste the copied key and tap Connect.").forEachIndexed{i,step->
+            listOf("Log in to your account at www.nhentai.net.","Open your profile and select Settings.","Scroll down to API Keys.","Create a new API key, or use an existing one.","Copy the API key.","In nReader, open Settings > Connection & sync > Connect API key (if you are not already on the connection screen).","Paste the copied key and tap Connect.").forEachIndexed{i,step->
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
                     Text("${i+1}.",color=ACCENT,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
                     Text(step,color=INK,fontSize=13.sp,modifier=Modifier.weight(1f))

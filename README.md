@@ -1,8 +1,44 @@
-# nReader — v0.18
+# nReader — v0.20
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Guest mode is the default when no personal API key is stored; public access depends on the provider and the user's connection.
 
-## Current version — v0.18 (Android and offline preview)
+## Current version — v0.20 (Android and offline preview)
+
+- Popular and A–Z now share a flat, two-line tag register. Counts sit below the name and the slightly heavier rose chevron is aligned on the left. The entire navigation area responds to touch or keyboard focus. Favorites and More remain separate 44dp controls.
+- Blocking and unblocking are accessible from the three-dot menu; blocked tags have a visible label and cannot open results. The existing blocked-tag preferences, favorite data and search behavior are preserved.
+- A–Z has sticky section headings and the existing Jump to letter control. Alphabetic grouping preserves the provider's order and stable row keys. Automatic tag pagination detects the trailing tag keys rather than counting new heading rows, preserving lazy loading. No additional API requests or new network endpoints were introduced.
+- Build your search uses the same two-line metadata, but has no misleading navigation arrow; plus/minus remain directly available. On narrower phones and enlarged text, builder actions wrap below the tag. The tag overview and fixed search remain unchanged.
+- Android versionCode **23**; no changes to application ID, signing, permissions, credential storage, reader, media/network policy, local favorites/history formats, or backup schema. Offline HTML and mocked PC tests cover the new design and functionality. Native compilation and on-device touch/layout validation are still required.
+
+### v0.20 physical-device checklist
+
+1. Open Browse all tags on a small phone; verify left navigation chevron, name and count, touch highlight, long names, and that favorites/More do not open results.
+2. Block a tag through More, verify its blocked status and disabled navigation, then unblock it. Check favorite and blocked-tag lists remain consistent.
+3. Switch Popular/A–Z, scroll across multiple section boundaries, jump to a letter and search by prefix. Check the active letter stays pinned and the list keeps paging normally.
+4. Tap a tag, choose language and ranking, then return and check the previous tag-list position/letter. Verify Build your search has immediate +/− controls, including at small widths and enlarged text.
+5. Upgrade in place with a compatible signing certificate (export a private backup first if necessary). Confirm version 0.20, retained settings, history, favorites and blocked tags.
+
+## Retained v0.19 features
+
+- Reader uses one Initial-pass multi-touch recognizer for 1–4× pinch, double-tap, and panning; single-finger scroll and swipe remain native. While a transform is active, page gestures and position updates are gated. Separate floating Back/page-count controls replace the full-width top bar. The compact rounded bottom menu preserves page jumping, mode, zoom and direction. Neither bar permanently consumes layout space.
+- A normal gallery tap always opens Details; explicit Read/Continue (including page 1) or the long-press shortcut opens the reader. Completed galleries still offer Read again.
+- Live Details retains the exact decoded list thumbnail in a bounded, session-only memory buffer (at most 16 entries and about 12 MiB), then upgrades to the first page only after successful decoding. It no longer hides the thumbnail behind an alpha-staged cover request. Use the existing secure Coil loader for both URLs. A failed upgrade keeps the usable thumbnail; no-image failure offers retry.
+- Search has a real shared fixed header in both live and offline mode: ranking row immediately followed by direct language choices, then the collapsed active-tags summary. Language selection and sorting share filter state; direct language selection replaces previous positive language tags, and navigating back retains prior query and scroll. Tag list results can be reused after returning if the request key is unchanged.
+- Artists and groups use compact clickable wrapping links with no full-width creator card. Settings combines the duplicate connection/sync groups into **Connection & sync**; Guest mode exposes one connection action and account sync controls appear only with a saved key. Sync remains opt-in and manual.
+- New full-bleed Velvet Noir adaptive launcher icon reconstructed as scalable vectors from the approved sweeping-page design. The in-app brand mark is unchanged. VersionCode **22**, same application ID, preferences, encryption, network/media policy and backup schema.
+- Offline HTML tests and mocked PC/Python tests were run; Android gesture math tests are included for CI. No Android SDK/Gradle or physical device was available in the build environment. The cover fallback, touch arbitration and actual launcher masks still require verification on a physical device.
+
+### v0.19 physical-device regression checklist
+
+1. Before replacing a debug APK, export a backup if a different signing certificate might require uninstalling. Verify version 0.19 and existing data after install/update.
+2. Open a gallery whose thumbnail is already visible. The large thumbnail should appear immediately, then sharpen/change to the first page. On slow/offline media, retain the thumbnail; if neither image can load, show Retry rather than an unexplained black cover.
+3. Read a page, return to Details, then the gallery grid. Tap the card again: Details first, Continue restores the same saved page. Test saved page 1, completed, and long-press Read.
+4. In both Swipe and Scroll, pinch from 1× to 2–4×, pan with one finger, pinch back to 1×, and double tap. Ensure no unintended page navigation; swipe/scroll again at 1×. Tap to show floating controls; test slider, direction, mode switch and auto-hide.
+5. Tap a tag from the tag register and Favorites, use Build your search, and tap an artist/group/language from Details. Check that the ranking and languages are visible, switching rankings retains selected language, and Back restores the previous results/scroll.
+6. Open Settings > Connection & sync in Guest mode and with a saved key; verify only one connect action in Guest, account sync off until enabled, disconnect confirmation and retained local data. Verify the PIN/biometric and key-screen protection still work.
+7. Verify the new icon in the phone launcher (round and squircle masks if available), not only in the app header. Check all screens at small width and magnified text.
+
+## Retained v0.18 features
 
 - Compact Home/Search chrome, 6 dp gallery margins, flat language bar, one-row page presets on normal screens, custom range collapsed by default, and fixed Reset / Apply filters footer. Random uses the draft filters for that selection, without silently changing the displayed search state. Smaller screens and enlarged text can wrap into two rows.
 - Opening Search alone performs no catalog request. Matching loaded queries reuse the existing list; navigation cancels nonessential catalog/tag work and optional flag metadata gives way to foreground requests. The Home first page may refresh on return after 90 seconds; the existing per-client memory caches remain bounded. Shared API stages recheck their cache under a cancellable mutex. Catalog, detail, tag and CDN parsing run off the UI thread. Guest pacing, fixed HTTPS origin and account gates are unchanged.
@@ -25,7 +61,7 @@ An independent open-source Android reader prototype, built with Kotlin and Jetpa
 
 ## Retained v0.16 features
 
-- Guest mode starts with the live public catalog, using no Authorization header. Settings > API connection > Connect API key is optional. A previously saved key is restored automatically; account sync requires a key and explicit opt-in. The app does not treat a saved key as proof of authentication. Disconnect returns to Guest mode without deleting local favorites or history.
+- Guest mode starts with the live public catalog, using no Authorization header. Settings > Connection & sync > Connect API key is optional. A previously saved key is restored automatically; account sync requires a key and explicit opt-in. The app does not treat a saved key as proof of authentication. Disconnect returns to Guest mode without deleting local favorites or history.
 - Guest JSON requests are serialized with a two-second minimum interval between request starts as an initial conservative client-side policy. HTTP 401/403 are reported without bypass or credentialless fallback; HTTP 429 retains the prior cooldown. Provider limits may be lower.
 - The user received HTTP 200/application/json from three public endpoints on their own connection. This confirms HTTP status and MIME type only; JSON schema, search, tag and detail endpoints, image URLs and actual reader behavior still need device testing.
 - Artist/group links are consolidated into one compact card, with tags wrapping separately. The alphabet picker uses an A–Z grid, clear selection and a separate All letters action. The duplicate HTML ranking underline is removed.
@@ -47,9 +83,9 @@ An independent open-source Android reader prototype, built with Kotlin and Jetpa
 
 ## Retained v0.13 and earlier features
 - New large, aspect-preserving cover on the detail page, with Read and favorite directly below. Full title / pages / copyable ID, artist, group, language and tags below; typed clickable metadata, wrapping chips and back navigation to the previous detail and search position.
-- **Optional manual favorite synchronization (experimental):** Settings > Account sync > Sync favorites > Sync now. Off by default. First sync merges local and account favorites; later syncs reconcile additions and explicit removals. Locally removed items are sent only when previously synced and explicitly toggled off. Missing remote favorites are confirmed individually before local deletion. Account changes, canceled or failed requests and malformed lists show a status; previously completed account writes cannot be rolled back, so retry to reconcile. No changes to local favorites on a network failure. Very large lists can take several minutes; requests are paced to respect the documented rate limit and bounded to 400 pages/10,000 IDs.
+- **Optional manual favorite synchronization (experimental):** Settings > Connection & sync > Sync favorites > Sync now. Off by default. First sync merges local and account favorites; later syncs reconcile additions and explicit removals. Locally removed items are sent only when previously synced and explicitly toggled off. Missing remote favorites are confirmed individually before local deletion. Account changes, canceled or failed requests and malformed lists show a status; previously completed account writes cannot be rolled back, so retry to reconcile. No changes to local favorites on a network failure. Very large lists can take several minutes; requests are paced to respect the documented rate limit and bounded to 400 pages/10,000 IDs.
 - Sync uses fixed HTTPS API paths for the account ID and favorite list/check/add/remove operations, documented in the November 2026 generated client reference (https://pkg.go.dev/github.com/bitwopi/nhentai-api-client/api). No third-party backend. The API key is sent only to the official API for authentication, along with the app contact/user agent, favorite IDs when changing favorites and normal network metadata; reading history, progress and favorite tags remain local. Disconnect/forget or backup import disables sync and discards the previous sync baseline (not local favorites).
-- **Test using a disposable account before trusting live synchronization.** The upstream contract was reviewed via a generated public API client; no live account was used, so API behavior, feature flags, permissions and writes must be tested in CI/device testing. The preview's Account sync control is explicitly simulated.
+- **Test using a disposable account before trusting live synchronization.** The upstream contract was reviewed via a generated public API client; no live account was used, so API behavior, feature flags, permissions and writes must be tested in CI/device testing. The preview's Connection & sync control is explicitly simulated.
 - Compact Velvet Noir reader bottom controls, thin page slider, swipe/scroll + zoom + direction arrow aligned right; tap page to hide/show. On fresh install, swipe left for next page. Existing saved direction is respected.
 - Gallery layout 2 / 3 / 4 columns. Page count, heart and centered title strip keep their positions. Small language marker next to page count. Live list language is resolved from the documented language-tag catalog (bounded to four pages once per connection); unavailable metadata is omitted. No per-cover requests and no popularity/favorite count added.
 - One search input for titles, tags, artists or groups. Offline catalog matches all four; live sends a single provider keyword search (provider matching behavior remains unverified; typed qualifiers are still passed through). Numeric ID opens the exact gallery via the documented detail endpoint; blocked tags still apply. Filters contain Build your search and Random with active filters.
@@ -79,7 +115,7 @@ Replace OWNER/REPOSITORY with the actual public GitHub owner and repository name
 
 - Create a production keystore privately using Android Studio's Generate Signed Bundle / APK flow. Keep the keystore and its password outside the repository and back them up securely. Do not send them to anyone. This project does not generate or contain a production signing key.
 - Android Studio can sign an APK itself. If using Gradle directly, provide the four private environment variables `MANGAREADER_KEYSTORE` (absolute path), `MANGAREADER_STORE_PASSWORD`, `MANGAREADER_KEY_ALIAS`, `MANGAREADER_KEY_PASSWORD` via a secure local workflow. Do not type secrets into public scripts or commit them. A partial configuration fails; with no signing configuration Gradle's normal release output is unsigned, not debug-signed. Verify the file rather than assuming it is signed.
-- Keep applicationId `no.mangareader.app`, use the same production signing certificate and increase versionCode on each public update (v0.18 = 21). An APK signed with a debug key cannot normally upgrade in place to a release APK signed with a different key. Avoid uninstalling if it would lose data; test this before public distribution.
+- Keep applicationId `no.mangareader.app`, use the same production signing certificate and increase versionCode on each public update (v0.20 = 23). An APK signed with a debug key cannot normally upgrade in place to a release APK signed with a different key. Avoid uninstalling if it would lose data; test this before public distribution.
 - Verify the signed release with the Android SDK build-tools `apksigner verify --verbose --print-certs` and review the security release gate in SECURITY.md. Rename only the verified release APK to MangaReader.apk before attaching it to a GitHub Release.
 - GitHub's CI builds a debug test APK only, never a public signed release. Do not distribute its debug artifact as the production app.
 
@@ -164,7 +200,7 @@ The local test is a separate HTML front end using the v0.7 theme, navigation, fi
 
 ### Android live mode
 
-On first app launch, Guest mode opens automatically unless a saved key can be restored. To connect an account, open Settings > API connection > Connect API key, enter your own authorized key and optionally a project/contact URL, then tap Connect. The credential and optional contact are encrypted locally and automatically restored on subsequent launches; no repeated entry is needed. When the optional app lock is enabled, a cold start waits for unlock before restoring. The key is not synchronized or backed up by the app. Settings > API connection > Disconnect & forget API key removes the encrypted preference and its Android Keystore key and returns to Guest mode; normal Back/exit does not forget it. If the key is rejected by the provider, disconnect and enter a replacement key. Uninstalling/clearing app data or moving to another device generally requires entering the key again. If encrypted loading or saving fails, the app shows recovery instructions rather than storing plaintext. Select Offline demo in Settings > API connection to use the fictional catalog. Real covers and reader pages are fetched only during live browsing. The local gallery history and favorites store titles and returned thumbnail paths, not the key.
+On first app launch, Guest mode opens automatically unless a saved key can be restored. To connect an account, open Settings > Connection & sync > Connect API key, enter your own authorized key and optionally a project/contact URL, then tap Connect. The credential and optional contact are encrypted locally and automatically restored on subsequent launches; no repeated entry is needed. When the optional app lock is enabled, a cold start waits for unlock before restoring. The key is not synchronized or backed up by the app. Settings > Connection & sync > Disconnect & forget API key removes the encrypted preference and its Android Keystore key and returns to Guest mode; normal Back/exit does not forget it. If the key is rejected by the provider, disconnect and enter a replacement key. Uninstalling/clearing app data or moving to another device generally requires entering the key again. If encrypted loading or saving fails, the app shows recovery instructions rather than storing plaintext. Select Offline demo in Settings > Connection & sync to use the fictional catalog. Real covers and reader pages are fetched only during live browsing. The local gallery history and favorites store titles and returned thumbnail paths, not the key.
 
 ## Build on Windows / Android Studio
 
@@ -182,7 +218,7 @@ On first app launch, Guest mode opens automatically unless a saved key can be re
 
 Minimum Android 8.0 (API 26). Debug build is for testing only; optional local production signing and release configuration are outlined above. No Google Play setup.
 
-If this project is pushed into an independent GitHub repository, the included GitHub Actions workflow builds and uploads a debug APK. The user has created their repository and verified a v0.11 debug build; v0.18 needs a new CI run.
+If this project is pushed into an independent GitHub repository, the included GitHub Actions workflow builds and uploads a debug APK. The user has created their repository and verified a v0.11 debug build; v0.20 needs a new CI run.
 
 ## Validation note
 

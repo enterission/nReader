@@ -1,5 +1,12 @@
 package no.mangareader.app
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,15 +21,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,7 +39,7 @@ private val guideItems=listOf(
     Guide("★","Favorite","Save this tag in Favorite tags for quick access."),
     Guide("+","Include","Require this tag in the current search. Combine multiple tags."),
     Guide("−","Exclude","Remove titles containing this tag from the current search."),
-    Guide("⊘","Block","Hide titles with this tag from discovery and search until you unblock it.")
+    Guide("⋯","Block","Hide titles with this tag from discovery and search until you unblock it.")
 )
 @Composable internal fun TagGuide(){
     var chosen by remember{mutableIntStateOf(-1)}
@@ -51,13 +56,17 @@ private val guideItems=listOf(
 @Composable internal fun TagIndexControls(sort:TagSort,letter:String,onSort:(TagSort)->Unit,onLetter:(String)->Unit){
     var showAlphabet by remember{mutableStateOf(false)}
     Column(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-        Row(Modifier.fillMaxWidth().clip(VELVET_RADIUS).background(PANEL).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-            TagSort.entries.forEach{option->
-                val selected=option==sort
-                Box(Modifier.weight(1f).heightIn(min=44.dp).clip(VELVET_RADIUS).background(if(selected)ACTIVE else PANEL)
-                    .selectable(selected,role=Role.Tab,onClick={showAlphabet=false;onSort(option)}).padding(horizontal=8.dp,vertical=6.dp),
-                    contentAlignment=Alignment.Center){
-                    Text(option.label,fontSize=13.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Medium,color=if(selected)ACCENT else MUTED)
+        Box(Modifier.fillMaxWidth()){
+            HorizontalDivider(Modifier.align(Alignment.BottomCenter),color=LINE)
+            Row(Modifier.fillMaxWidth()){
+                TagSort.entries.forEach{option->
+                    val selected=option==sort
+                    Box(Modifier.weight(1f).heightIn(min=44.dp)
+                        .selectable(selected,role=Role.Tab,onClick={showAlphabet=false;onSort(option)}),
+                        contentAlignment=Alignment.Center){
+                        Text(option.label,fontSize=13.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Medium,color=if(selected)ACCENT else MUTED)
+                        if(selected)Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(ACCENT))
+                    }
                 }
             }
         }
@@ -87,46 +96,91 @@ private val guideItems=listOf(
     }
 }
 
-@Composable private fun TagTitleCount(count:Int){
-    Text(java.text.NumberFormat.getIntegerInstance().format(count),fontSize=11.sp,color=MUTED,
-        modifier=Modifier.widthIn(min=38.dp,max=65.dp),textAlign=androidx.compose.ui.text.style.TextAlign.End)
-}
-
-@Composable internal fun TagRegisterHeading(builder:Boolean){
-    BoxWithConstraints(Modifier.fillMaxWidth()){
-        val narrow=builder&&(maxWidth<345.dp||LocalDensity.current.fontScale>1.2f)
-        Row(Modifier.fillMaxWidth().padding(start=6.dp,end=2.dp,top=6.dp,bottom=3.dp),verticalAlignment=Alignment.CenterVertically){
-            Text("Tag",fontSize=11.sp,color=MUTED,modifier=Modifier.weight(1f))
-            Text("Titles",fontSize=11.sp,color=MUTED,modifier=Modifier.widthIn(min=38.dp,max=65.dp),
-                textAlign=androidx.compose.ui.text.style.TextAlign.End)
-            if(!narrow)Spacer(Modifier.width(if(builder)176.dp else 88.dp))
-        }
-    }
-}
-@Composable internal fun TagSectionLabel(letter:String){
-    Row(Modifier.fillMaxWidth().padding(start=6.dp,end=2.dp,top=10.dp,bottom=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+@Composable private fun TagSectionLabel(letter:String){
+    // An opaque background prevents the pinned letter from showing other rows through it.
+    Row(Modifier.fillMaxWidth().background(BG).padding(start=5.dp,end=4.dp,top=10.dp,bottom=5.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
         Text(letter,color=ACCENT,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
         HorizontalDivider(Modifier.weight(1f),color=LINE)
     }
 }
 
-@Composable internal fun TagRegisterRow(name:String,count:Int,blocked:Boolean,builder:Boolean,onOpen:()->Unit,
-    section:String?=null,kind:String?=null,actions:@Composable RowScope.()->Unit){
-    BoxWithConstraints(Modifier.fillMaxWidth()){
-        val narrow=builder&&(maxWidth<345.dp||LocalDensity.current.fontScale>1.2f)
-        Column(Modifier.fillMaxWidth()){
-            if(section!=null)TagSectionLabel(section)
-            Row(Modifier.fillMaxWidth().heightIn(min=if(narrow)36.dp else 48.dp).padding(start=6.dp,end=2.dp),verticalAlignment=Alignment.CenterVertically){
-                Text(buildAnnotatedString {append(name);if(!kind.isNullOrBlank())withStyle(SpanStyle(color=MUTED,fontSize=10.sp)){append(" · "+kind)}},color=if(blocked)MUTED else INK,fontSize=14.sp,fontWeight=FontWeight.Medium,
-                    modifier=Modifier.weight(1f).then(if(!builder&&!blocked)Modifier.clickable(role=Role.Button,onClick=onOpen) else Modifier).padding(top=8.dp,bottom=8.dp,end=4.dp))
-                TagTitleCount(count)
-                if(!narrow)actions()
-            }
-            if(narrow)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,content=actions)
-            HorizontalDivider(color=LINE)
+/** Preserve API order and stable tag keys. Alphabetical headers pin until the next section. */
+@OptIn(ExperimentalFoundationApi::class)
+internal fun <T> LazyListScope.tagRegisterItems(values:List<T>,sort:TagSort,name:(T)->String,key:(T)->String,
+    row:@Composable (T)->Unit){
+    if(sort==TagSort.POPULAR){
+        items(values,key=key){row(it)}
+    }else{
+        tagSectionRuns(values,name).forEach{(letter,section)->
+            stickyHeader(key="tag-letter-"+key(section.first())){TagSectionLabel(letter)}
+            items(section,key=key){row(it)}
         }
     }
 }
+
+@Composable private fun TagNavigationArrow(enabled:Boolean){
+    val color=if(enabled)ACCENT else MUTED.copy(alpha=.45f)
+    // 22dp with a slightly heavier, round-ended stroke, matching the approved drawing.
+    Canvas(Modifier.size(22.dp)){
+        val stroke=2.3.dp.toPx()
+        val x1=size.width*9f/24f; val x2=size.width*15f/24f
+        val y1=size.height*6f/24f; val yc=size.height/2f; val y2=size.height*18f/24f
+        drawLine(color,Offset(x1,y1),Offset(x2,yc),strokeWidth=stroke,cap=StrokeCap.Round)
+        drawLine(color,Offset(x2,yc),Offset(x1,y2),strokeWidth=stroke,cap=StrokeCap.Round)
+    }
+}
+
+@Composable internal fun TagRegisterRow(name:String,count:Int,blocked:Boolean,builder:Boolean,onOpen:()->Unit,
+    kind:String?=null,actions:@Composable RowScope.()->Unit){
+    val formattedCount=remember(count){java.text.NumberFormat.getIntegerInstance().format(count)}
+    val interaction=remember{MutableInteractionSource()}
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    BoxWithConstraints(Modifier.fillMaxWidth()){
+        val narrow=builder&&(maxWidth<345.dp||LocalDensity.current.fontScale>1.2f)
+        Column(Modifier.fillMaxWidth()){
+            Row(Modifier.fillMaxWidth().heightIn(min=if(narrow)44.dp else 56.dp),
+                verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.weight(1f).heightIn(min=if(narrow)44.dp else 56.dp)
+                    .clip(VELVET_RADIUS)
+                    .background(if((pressed||focused)&&!builder)ACTIVE else Color.Transparent)
+                    .then(if(!builder)Modifier.clickable(interactionSource=interaction,indication=null,enabled=!blocked,role=Role.Button,onClick=onOpen)else Modifier)
+                    .padding(start=4.dp,end=6.dp,top=7.dp,bottom=7.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                    if(!builder)TagNavigationArrow(!blocked)
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        Text(name,color=if(blocked)MUTED else INK,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                        Text(buildString{
+                            append(formattedCount);append(" titles")
+                            if(!kind.isNullOrBlank()){append(" · ");append(kind)}
+                            if(blocked)append(" · Blocked")
+                        },color=MUTED,fontSize=11.sp)
+                    }
+                }
+                if(!narrow)actions()
+            }
+            if(narrow)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,content=actions)
+            HorizontalDivider(color=LINE.copy(alpha=.6f))
+        }
+    }
+}
+
+/** Keep destructive tag hiding separate from the frequently used favorite/selection buttons. */
+@Composable internal fun TagOptionsMenu(name:String,blocked:Boolean,onToggleBlock:()->Unit){
+    var open by remember(name){mutableStateOf(false)}
+    Box{
+        IconButton(onClick={open=true},modifier=Modifier.size(44.dp)){
+            Icon(Icons.Outlined.MoreHoriz,"Options for $name",tint=if(blocked)ACCENT else MUTED,modifier=Modifier.size(20.dp))
+        }
+        DropdownMenu(expanded=open,onDismissRequest={open=false}){
+            DropdownMenuItem(text={Text(if(blocked)"Unblock tag" else "Block tag",color=ACCENT)},
+                leadingIcon={Icon(Icons.Outlined.Block,null,tint=ACCENT)},
+                onClick={open=false;onToggleBlock()})
+        }
+    }
+}
+
 /** Measure the exact chip widths and build complete rows; never clip a partially visible favorite. */
 internal val INCLUDE_COLOR=Color(0xFFB5D5BF)
 internal val EXCLUDE_COLOR=Color(0xFFE4ACB9)

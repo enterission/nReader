@@ -126,12 +126,12 @@ state.history=["07","01"];state.favoriteSort="read";assert.equal(ids(sortedFavor
 assert(cover(data[0]).includes('class="title-text"'));
 state.detail=null;state.settingsOpen=false;state.tab="Home";state.apiHelp=false;render();
 assert(!$("#app").innerHTML.includes("API key required"));
-state.settingsOpen=true;state.settingsSection="API connection";render();assert($("#app").innerHTML.includes("Guest mode"));
+state.settingsOpen=true;state.settingsSection="Connection & sync";render();assert($("#app").innerHTML.includes("Guest mode"));
 click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("How to connect"));assert($("#app").innerHTML.includes("does not accept real keys"));assert($("#app").innerHTML.includes("reconnects automatically"));assert($("#app").innerHTML.includes("stored") || $("#app").innerHTML.includes("stores your key encrypted"));assert(!$("#app").innerHTML.includes('type="password"'));
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.18"));
+assert($("#app").innerHTML.includes("Installed version · v0.20"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -165,14 +165,14 @@ window.scrollY=370;click({detailKind:"artist",detailValue:"A. Mori"});assert.equ
 assert.equal(ids(filter(data,state.query,state.include,state.exclude,true)),"01,07");
 closeSearch();assert.equal(state.detail,"01");assert.equal(state.tab,"Home");assert.equal(window.scrollY,370);
 click({detailKind:"group",detailValue:"Lantern Studio"});assert.equal(ids(filter(data,state.query,state.include,state.exclude,true)),"01,04,07,10");closeSearch();
-state.settingsOpen=true;state.settingsSection="Account sync";render();assert(!syncSettingsMarkup().includes("Sync now"));click({previewAccount:""});settings.syncPreview=true;render();assert($("#app").innerHTML.includes("Account sync"));click({syncPreview:""});assert($("#app").innerHTML.includes("No account data was accessed"));
+state.settingsOpen=true;state.settingsSection="Connection & sync";render();assert(!syncSettingsMarkup().includes("Sync now"));click({previewAccount:""});settings.syncPreview=true;render();assert($("#app").innerHTML.includes("Connection & sync"));click({syncPreview:""});assert($("#app").innerHTML.includes("No account data was accessed"));
 console.log("PASS: cover-first details, typed navigation, scroll restoration and offline sync preview");
 
 state.settingsOpen=false;state.detail=null;state.tab="Favorites";render();
 click({sortToggle:"favorite"});assert(favoriteSortMarkup().includes("data-sort-value"));click({sortKind:"favorite",sortValue:"pages"});assert.equal(state.favoriteSort,"pages");assert(!state.favoriteSortOpen);
 state.tab="Tags";state.browseAll=true;render();click({tagSort:"popular"});assert(tagBrowserMarkup().includes('data-tag-sort="popular"'));click({tagSort:"name"});assert.equal(state.tagSort,"name");assert(tagIndexMarkup().includes("Jump to letter"));assert(tagRowsMarkup().includes("tag-letter-section"));
 state.settingsOpen=true;state.settingsSection="Appearance";state.updateAvailable=false;render();assert(settingsMarkup().includes("mini-grid"));assert(!settingsMarkup().includes("green-dot"));assert(!settingsMarkup().includes("Auto-lock delay"));
-state.updateAvailable=true;assert(settingsMarkup().includes("green-dot"));click({settingsSection:"API connection"});click({apiHelp:""});assert($("#app").innerHTML.includes("www.nhentai.net"));assert($("#app").innerHTML.includes("Create API Key"));assert($("#app").innerHTML.includes("<strong>Settings</strong> > <strong>API connection</strong> > <strong>Connect API key</strong>"));assert(!$("#app").innerHTML.includes('type="password"'));click({apiClose:""});
+state.updateAvailable=true;assert(settingsMarkup().includes("green-dot"));click({settingsSection:"Connection & sync"});click({apiHelp:""});assert($("#app").innerHTML.includes("www.nhentai.net"));assert($("#app").innerHTML.includes("Create API Key"));assert($("#app").innerHTML.includes("<strong>Settings</strong> > <strong>Connection &amp; sync</strong> > <strong>Connect API key</strong>"));assert(!$("#app").innerHTML.includes('type="password"'));click({apiClose:""});
 assert(!settingsMarkup().includes("setup instructions included"));
 state.settingsOpen=false;state.tab="Tags";state.builderReturn=null;state.tagQuery="";state.browseAll=false;render();
 const overview=tagBrowserMarkup();assert(overview.indexOf("data-browse-tags")<overview.indexOf("data-favorite-expand")&&overview.indexOf("data-favorite-expand")<overview.indexOf("data-blocked-expand"));assert(overview.includes("tag-accordion-count"));
@@ -182,7 +182,7 @@ state.tab="Home";state.settingsOpen=false;render();
 assert($("#app").innerHTML.includes('<span class="brand-accent">n</span>Reader'));assert($("#app").innerHTML.includes('brand-logo'));assert($("#app").innerHTML.includes('Popular ·'));
 state.tab="Tags";state.browseAll=false;state.tagQuery="";render();
 assert($("#app").innerHTML.indexOf('id="tag-query"')<$("#app").innerHTML.indexOf('</header>'));assert.equal(($("#app").innerHTML.match(/id="tag-query"/g)||[]).length,1);
-click({browseTags:""});assert(state.browseAll);assert($("#app").innerHTML.includes("Browse tags"));assert(tagRowsMarkup().includes('tag-title-count'));assert(tagRowsMarkup().includes('tag-register-labels'));assert(!tagRowMarkup("fantasy").includes('class="muted"'));
+click({browseTags:""});assert(state.browseAll);assert($("#app").innerHTML.includes("Browse tags"));assert(tagRowsMarkup().includes('tag-title-count'));assert(!tagRowsMarkup().includes('tag-register-labels'));assert(!tagRowMarkup("fantasy").includes('class="muted"'));
 click({tagSort:"name"});assert(tagRowsMarkup().includes('tag-letter-section'));click({tagAlphabet:""});assert(tagIndexMarkup().indexOf('data-tag-letter="A"')<tagIndexMarkup().indexOf('data-tag-letter="All"'));click({tagLetter:"F"});assert.equal(state.tagLetter,"F");
 click({tagSort:"popular"});assert.equal(state.tagLetter,"All");assert(!tagIndexMarkup().includes("Jump to letter"));
 click({browseBack:""});assert(!state.browseAll);assert.equal(state.tagQuery,"");
@@ -213,5 +213,56 @@ click({random:""});assert.equal(state.detail,"04");assert.equal(state.max,1000);
 state.detail=null;
 console.log("PASS: v0.18 custom range disclosure and draft-filtered Random");
 console.log("PASS: v0.17 quick language filters preserve search tags and ranking");
+
+// v0.19: grid taps must lead to Details even when history already contains page 1.
+state.settingsOpen=false;state.reading=false;state.detail=null;state.tab="Favorites";settings.history=true;state.positions["01"]=0;
+render();click({open:"01"});assert.equal(state.detail,"01");assert.equal(state.reading,false);
+assert($("#app").innerHTML.includes("Continue · page 1"));
+state.positions["01"]=8;render();assert($("#app").innerHTML.includes("Continue · page 9"));
+settings.vertical=false;settings.immersive=false;settings.autoHide=false;click({read:""});assert(state.reading);assert.equal(state.page,8);
+assert($("#app").innerHTML.includes('class="reader-float back"'));assert($("#app").innerHTML.includes('class="reader-float count"'));
+assert(!$("#app").innerHTML.includes("<header>"));
+click({back:""});assert(!state.reading);assert.equal(state.detail,"01");
+state.detail=null;state.tab="Tags";state.include=["fantasy"];state.exclude=[];state.languages=[];enterSearch();render();
+const resultMarkup=$("#app").innerHTML;
+assert(resultMarkup.indexOf("search-rankings")<resultMarkup.indexOf("search-language-bar"));
+assert(resultMarkup.indexOf("search-language-bar")<resultMarkup.indexOf("active-search-tags"));
+click({searchLanguage:"japanese"});click({searchRank:"weekly"});assert.equal(state.languages.join(","),"japanese");assert.equal(state.include.join(","),"fantasy");
+state.settingsOpen=true;state.settingsSection="Connection & sync";state.previewAccount=false;render();
+assert(!settingsMarkup().includes("Account sync"));assert(!settingsMarkup().includes('data-settings-section="API connection"'));
+assert.equal((settingsMarkup().match(/data-api-help/g)||[]).length,1);assert(!settingsMarkup().includes("Sync now"));
+click({previewAccount:""});assert(settingsMarkup().includes("Sync favorites"));assert(!settingsMarkup().includes("Connect API key"));
+console.log("PASS: v0.19 Details before reading, floating reader controls, tag results language ranking, single connection menu");
+
+
+// v0.20: no table columns; a single tag navigation action contains both the chevron and count.
+state.settingsOpen=false;state.reading=false;state.detail=null;state.tab="Tags";state.builderReturn=null;state.browseAll=true;
+state.tagQuery="";state.tagLetter="All";state.tagSort="popular";state.tagLimit=allTags.length;state.tagMenu=null;state.blockedTags=[];state.favoriteTags=["fantasy"];render();
+const tagMarkup20=tagRowMarkup("fantasy");
+assert(tagMarkup20.includes('class="tag-main tag-name-button"'));
+assert(tagMarkup20.indexOf('tag-navigation-arrow')<tagMarkup20.indexOf('<strong>fantasy</strong>'));
+assert(tagMarkup20.indexOf('tag-title-count')<tagMarkup20.indexOf('data-tag-star'));
+assert(tagMarkup20.includes('stroke-width="2.3"'));
+assert(tagMarkup20.includes('data-tag-options="fantasy"'));
+assert(!tagMarkup20.includes('data-block=')&&!tagMarkup20.includes('data-tag-block-action'));
+assert(!tagRowsMarkup().includes("tag-register-labels"));
+click({tagOptions:"fantasy"});assert.equal(state.tagMenu,"fantasy");assert(tagRowMarkup("fantasy").includes('data-tag-block-action="fantasy"'));
+click({tagBlockAction:"fantasy"});assert(state.blockedTags.includes("fantasy"));assert.equal(state.tagMenu,null);
+assert(tagRowMarkup("fantasy").includes("Blocked"));assert(tagRowMarkup("fantasy").includes("disabled"));assert(state.favoriteTags.includes("fantasy"));
+click({filter:"fantasy"});assert.equal(state.tab,"Tags"); // blocked cannot open
+click({tagOptions:"fantasy"});assert(tagRowMarkup("fantasy").includes("Unblock tag"));click({tagBlockAction:"fantasy"});assert(!state.blockedTags.includes("fantasy"));assert(state.favoriteTags.includes("fantasy"));
+click({tagStar:"fantasy"});assert(!state.favoriteTags.includes("fantasy"));click({tagStar:"fantasy"});assert(state.favoriteTags.includes("fantasy"));
+click({tagSort:"name"});assert(tagRowsMarkup().includes("tag-letter-section"));assert(tagRowMarkup("fantasy").includes("tag-navigation-arrow"));
+click({tagAlphabet:""});click({tagLetter:"F"});assert(matchingTags().every(t=>t[0].toUpperCase()==="F"));
+window.scrollY=245;click({filter:"fantasy"});assert.equal(state.tab,"Search");assert.deepEqual(state.include,["fantasy"]);closeSearch();
+assert.equal(state.tab,"Tags");assert.equal(state.tagLetter,"F");assert.equal(state.tagSort,"name");assert.equal(window.scrollY,245);
+state.tab="Search";state.query="";state.include=[];state.exclude=[];state.blockedTags=[];openBuilder();state.browseAll=true;
+const builderRow20=tagRowMarkup("fantasy");assert(builderRow20.includes('data-include="fantasy"'));assert(builderRow20.includes('data-exclude="fantasy"'));
+assert(!builderRow20.includes("tag-navigation-arrow")&&!builderRow20.includes('data-filter="fantasy"'));
+click({include:"fantasy"});assert(state.include.includes("fantasy"));click({exclude:"fantasy"});assert(!state.include.includes("fantasy"));assert(state.exclude.includes("fantasy"));
+click({tagOptions:"fantasy"});click({tagBlockAction:"fantasy"});assert(!state.exclude.includes("fantasy"));assert(state.blockedTags.includes("fantasy"));
+click({tagOptions:"fantasy"});click({tagBlockAction:"fantasy"});assert(!state.blockedTags.includes("fantasy"));
+click({showResults:""});assert.equal(state.tab,"Search");
+console.log("PASS: v0.20 tag navigation, two-line metadata, separate options, favorites, block/unblock, A–Z return position and builder controls");
 
 `,ctx)

@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.20 — Velvet Noir tag register
+
+- Flat two-line tag navigation in Popular and A–Z, left-aligned rose chevron, full navigation hit area, touch feedback and separate favorite/options controls.
+- Move block/unblock to contextual More menu; blocked rows are clearly marked and cannot open a search. Keep existing favorite and block storage.
+- Flat sorting tabs, sticky alphabetical headings, original jump-to-letter and fixed tag search; preserve API order and use real trailing tag keys for lazy pagination.
+- Build your search retains visible include/exclude actions and wraps on narrow screens.
+- VersionCode 23. Offline and mock regression tests pass; native CI and physical-device checks remain pending. No reader, security, credential or API changes.
+
+## v0.19 — Reader stability and polish
+
+- Replace competing tap/transform pointer handlers with one recognizer for pinch, double-tap and zoomed panning in both reading modes; add pure transform math regression tests.
+- Replace full-width reader header with floating Back and page-counter badges, and compact the bottom controls. Tap a gallery to open Details; Continue is explicit, including saved page 1.
+- Retain the exact decoded list thumbnail in bounded session memory and display it until the first reader page has successfully decoded. Failed upgrades do not hide the thumbnail.
+- Always place search ranking and language controls together in the fixed Search header, including tag-origin results. Keep current query and ranking when choosing a language. Reuse unchanged tag results on return.
+- Compact clickable creator links, one Connection & sync section with Guest/account-specific actions, and the approved full-bleed adaptive launcher icon; keep in-app mark.
+- VersionCode 22. Preserve saved data, network and credential protection. HTML and mocked tests pass; CI/native device verification remains required.
+
 ## v0.18 — Velvet Noir refinement and responsiveness
 
 - Compact masthead, unified Search bar, flat language and page presets, collapsible custom range, compact filter footer and gallery gaps; Random uses current draft filters.

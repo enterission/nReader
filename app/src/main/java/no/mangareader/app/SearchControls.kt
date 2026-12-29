@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.sp
                         val active=if(id=="all")selected.isEmpty() else id in selected
                         val label=if(short)when(id){"english"->"EN";"japanese"->"JP";"chinese"->"CN";else->name}else name
                         Box(Modifier.weight(if(id=="all"&&!wrap).72f else 1f).heightIn(min=44.dp)
-                            .selectable(selected=active,role=if(multiple)Role.Checkbox else Role.RadioButton,onClick={if(toggleActive||!active)onSelect(toggleLanguage(selected,id,multiple))})
+                            .selectable(selected=active,role=if(multiple)Role.Checkbox else Role.RadioButton,onClick={if(toggleActive||!active)onSelect(toggleLanguage(selected,id,multiple)) else onSelect(selected)})
                             .semantics{contentDescription=name},contentAlignment=Alignment.Center){
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
                                 if(active)Box(Modifier.size(5.dp).clip(RoundedCornerShape(50)).background(ACCENT))
@@ -73,6 +73,14 @@ import androidx.compose.ui.unit.sp
     }
 }
 @Composable internal fun SearchRankingTabs(sort:Feed,onSort:(Feed)->Unit)=EditorialFeeds(sort,onSort)
+
+@Composable internal fun SearchResultsControls(sort:Feed,languages:Set<String>,onSort:(Feed)->Unit,onLanguage:(Set<String>)->Unit){
+    Column(Modifier.fillMaxWidth()){
+        SearchRankingTabs(sort,onSort)
+        SearchLanguageBar(languages,onLanguage)
+        HorizontalDivider(color=LINE)
+    }
+}
 @Composable internal fun FavoriteSortBar(mode:FavoriteSort,count:Int,onChange:(FavoriteSort)->Unit){
     Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Text("$count favorites",color=MUTED,fontSize=12.sp,modifier=Modifier.weight(1f))
