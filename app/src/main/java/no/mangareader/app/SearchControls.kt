@@ -125,11 +125,24 @@ import androidx.compose.ui.unit.sp
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clickable(role=Role.Button){customOpen=!customOpen},verticalAlignment=Alignment.CenterVertically){
-                        Text("Custom range",color=if(custom)ACCENT else MUTED,fontSize=12.sp)
-                        if(custom&&valid)Text("  $a–$b pages",color=ACCENT,fontSize=11.sp)
-                        Spacer(Modifier.weight(1f))
-                        Icon(if(customOpen)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,if(customOpen)"Collapse custom range" else "Expand custom range",tint=MUTED,modifier=Modifier.size(19.dp))
+                    val customLabel=if(custom&&valid&&!customOpen)"$a–$b pages" else "Custom range"
+                    BoxWithConstraints(Modifier.fillMaxWidth()){
+                        val stacked=maxWidth<270.dp||LocalDensity.current.fontScale>1.3f
+                        val customAction:@Composable (Modifier)->Unit={modifier->
+                            CompactFilterAction(customLabel,Icons.Outlined.Tune,{customOpen=!customOpen},
+                                modifier,active=custom||customOpen,trailing=if(customOpen)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore)
+                        }
+                        val randomAction:@Composable (Modifier)->Unit={modifier->
+                            if(onRandom!=null)CompactFilterAction("Random manga",Icons.Outlined.Casino,{if(valid)onRandom(draft())},
+                                modifier,enabled=randomEnabled&&valid)
+                        }
+                        if(stacked||onRandom==null)Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            customAction(Modifier.fillMaxWidth())
+                            randomAction(Modifier.fillMaxWidth())
+                        }else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            customAction(Modifier.weight(1f))
+                            randomAction(Modifier.weight(1f))
+                        }
                     }
                     if(customOpen){
                         Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
@@ -142,7 +155,6 @@ import androidx.compose.ui.unit.sp
                     if(!valid)Text("Enter a valid range from 0 to 1000.",color=ACCENT,fontSize=12.sp)
                     HorizontalDivider(color=LINE)
                     VelvetSwitch("Hide completed",hide){hide=it}
-                    if(onRandom!=null)FlatFilterAction("Random manga",Icons.Outlined.Casino,{if(valid)onRandom(draft())},randomEnabled&&valid)
                 }
                 HorizontalDivider(color=LINE)
                 Row(Modifier.padding(top=5.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
@@ -151,6 +163,18 @@ import androidx.compose.ui.unit.sp
                 }
             }
         }
+    }
+}
+@Composable private fun CompactFilterAction(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,onClick:()->Unit,
+    modifier:Modifier,enabled:Boolean=true,active:Boolean=false,trailing:androidx.compose.ui.graphics.vector.ImageVector?=null){
+    Row(modifier.heightIn(min=44.dp).clip(VELVET_RADIUS).background(if(active)ACTIVE else PANEL)
+        .border(1.dp,if(active)ACCENT else VELVET_BORDER,VELVET_RADIUS)
+        .clickable(enabled=enabled,role=Role.Button,onClick=onClick).padding(horizontal=6.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
+        Icon(icon,null,tint=if(enabled)ACCENT else MUTED,modifier=Modifier.size(16.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(label,color=if(enabled)ACCENT else MUTED,fontSize=12.sp,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,fill=false))
+        if(trailing!=null)Icon(trailing,null,tint=MUTED,modifier=Modifier.size(16.dp))
     }
 }
 @Composable private fun FlatFilterAction(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,onClick:()->Unit,enabled:Boolean=true){

@@ -1,8 +1,19 @@
-# nReader — v0.22
+# nReader — v0.23
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Guest mode is the default when no personal API key is stored; public access depends on the provider and the user's connection.
 
-## Current version — v0.22 (Android and offline preview)
+## Current version — v0.23 (Android and offline preview)
+
+- Security & Performance release candidate. Custom range and Random manga share a compact 44 dp action row and wrap on narrow displays or enlarged text. Custom fields expand only on request; Advanced search is unchanged.
+- The actual launcher icon stays on the lock screen. Unlock moves toward the lower part of the usable display, with scrollable fallback for compact/landscape layouts. Creator labels and first text lines use matching alignment.
+- A reader-mode handoff creates fresh viewport states from the selected page and rejects old-generation callbacks. Page slider, arrows and persisted position use the same active state; bottom padding after the last scroll page allows it to align at the top. No gaps are added between pages. Pinch/double-tap and page fitting are retained.
+- Image transport limits new successful bodies to 32 MiB, rejects explicit HTML/JSON content types, and inspects common PNG/JPEG/GIF/WebP headers (24,000 px side maximum, 120 MP area maximum; JPEG metadata capped at 512 KiB). These are conservative safety limits, not comprehensive image validation. Unknown formats use the transfer cap and Coil's existing sampled decoder. Existing disk entries are not revalidated by the HTTP interceptor.
+- App-private Coil cache is explicitly bounded (128 MiB disk, 18% heap memory cache); small cover previews stay bounded separately. Image requests are removed from composition/cancelled when locked/backgrounded. Active pages start immediately; existing adjacent Swipe pages get a short 180 ms delay. No new API calls, additional prefetch radius, or automatic account writes. Explicit account sync can finish as before.
+- Duplicate catalog/tag IDs are removed, invalid catalog rows skipped with an explicit error if none usable (strict details and account-favorite paths), page counts bounded, and language metadata failures have a 60 second cooldown. 429 waiting uses monotonic time. Large result lists retain ordering; no favorites/history are truncated or migrated.
+- CI uses verified SHA-pinned actions and Gradle 8.9 distribution checksum, dependency reports, optional candidate dependency verification metadata and optional unsigned shrunk APK comparison. See [RELEASE-v0.23.md](RELEASE-v0.23.md). No production signing key or verified dependency lockfile is fabricated.
+- VersionCode **26**, original application ID, encrypted key storage, preferences, backup format, permissions and update policy retained. For you is deliberately deferred to v0.24. No public repository or release is created. Offline/mock tests and source checks only; Android CI and actual device/API behavior remain to be verified.
+
+## v0.22 (Android and offline preview)
 
 - Today uses the same paginated search ranking endpoint as the other popularity feeds. Actual upstream pagination must be confirmed on a phone.
 - Advanced search replaces Build your search and remains inside Filters. Tapping tag names includes/toggles them; minus excludes, favorite is right-aligned, and block/unblock remains in the ordinary Tags register. Included/excluded rows are tinted and selections collapse by default. No extra search toolbar or menu is introduced. An Edit action appears only on the existing Active tags row.
@@ -133,7 +144,7 @@ Replace OWNER/REPOSITORY with the actual public GitHub owner and repository name
 
 - Create a production keystore privately using Android Studio's Generate Signed Bundle / APK flow. Keep the keystore and its password outside the repository and back them up securely. Do not send them to anyone. This project does not generate or contain a production signing key.
 - Android Studio can sign an APK itself. If using Gradle directly, provide the four private environment variables `MANGAREADER_KEYSTORE` (absolute path), `MANGAREADER_STORE_PASSWORD`, `MANGAREADER_KEY_ALIAS`, `MANGAREADER_KEY_PASSWORD` via a secure local workflow. Do not type secrets into public scripts or commit them. A partial configuration fails; with no signing configuration Gradle's normal release output is unsigned, not debug-signed. Verify the file rather than assuming it is signed.
-- Keep applicationId `no.mangareader.app`, use the same production signing certificate and increase versionCode on each public update (v0.22 = 25). An APK signed with a debug key cannot normally upgrade in place to a release APK signed with a different key. Avoid uninstalling if it would lose data; test this before public distribution.
+- Keep applicationId `no.mangareader.app`, use the same production signing certificate and increase versionCode on each public update (v0.23 = 26). An APK signed with a debug key cannot normally upgrade in place to a release APK signed with a different key. Avoid uninstalling if it would lose data; test this before public distribution.
 - Verify the signed release with the Android SDK build-tools `apksigner verify --verbose --print-certs` and review the security release gate in SECURITY.md. Rename only the verified release APK to MangaReader.apk before attaching it to a GitHub Release.
 - GitHub's CI builds a debug test APK only, never a public signed release. Do not distribute its debug artifact as the production app.
 

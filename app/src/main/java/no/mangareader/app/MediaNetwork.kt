@@ -3,12 +3,45 @@ package no.mangareader.app
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.memory.MemoryCache
+import coil.disk.DiskCache
+import androidx.compose.runtime.staticCompositionLocalOf
+import okhttp3.Dispatcher
+import okhttp3.ResponseBody
+import okhttp3.MediaType
+import okio.Buffer
+import okio.BufferedSource
+import okio.ForwardingSource
+import okio.buffer
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import java.io.IOException
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+
+/** Image composables leave the pipeline when the activity is hidden or locked. */
+internal val LocalMediaActive=staticCompositionLocalOf{true}
+
+/** Limit decoded HTTP transfer bytes even with chunked/gzip HTTP responses. */
+internal const val MAX_MEDIA_BYTES=32L*1024*1024
+internal class LimitedMediaBody(private val upstream:ResponseBody,private val limit:Long=MAX_MEDIA_BYTES):ResponseBody(){
+    init{require(limit>0)}
+    private val stream:BufferedSource=object:ForwardingSource(upstream.source()){
+        private var consumed=0L
+        override fun read(sink:Buffer,byteCount:Long):Long{
+            // Request at most one byte beyond the cap so the boundary is exact.
+            val n=super.read(sink,minOf(byteCount,limit-consumed+1L))
+            if(n>0){consumed+=n;if(consumed>limit)throw IOException("Image exceeds size limit.")}
+            return n
+        }
+    }.buffer()
+    override fun contentType():MediaType?=upstream.contentType()
+    override fun contentLength():Long=upstream.contentLength()
+    override fun source():BufferedSource=stream
+}
+internal fun allowedMediaType(value:MediaType?):Boolean =
+    value==null||value.type=="image"||(value.type=="application"&&value.subtype=="octet-stream")
 
 /** Reject local, private and obvious special-use addresses; no DNS queries in policy tests. */
 internal object MediaAddressPolicy {
@@ -43,8 +76,13 @@ internal object MediaAddressPolicy {
 
 class ReaderApplication: Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        // Use the existing app-private Coil directory (no second disk cache).
+        // Keep the heap budget conservative alongside the small cover buffer.
+        .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.18).build() }
+        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(128L*1024*1024).build() }
         .okHttpClient {
             OkHttpClient.Builder()
+                .dispatcher(Dispatcher().apply{maxRequests=6;maxRequestsPerHost=4})
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .callTimeout(40, TimeUnit.SECONDS)
@@ -62,7 +100,19 @@ class ReaderApplication: Application(), ImageLoaderFactory {
                         request.url.username.isNotEmpty() || request.url.password.isNotEmpty())
                         throw IOException("Invalid media origin.")
                     // Media requests never need the account's API Authorization or cookies.
-                    chain.proceed(request.newBuilder().removeHeader("Authorization").removeHeader("Cookie").build())
+                    val response=chain.proceed(request.newBuilder().removeHeader("Authorization").removeHeader("Cookie").build())
+                    val body=response.body
+                    if(!response.isSuccessful||body==null)return@addInterceptor response
+                    if(body.contentLength()>MAX_MEDIA_BYTES||!allowedMediaType(body.contentType())){
+                        response.close()
+                        throw IOException("Invalid or oversized image response.")
+                    }
+                    val limited=LimitedMediaBody(body)
+                    try{
+                        // Peek common image dimensions before handing off to Coil.
+                        MediaHeaderPolicy.validate(limited.source())
+                        response.newBuilder().body(limited).build()
+                    }catch(e:IOException){response.close();throw e}
                 }
                 .build()
         }

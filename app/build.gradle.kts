@@ -17,6 +17,14 @@ val hasReleaseSigning = signingVars.values.all { !it.isNullOrBlank() }
 require(hasReleaseSigning || signingVars.values.all { it.isNullOrBlank() }) {
     "Incomplete release signing configuration; supply all four MANGAREADER signing variables or none."
 }
+// Compare a shrunk release only after native compile and device tests.
+val shrinkRelease = providers.gradleProperty("nReaderShrinkRelease").orElse("false").get().toBooleanStrict()
+if (hasReleaseSigning) {
+    val privateStore = file(signingVars.getValue("MANGAREADER_KEYSTORE")!!).canonicalFile
+    require(privateStore.isFile && !privateStore.toPath().startsWith(rootProject.projectDir.canonicalFile.toPath())) {
+        "Production signing keystore must be an existing file outside the source repository."
+    }
+}
 android {
     namespace = "no.mangareader.app"
     compileSdk = 35
@@ -24,8 +32,8 @@ android {
         applicationId = "no.mangareader.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 25
-        versionName = "0.22"
+        versionCode = 26
+        versionName = "0.23"
         buildConfigField("String", "UPDATE_REPOSITORY", "\"$updateRepository\"")
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -41,6 +49,9 @@ android {
     }
     buildTypes {
         getByName("release") {
+            isMinifyEnabled = shrinkRelease
+            isShrinkResources = shrinkRelease
+            if (shrinkRelease) proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("publicRelease")
         }
     }

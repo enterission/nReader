@@ -130,7 +130,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.22"));
+assert($("#app").innerHTML.includes("Installed version · v0.23"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -298,4 +298,19 @@ assert.equal(relatedLayout(5,2).count,4);assert.equal(relatedLayout(6,2).count,6
 state.settingsOpen=false;state.detail=null;state.tab="Home";state.feed="today";state.blockedTags=[];state.limit=6;render();assert(grid(data).includes("data-more"));loadMore();assert(state.limit>6);
 settings.vertical=true;state.settingsSection="Reader";assert(!settingsMarkup().includes("Swipe direction"));settings.vertical=false;assert(settingsMarkup().includes("Swipe direction"));
 console.log("PASS: v0.22 compact Advanced search, row toggles, filter transaction, related layouts, Today preview and Swipe-only direction");
+
+// v0.23: paired filter actions, lower unlock, and nonzero page handoff.
+state.tab="Search";state.detail=null;state.reading=false;state.filtersOpen=true;state.settingsOpen=false;
+render();const sheet=filterMarkup();const pair=sheet.match(/<div class="filter-side-actions">([\s\S]*?)<\/div>/)[1];
+assert(pair.includes("data-custom-range"));assert(pair.includes("data-random"));
+assert.equal((sheet.match(/data-random/g)||[]).length,1);assert(sheet.includes('id="custom-range-fields" hidden'));
+$("#min-pages").value="8";$("#max-pages").value="30";$("#custom-range-fields").hidden=true;syncFilterButtons();setCustomOpen(true);
+assert.equal($("#custom-label").textContent,"Custom range");setCustomOpen(false);assert.equal($("#custom-label").textContent,"8–30 pages");
+state.filtersOpen=false;state.tab="Home";state.detail="01";state.positions["01"]=8;settings.vertical=false;settings.history=true;beginReading();
+assert.equal(state.page,8);click({mode:"scroll"});assert(state.vertical);assert.equal(state.page,8);assert($( "#app").innerHTML.includes('id="slider-count">9 /'));
+click({jump:"13"});assert.equal(state.page,13);click({mode:"swipe"});assert(!state.vertical);assert.equal(state.page,13);assert.equal(state.positions["01"],13);
+click({mode:"scroll"});click({mode:"swipe"});assert.equal(state.page,13);
+click({back:""});state.settingsOpen=true;state.settingsSection="Privacy";render();click({previewLock:""});
+assert(lockMarkup().includes('class="lock-brand"'));assert(lockMarkup().includes('class="lock-actions"'));assert(!lockMarkup().includes("For you"));
+console.log("PASS: v0.23 paired filter actions, lower unlock and nonzero reader mode handoff (preview state)");
 `,ctx)

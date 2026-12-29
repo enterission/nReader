@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.23 — Security & Performance
+
+- Paired Custom range / Random manga, lower Unlock, aligned Artist and Group labels. Advanced search unchanged.
+- Preserve page and reject stale viewport events on Swipe/Scroll transition. Final scroll-page alignment, slider/arrow handoff and preview tests.
+- Bounded HTTP image streams, common raster header checks, explicit Coil cache sizes and foreground/unlock request gating. Prioritize the active Swipe page without expanding adjacent prefetch.
+- Harden gallery/tag parsing, retain unique page ordering and avoid repeated optional language requests.
+- Pin CI actions, check official Gradle distribution SHA-256, export dependency reports, prepare verification metadata for review and optionally compare a shrunk unsigned release. No automatic signing or public publishing.
+- Android versionCode 26; no preference, backup, API origin or account migration. For you deferred to v0.24. Native CI, real API/device tests and production gates remain pending.
+
 ## v0.22 — Compact Advanced search and release candidate
 
 - Paginated Today through the ranked search endpoint; provider support still requires live testing.

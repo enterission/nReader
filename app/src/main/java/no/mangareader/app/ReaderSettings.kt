@@ -86,6 +86,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     var authError by remember{mutableStateOf("")}
     var prompting by remember{mutableStateOf(false)}
     var foregroundEntry by remember{mutableIntStateOf(0)}
+    var foreground by remember{mutableStateOf(true)}
     fun unlock(){
         if(activity==null || prompting)return
         if(BiometricManager.from(ctx).canAuthenticate(authenticators)!=BiometricManager.BIOMETRIC_SUCCESS){authError="Set up a screen lock or biometric in Android settings.";return}
@@ -102,9 +103,9 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
         var stoppedAt:Long?=null
         val observer=LifecycleEventObserver{_,event->
             when(event){
-                Lifecycle.Event.ON_STOP -> stoppedAt=SystemClock.elapsedRealtime()
+                Lifecycle.Event.ON_STOP -> {foreground=false;stoppedAt=SystemClock.elapsedRealtime()}
                 Lifecycle.Event.ON_START -> {
-                    foregroundEntry++
+                    foreground=true;foregroundEntry++
                     val away=stoppedAt
                     stoppedAt=null
                     if(settings.deviceLock && away!=null && lockAfterAbsence(away,SystemClock.elapsedRealtime(),settings.lockDelay)){
@@ -122,21 +123,27 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
         if(credentialScreen||(locked&&settings.deviceLock))activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
-    LaunchedEffect(settings.autoUpdates,locked,settings.deviceLock,foregroundEntry){
-        if(settings.autoUpdates && (!locked || !settings.deviceLock)){delay(8000);updates.check(automatic=true)}
+    LaunchedEffect(settings.autoUpdates,locked,settings.deviceLock,foregroundEntry,foreground){
+        if(foreground&&settings.autoUpdates && (!locked || !settings.deviceLock)){delay(8000);updates.check(automatic=true)}
     }
     CompositionLocalProvider(LocalReaderSettings provides settings, LocalAppUpdates provides updates){
         // Retain the active session in memory but remove the reader's visual/accessibility
         // content while the full-screen authentication dialog is active.
         val hideReader=locked && settings.deviceLock
         val privacyModifier=if(hideReader) Modifier.alpha(0f).clearAndSetSemantics{} else Modifier
-        Box(Modifier.fillMaxSize().then(privacyModifier)){
-            AppContent(onCredentialScreenChanged={credentialScreen=it;if(it)activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)},allowRestore=!hideReader)
+        CompositionLocalProvider(LocalMediaActive provides (foreground&&!hideReader)){
+            Box(Modifier.fillMaxSize().then(privacyModifier)){
+                AppContent(onCredentialScreenChanged={credentialScreen=it;if(it)activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)},allowRestore=!hideReader)
+            }
         }
         if(hideReader){
             Dialog(onDismissRequest={},properties=DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false,usePlatformDefaultWidth=false,decorFitsSystemWindows=false,securePolicy=SecureFlagPolicy.SecureOn)){
                 Surface(color=BG,modifier=Modifier.fillMaxSize()){
-                    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(26.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+                    BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal=26.dp,vertical=16.dp)){
+                        val roomy=maxHeight>=480.dp&&LocalDensity.current.fontScale<=1.3f
+                        val safeHeight=maxHeight
+                        Column(if(roomy)Modifier.fillMaxSize() else Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
+                        if(roomy)Spacer(Modifier.weight(.9f)) else Spacer(Modifier.height(14.dp))
                         val appIcon=remember(ctx){
                             ContextCompat.getDrawable(ctx,R.mipmap.ic_launcher)?.let{drawable->
                                 val bitmap=android.graphics.Bitmap.createBitmap(216,216,android.graphics.Bitmap.Config.ARGB_8888)
@@ -148,12 +155,15 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                         if(appIcon!=null)Image(appIcon,contentDescription=null,modifier=Modifier.size(76.dp).clip(RoundedCornerShape(19.dp)))
                         Spacer(Modifier.height(16.dp))
                         Text("nReader",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                        Text("App locked",color=MUTED,modifier=Modifier.padding(top=8.dp,bottom=20.dp))
+                        Text("App locked",color=MUTED,modifier=Modifier.padding(top=8.dp,bottom=12.dp))
+                        if(roomy)Spacer(Modifier.weight(1.1f)) else Spacer(Modifier.height(20.dp))
                         Button(onClick={unlock()},enabled=!prompting,shape=RoundedCornerShape(8.dp),modifier=Modifier.widthIn(max=310.dp).fillMaxWidth().heightIn(min=58.dp)){
                             Icon(Icons.Outlined.Fingerprint,null,modifier=Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text("Unlock",fontWeight=FontWeight.SemiBold)
                         }
                         Text("Use your biometrics or device PIN",color=MUTED,fontSize=12.sp,modifier=Modifier.padding(top=12.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                         if(authError.isNotBlank())Text(authError,color=ACCENT,modifier=Modifier.padding(top=10.dp))
+                        if(roomy)Spacer(Modifier.height(safeHeight*.10f))
+                        }
                     }
                 }
             }

@@ -108,7 +108,7 @@ import org.json.JSONObject
     } else if(!showCredentialForm && demo) ReaderApp(DemoSource,onConnectApi={showCredentialForm=true},onReturnLive={demo=false})
     else if(!showCredentialForm && api!=null) {
         androidx.compose.runtime.key(api){
-            LiveReaderApp(api,disconnect={forget()},connect={showCredentialForm=true},offlineDemo={demo=true},connectionNote=note,networkEnabled=allowRestore)
+            LiveReaderApp(api,disconnect={forget()},connect={showCredentialForm=true},offlineDemo={demo=true},connectionNote=note,networkEnabled=allowRestore&&LocalMediaActive.current)
         }
     } else Surface(color=BG,modifier=Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()){
@@ -530,7 +530,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
             val visible=result.items.filter{g->g.tagIds.none{id->blockedTags.any{it.id==id}}}
             val resolvedCdn=api.cdnConfig()
             currentCoroutineContext().ensureActive()
-            cdn=resolvedCdn;homeGalleries=if(requestedPage==1)visible else (homeGalleries+visible).distinctBy{it.id}
+            cdn=resolvedCdn;homeGalleries=if(requestedPage==1)visible else mergePagedRows(homeGalleries,visible){it.id}
             homeLoadedKey=requestKey;homeLoadedPage=requestedPage;homeLoadedRefresh=homeRefresh;homeLoadedAt=android.os.SystemClock.elapsedRealtime();homeTotalPages=result.numPages
             if(settings.autoUpdates)updates.check(automatic=true)
         }catch(e:CancellationException){throw e}catch(e:Exception){homeError=(e as? ApiException)?.message?: "Could not load catalog. Check your connection."}
@@ -551,7 +551,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
             val visible=result.items.filter{g->g.tagIds.none{id->blockedTags.any{it.id==id}}}
             val resolvedCdn=api.cdnConfig()
             currentCoroutineContext().ensureActive()
-            cdn=resolvedCdn;galleries=if(requestedPage==1)visible else (galleries+visible).distinctBy{it.id}
+            cdn=resolvedCdn;galleries=if(requestedPage==1)visible else mergePagedRows(galleries,visible){it.id}
             searchLoadedKey=requestKey;searchLoadedPage=requestedPage;searchLoadedRefresh=refresh;totalPages=result.numPages
         }catch(e:CancellationException){throw e}catch(e:Exception){error=(e as? ApiException)?.message?: "Could not load catalog. Check your connection."}
         finally{loading=false}
@@ -578,7 +578,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         if(tagPage==1){loadedTagsKey=null;tags=emptyList();tagTotalPages=1;tagPrefixLimited=false}
         try{
             val result=api.tags(tagSubmitted,tagSort,tagPage)
-            tags=if(tagPage==1)result.items else (tags+result.items).distinctBy{it.id}
+            tags=if(tagPage==1)result.items else mergePagedRows(tags,result.items){it.id}
             tagTotalPages=result.numPages;tagPrefixLimited=result.prefixLimited;loadedTagsKey=requestKey
         }catch(e:CancellationException){throw e}catch(e:Exception){tagsError=(e as? ApiException)?.message?: "Could not load tags."}
         finally{tagsLoading=false}
@@ -681,7 +681,9 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                     val busy=if(home)homeLoading else loading
                     val currentPage=if(home)homePage else page
                     val lastPage=if(home)homeTotalPages else totalPages
-                    val visible=if(home)items else items.filter{g->g.pages in filters.min..filters.max&&(!filters.hideCompleted||!g.completed(positions))}
+                    val visible by remember(home,items,filters){derivedStateOf{
+                        if(home)items else items.filter{g->g.pages in filters.min..filters.max&&(!filters.hideCompleted||!g.completed(positions))}
+                    }}
                     val withFlags=remember(visible,languageNames){visible.map{it.withLanguage()}}
                     val more:()->Unit={if(home){if(!homeLoading){homeLoading=true;homePage++}}else if(!loading){loading=true;page++}}
                     if(!home&&!searchArmed)Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("Enter a search or choose filters",color=MUTED,fontSize=13.sp)}

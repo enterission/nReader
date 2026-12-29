@@ -101,18 +101,20 @@ class LiveApi(private val key: String? = null, contact: String = "") {
     private val relatedMutex=Mutex()
     private val tagCache=SessionCache<TagKey,ApiTagPage>(12,120_000L)
     private val languageCache=SessionCache<Unit,Map<Long,String>>(1,15*60_000L)
+    private val languageMutex=Mutex()
+    private var languageRetryAfter=0L
     internal fun invalidateCatalog(){catalogCache.clear();tagCache.clear()}
     private suspend fun request(path: String, params: Map<String,String> = emptyMap(), body: JSONObject? = null, auth: Boolean = true, method:String = if(body!=null) "POST" else "GET"): String {
         if(hasApiKey)return performRequest(path,params,body,auth,method)
         return guestMutex.withLock {
-            if(System.currentTimeMillis()<backoff.get())throw ApiException("Rate limit reached. Wait before trying again.")
+            if(SystemClock.elapsedRealtime()<backoff.get())throw ApiException("Rate limit reached. Wait before trying again.")
             lastGuestRequest?.let{delay((2000L-(SystemClock.elapsedRealtime()-it)).coerceAtLeast(0))}
             lastGuestRequest=SystemClock.elapsedRealtime()
             performRequest(path,params,body,auth,method)
         }
     }
     private suspend fun performRequest(path:String,params:Map<String,String>,body:JSONObject?,auth:Boolean,method:String):String {
-        if(System.currentTimeMillis()<backoff.get())throw ApiException("Rate limit reached. Wait before trying again.")
+        if(SystemClock.elapsedRealtime()<backoff.get())throw ApiException("Rate limit reached. Wait before trying again.")
         val query=params.entries.joinToString("&"){URLEncoder.encode(it.key,"UTF-8")+"="+URLEncoder.encode(it.value,"UTF-8")}
         val requestBuilder=Request.Builder().url("https://nhentai.net"+path+(if(query.isNotEmpty())"?$query" else ""))
             .header("Accept","application/json").header("User-Agent",userAgent)
@@ -136,7 +138,7 @@ class LiveApi(private val key: String? = null, contact: String = "") {
                             val status=reply.code
                             if(status==429){
                                 val wait=(reply.header("Retry-After")?.toLongOrNull()?:60).coerceIn(30,3600)
-                                backoff.set(System.currentTimeMillis()+wait*1000)
+                                backoff.set(SystemClock.elapsedRealtime()+wait*1000)
                                 throw ApiException("Rate limit reached. Wait before retrying.")
                             }
                             if(status==401||status==403)throw ApiException(if(hasApiKey&&auth)"API denied access. Check the key and account permissions." else "Public API access denied. You can connect your own API key in Settings if required.")
@@ -170,7 +172,7 @@ class LiveApi(private val key: String? = null, contact: String = "") {
         val provider=cdnConfig()
         val (path,params)=catalogRequest(feed,query,page)
         val result=JSONObject(request(path,params))
-        val parsed=ApiPage(parseList(result.getJSONArray("result"),provider),result.getInt("num_pages"))
+        val parsed=ApiPage(parseList(result.getJSONArray("result"),provider),result.getInt("num_pages").coerceIn(0,1_000_000))
         currentCoroutineContext().ensureActive()
         return catalogCache.put(cacheKey,parsed)
     }
@@ -178,21 +180,24 @@ class LiveApi(private val key: String? = null, contact: String = "") {
         detailMutex.withLock{withContext(Dispatchers.Default){detailInternal(id)}}
     private suspend fun detailInternal(id:String):ApiDetail {
         val numeric=id.removePrefix("net:")
-        if(!numeric.matches(Regex("[1-9][0-9]*")))throw ApiException("Invalid gallery ID.")
+        if(galleryIdInput(numeric)!=numeric)throw ApiException("Invalid gallery ID.")
         detailCache.get(numeric)?.let{return it}
         val provider=cdnConfig()
         val result=JSONObject(request("/api/v2/galleries/$numeric"))
         if(result.getLong("id").toString()!=numeric)throw ApiException("Gallery ID did not match the request.")
-        val tags=parseTags(result.getJSONArray("tags"))
+        val tags=parseTags(result.getJSONArray("tags"),strict=true)
         val titles=result.getJSONObject("title")
-        val pageRows=objects(result.optJSONArray("pages")).sortedBy{it.optInt("number")}
+        val pageArray=result.optJSONArray("pages")?:throw ApiException("Gallery pages are missing.")
+        if(pageArray.length() !in 1..10000)throw ApiException("Invalid gallery page count.")
+        val pageRows=objects(pageArray).sortedBy{it.optInt("number")}
+        if(pageRows.all{it.has("number")}&&pageRows.map{it.optInt("number")}.distinct().size!=pageRows.size)throw ApiException("Duplicate gallery page metadata.")
         val pages=pageRows.map{provider.url(it.optString("path"),false)}
         val ratios=pageRows.map{
             // These are optional size hints only. Missing/invalid values are harmless;
             // the decoded bitmap's real aspect ratio is preferred in scrolling mode.
             pageAspectRatio(it.optDouble("width",it.optDouble("w")).toFloat(),it.optDouble("height",it.optDouble("h")).toFloat())
         }
-        val gallery=Gallery(id="net:"+result.getLong("id"),title=titles.optString("english").ifBlank{titles.optString("pretty","Untitled")},
+        val gallery=Gallery(id="net:"+result.getLong("id"),title=titles.optString("english").ifBlank{titles.optString("pretty","Untitled")}.filterNot{it.isISOControl()}.take(2048).ifBlank{"Untitled"},
             artist=tags.filter{it.type=="artist"}.joinToString(", "){it.name},group=tags.filter{it.type=="group"}.joinToString(", "){it.name},tags=tags.map{it.name},
             pages=result.optInt("num_pages"),added=0,today=0,weekly=0,monthly=0,allTime=0,palette=0,
             thumbnailUrl=provider.url(result.getJSONObject("thumbnail").getString("path"),true),
@@ -248,7 +253,7 @@ class LiveApi(private val key: String? = null, contact: String = "") {
                 val id="net:"+list.getJSONObject(i).getLong("id")
                 if(syncGalleryId(id)==null||!ids.add(id)||ids.size>10000)throw ApiException("Invalid or changing favorites list. Try again.")
             }
-            rows+=parseList(list,provider)
+            rows+=parseList(list,provider,strict=true)
             progress(page,pages);page++
         }while(page<=pages)
         if(total!=null&&total!=ids.size)throw ApiException("Incomplete favorites response. Try again.")
@@ -265,7 +270,15 @@ class LiveApi(private val key: String? = null, contact: String = "") {
     }
 
     // The documented language-tag catalog is requested once per connection, never per gallery.
-    suspend fun languageTags():Map<Long,String> = withContext(Dispatchers.Default){languageTagsInternal()}
+    suspend fun languageTags():Map<Long,String> = withContext(Dispatchers.Default){
+        languageMutex.withLock{
+            languageCache.get(Unit)?.let{return@withLock it}
+            if(SystemClock.elapsedRealtime()<languageRetryAfter)return@withLock emptyMap()
+            try{languageTagsInternal().also{if(it.isEmpty())languageRetryAfter=SystemClock.elapsedRealtime()+60_000}}
+            catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){languageRetryAfter=SystemClock.elapsedRealtime()+60_000;throw e}
+        }
+    }
     private suspend fun languageTagsInternal():Map<Long,String>{
         languageCache.get(Unit)?.let{return it}
         val result=mutableMapOf<Long,String>()
@@ -289,16 +302,51 @@ class LiveApi(private val key: String? = null, contact: String = "") {
             return tagCache.put(cacheKey,ApiTagPage(list,1,list.size>=50))
         }
         val result=JSONObject(request("/api/v2/tags/tag",mapOf("sort" to sort.apiValue,"page" to page.coerceAtLeast(1).toString(),"per_page" to "40"),auth=false))
-        val parsed=ApiTagPage(parseTags(result.getJSONArray("result")),result.getInt("num_pages").coerceAtLeast(1))
+        val parsed=ApiTagPage(parseTags(result.getJSONArray("result")),result.getInt("num_pages").coerceIn(1,1_000_000))
         currentCoroutineContext().ensureActive()
         return tagCache.put(cacheKey,parsed)
     }
-    private fun parseList(array:JSONArray,cdn:ApiCdn):List<Gallery> = objects(array).filter{!it.optBoolean("blacklisted")}.map {
-        val path=it.getString("thumbnail")
-        Gallery(id="net:"+it.getLong("id"),title=it.optString("english_title","Untitled"),artist="",tags=emptyList(),
-            pages=it.optInt("num_pages"),added=0,today=0,weekly=0,monthly=0,allTime=0,palette=0,thumbnailUrl=cdn.url(path,true),thumbnailPath=path,live=true,tagIds=it.optJSONArray("tag_ids")?.let { a -> (0 until a.length()).map { n -> a.getLong(n) }.toSet() } ?: emptySet())
+    private fun parseList(array:JSONArray,cdn:ApiCdn,strict:Boolean=false):List<Gallery>{
+        val rows=LinkedHashMap<String,Gallery>()
+        var invalid=0
+        for(i in 0 until array.length()){
+            val item=array.optJSONObject(i)
+            if(item?.optBoolean("blacklisted")==true)continue
+            val gallery=try{
+                require(item!=null)
+                val id=item.getLong("id");require(id>0)
+                val pages=item.optInt("num_pages");require(pages in 1..10000)
+                val path=item.getString("thumbnail");require(path.length<=4096&&path.none{it.isISOControl()})
+                val ids=item.optJSONArray("tag_ids")?.let { a ->
+                    (0 until a.length()).map{n->a.getLong(n).also{require(it>0)}}.toSet()
+                }?:emptySet()
+                Gallery(id="net:$id",title=item.optString("english_title","Untitled").filterNot{it.isISOControl()}.take(2048).ifBlank{"Untitled"},artist="",tags=emptyList(),
+                    pages=pages,added=0,today=0,weekly=0,monthly=0,allTime=0,palette=0,thumbnailUrl=cdn.url(path,true),thumbnailPath=path,live=true,tagIds=ids)
+            }catch(_:Exception){
+                invalid++
+                if(strict)throw ApiException("Invalid favorites response. No local data changed.")
+                continue
+            }
+            rows.putIfAbsent(gallery.id,gallery)
+        }
+        if(rows.isEmpty()&&invalid>0)throw ApiException("The catalog returned invalid titles. Try again.")
+        return rows.values.toList()
     }
-    private fun parseTags(array:JSONArray)=objects(array).map{ApiTag(it.getLong("id"),it.getString("type"),it.getString("name"),it.optInt("count"))}
+    private fun parseTags(array:JSONArray,strict:Boolean=false):List<ApiTag>{
+        val rows=LinkedHashMap<Long,ApiTag>()
+        var invalid=0
+        for(i in 0 until array.length()){
+            val tag=try{
+                val item=array.getJSONObject(i)
+                val id=item.getLong("id");val type=item.getString("type");val name=item.getString("name")
+                require(id>0&&type.length<=32&&type.matches(Regex("[a-zA-Z_]+"))&&name.isNotBlank()&&name.length<=256&&name.none{it.isISOControl()})
+                ApiTag(id,type,name,item.optInt("count").coerceAtLeast(0))
+            }catch(_:Exception){invalid++;if(strict)throw ApiException("Invalid gallery tag metadata.");continue}
+            rows.putIfAbsent(tag.id,tag)
+        }
+        if(rows.isEmpty()&&invalid>0)throw ApiException("The API returned invalid tags. Try again.")
+        return rows.values.toList()
+    }
     private fun strings(array:JSONArray)=(0 until array.length()).map{array.getString(it)}
     private fun objects(array:JSONArray?)=if(array==null) emptyList() else (0 until array.length()).map{array.getJSONObject(it)}
 }

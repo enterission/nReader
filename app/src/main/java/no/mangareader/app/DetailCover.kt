@@ -26,7 +26,7 @@ import kotlinx.coroutines.delay
 internal class CoverPreviews {
     private val entries=LinkedHashMap<String,Bitmap>(16,.75f,true)
     private val budget=12L*1024*1024
-    private fun bytes(bitmap:Bitmap)=bitmap.width.toLong()*bitmap.height*4
+    private fun bytes(bitmap:Bitmap)=if(bitmap.isRecycled)0L else runCatching{bitmap.allocationByteCount.toLong()}.getOrDefault(bitmap.width.toLong()*bitmap.height*4)
     fun get(url:String?):Bitmap?=url?.let{entries[it]}?.takeUnless{it.isRecycled}
     fun put(url:String,bitmap:Bitmap){
         if(bitmap.isRecycled||bytes(bitmap)>budget)return
@@ -44,6 +44,7 @@ internal val LocalCoverPreviews=staticCompositionLocalOf{CoverPreviews()}
 @Composable internal fun DetailCover(g:Gallery,modifier:Modifier){
     val previews=LocalCoverPreviews.current
     val context=LocalContext.current
+    val mediaActive=LocalMediaActive.current
     val thumb=g.thumbnailUrl
     val first=g.pageUrls.firstOrNull()
     var retry by remember(g.id){mutableIntStateOf(0)}
@@ -59,14 +60,16 @@ internal val LocalCoverPreviews=staticCompositionLocalOf{CoverPreviews()}
             val result=context.imageLoader.execute(ImageRequest.Builder(context).data(url).size(width,height).build())
             return ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap?.takeUnless{it.isRecycled}
         }
-        LaunchedEffect(g.id,thumb,retry,width,height){
+        LaunchedEffect(g.id,thumb,retry,width,height,mediaActive){
+            if(!mediaActive)return@LaunchedEffect
             if(thumb!=null&&base==null){
                 base=previews.get(thumb)?:load(thumb)
                 base?.let{previews.put(thumb,it)}
             }
             thumbDone=true
         }
-        LaunchedEffect(g.id,first,retry,width,height){
+        LaunchedEffect(g.id,first,retry,width,height,mediaActive){
+            if(!mediaActive)return@LaunchedEffect
             if(first!=null&&full==null){delay(150);full=load(first)}
             fullDone=true
         }
