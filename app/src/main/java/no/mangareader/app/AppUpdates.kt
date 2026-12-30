@@ -107,22 +107,22 @@ internal val LocalAppUpdates = staticCompositionLocalOf<AppUpdateController> { e
 @Composable internal fun UpdateSettings() {
     val updates = LocalAppUpdates.current
     val settings = LocalReaderSettings.current
-    Text("Installed version · v${BuildConfig.VERSION_NAME}", color = MUTED)
-    VelvetSwitch("Check automatically",settings.autoUpdates,enabled=updates.configured){settings.autoUpdates=it;settings.save()}
-    Text("At most once a day when the app opens. Checks use GitHub without your API key.", color = MUTED, style = MaterialTheme.typography.bodySmall)
-    val result = updates.result
-    when (result) {
-        UpdateResult.Unconfigured -> Text("Update source not configured in this build.", color = MUTED)
-        UpdateResult.Idle -> Text("Not checked yet.", color = MUTED)
-        UpdateResult.Checking -> Text("Checking for updates…", color = MUTED)
-        UpdateResult.Latest -> Text("You're up to date.", color = MUTED)
-        is UpdateResult.Failed -> Text(result.message, color = MUTED)
-        is UpdateResult.Available -> {
-            Text("Version ${result.release.tag.removePrefix("v")} available", color = VELVET_GREEN, fontWeight = FontWeight.Bold)
-            SettingsAction("What's new",{updates.showDialog=true},Modifier.fillMaxWidth(),Icons.Outlined.Info)
-        }
+    val result=updates.result
+    val (icon,status,tint)=when(result){
+        UpdateResult.Latest->Triple(Icons.Outlined.CheckCircle,"You're up to date",VELVET_GREEN)
+        is UpdateResult.Available->Triple(Icons.Outlined.Download,"Version "+result.release.tag.removePrefix("v")+" available",VELVET_GREEN)
+        UpdateResult.Checking->Triple(Icons.Outlined.Sync,"Checking for updates…",ACCENT)
+        UpdateResult.Unconfigured->Triple(Icons.Outlined.Info,"Update source not configured",MUTED)
+        is UpdateResult.Failed->Triple(Icons.Outlined.Info,result.message,MUTED)
+        UpdateResult.Idle->Triple(Icons.Outlined.Info,"Not checked yet",MUTED)
     }
-    SettingsAction("Check for updates",{updates.check()},Modifier.fillMaxWidth(),Icons.Outlined.Sync,accent=true,enabled=updates.configured&&result!=UpdateResult.Checking)
+    SettingsHero(icon,"v"+BuildConfig.VERSION_NAME,status,tint)
+    VelvetAction("Check for updates",{updates.check()},Modifier.fillMaxWidth(),icon=Icons.Outlined.Sync,primary=true,
+        enabled=updates.configured&&result!=UpdateResult.Checking)
+    if(result is UpdateResult.Available)SettingsAction("What's new",{updates.showDialog=true},Modifier.fillMaxWidth(),Icons.Outlined.Info)
+    HorizontalDivider(color=LINE)
+    VelvetSwitch("Check automatically",settings.autoUpdates,enabled=updates.configured){settings.autoUpdates=it;settings.save()}
+    Text("At most once a day when the app opens. Checks use GitHub without your API key.", color=MUTED,style=MaterialTheme.typography.bodySmall)
 }
 
 @Composable internal fun UpdateAvailableDialog(controller: AppUpdateController) {

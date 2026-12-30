@@ -9,6 +9,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import android.view.WindowManager
@@ -48,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -120,6 +123,8 @@ class MainActivity : FragmentActivity() {
     val settings=LocalReaderSettings.current
     val extras=LocalLibraryExtras.current
     var demoLibrary by remember{mutableStateOf(LibrarySection.FAVORITES)}
+    var demoCollectionId by remember{mutableStateOf<String?>(null)}
+    var demoHomeLanguages by remember{mutableStateOf(emptySet<String>())}
     var readerStart by remember{mutableIntStateOf(0)}
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("reader_library", Context.MODE_PRIVATE) }
@@ -278,6 +283,7 @@ class MainActivity : FragmentActivity() {
             detail != null -> closeDemoDetail()
             builderSnapshot!=null && destination==Destination.TAGS -> cancelBuilder()
             destination==Destination.TAGS&&(browseAll||tagDraft.isNotBlank()||savedTagView!=SavedTagView.NONE) -> closeTagBrowser()
+            destination==Destination.FAVORITES&&demoLibrary==LibrarySection.COLLECTIONS&&demoCollectionId!=null->demoCollectionId=null
             destination == Destination.SEARCH -> closeSearch()
             destination==Destination.HOME&&personalOpen -> personalOpen=false
             else -> destination = Destination.HOME
@@ -333,8 +339,8 @@ class MainActivity : FragmentActivity() {
                     if(onReturnLive!=null)ApiConnectionNotice(onReturnLive)
                     EditorialFeeds(feed,personalOpen){personalOpen=false;if(feed!=it){feed=it;scope.launch{homeGrid.scrollToItem(0)}}}
                     if(personalOpen)PersonalFeedBar(personalLanguages,false,{next->personalLanguages=next;openPersonal()},{openPersonal()})
-                    else HomeFeedLabel(feed){openPersonal()}
-                    val rows=if(personalOpen)personalRows.filter{g->g.tags.none{it in blockedTags}&&(!settings.saveHistory||!g.completed(positions))} else catalog.filtered("",emptySet(),blockedTags).ranked(feed)
+                    else {HomeFeedLabel(feed){openPersonal()};HomeLanguageBar(demoHomeLanguages){demoHomeLanguages=it;scope.launch{homeGrid.scrollToItem(0)}}}
+                    val rows=if(personalOpen)personalRows.filter{g->g.tags.none{it in blockedTags}&&(!settings.saveHistory||!g.completed(positions))} else catalog.filtered("",emptySet(),blockedTags).filter{personalLanguageMatches(it,demoHomeLanguages)}.ranked(feed)
                     GalleryGrid(rows, favorites, positions, onOpen = { openDetail(it) }, onFavorite = { toggleFavorite(it) },
                         empty=if(personalOpen)"No new recommendations yet" else "No matching titles",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=if(personalOpen)personalGrid else homeGrid)
                 }
@@ -398,8 +404,11 @@ class MainActivity : FragmentActivity() {
                     if(builder)TagBuilderActions(include.size+exclude.size,{include=emptySet();exclude=emptySet()},{enterSearch()})
                 }
                 Destination.FAVORITES -> {
-                    LibrarySections(demoLibrary,showDownloads=false){demoLibrary=it}
-                    if(demoLibrary==LibrarySection.BOOKMARKS){BookmarkLibrary(false,{entry->catalog.firstOrNull{it.id==entry.id&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags)}},{g,index->openDetail(g);startReading(g,bookmark=index)})}else{
+                    LibrarySections(demoLibrary,showDownloads=false){demoLibrary=it;if(it!=LibrarySection.COLLECTIONS)demoCollectionId=null}
+                    if(demoLibrary==LibrarySection.COLLECTIONS){
+                        CollectionLibrary(false,demoCollectionId,{demoCollectionId=it},{entry->catalog.firstOrNull{it.id==entry.id&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags)}},
+                            favorites,positions,{openDetail(it)},{toggleFavorite(it)},{openDetail(it);startReading(it)},{g,done->mark(g,done)})
+                    }else if(demoLibrary==LibrarySection.BOOKMARKS){BookmarkLibrary(false,{entry->catalog.firstOrNull{it.id==entry.id&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags)}},{g,index->openDetail(g);startReading(g,bookmark=index)})}else{
                     val ordered=remember(favoriteOrder,favorites,extras.hiddenIds,blockedTags){(favoriteOrder.asReversed()+favorites.filter{it !in favoriteOrder}.sorted()).distinct().mapNotNull{id->catalog.find{it.id==id&&id in favorites&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags)}}}
                     FavoriteSortBar(favoriteSort,ordered.size){favoriteSort=it;prefs.edit().putString("favorite_sort",it.name).apply();scope.launch{favoritesGrid.scrollToItem(0)}}
                     GalleryGrid(sortFavorites(ordered,favoriteSort,history),favorites,positions,{openDetail(it)},{toggleFavorite(it)},"No favorites yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=favoritesGrid)}
@@ -415,7 +424,8 @@ class MainActivity : FragmentActivity() {
     onOpen: (Gallery)->Unit, onFavorite: (Gallery)->Unit, empty: String="No matching titles",
     footer: (@Composable ()->Unit)? = null,
     onRead: ((Gallery)->Unit)?=null, onMark: ((Gallery,Boolean)->Unit)?=null,
-    onNearEnd:(()->Unit)?=null,gridState:LazyGridState=rememberLazyGridState(),onDeleteDownload:((Gallery)->Unit)?=null) {
+    onNearEnd:(()->Unit)?=null,gridState:LazyGridState=rememberLazyGridState(),onDeleteDownload:((Gallery)->Unit)?=null,
+    recommendationReason:((Gallery)->String)?=null,onRemoveCollection:((Gallery)->Unit)?=null) {
     val settings=LocalReaderSettings.current
     val extras=LocalLibraryExtras.current
     val visibleGalleries=remember(galleries,extras.hiddenIds){galleries.filterNot{extras.isHidden(it.id)}}
@@ -430,14 +440,24 @@ class MainActivity : FragmentActivity() {
         }.collect{near->if(near)currentNearEnd?.invoke()}
     }
     var menu by remember{mutableStateOf<Gallery?>(null)}
-    val chosen=menu?.takeUnless{extras.isHidden(it.id)}
+    var collectionTarget by remember{mutableStateOf<Gallery?>(null)}
+    var explanation by remember{mutableStateOf<String?>(null)}
+    val mediaActive=LocalMediaActive.current
+    LaunchedEffect(mediaActive){if(!mediaActive){menu=null;collectionTarget=null;explanation=null}}
+    if(mediaActive)collectionTarget?.takeUnless{extras.isHidden(it.id)}?.let{g->AddToCollectionDialog(g){collectionTarget=null}}
+    if(mediaActive)explanation?.let{reason->VelvetConfirmation(onDismissRequest={explanation=null},title={Text("Why was this recommended?")},
+        text={Text(reason)},confirmButton={TextButton(onClick={explanation=null}){Text("Done")}},dismissButton={})}
+    val chosen=menu?.takeIf{mediaActive&&!extras.isHidden(it.id)}
     var hideError by remember{mutableStateOf(false)}
     if(hideError)AlertDialog(onDismissRequest={hideError=false},title={Text("Could not hide manga")},text={Text("Private hidden manga storage is full.")},confirmButton={TextButton(onClick={hideError=false}){Text("Close")}})
     if(chosen!=null)AlertDialog(onDismissRequest={menu=null},title={Text(chosen.title,maxLines=3,overflow=TextOverflow.Ellipsis)},containerColor=Color(0xFF1B1620),shape=RoundedCornerShape(10.dp),text={
-        Column(verticalArrangement=Arrangement.spacedBy(0.dp)){
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(0.dp)){
             VelvetMenuRow(if(chosen.completed(positions))"Read again" else if(positions.containsKey(chosen.id))"Continue reading" else "Read",Icons.Outlined.MenuBook,{menu=null;if(onRead!=null)onRead(chosen)else onOpen(chosen)},ACCENT)
             VelvetMenuRow("View details",Icons.Outlined.Info,{menu=null;onOpen(chosen)})
             VelvetMenuRow(if(chosen.id in favorites)"Remove favorite" else "Add favorite",Icons.Outlined.FavoriteBorder,{menu=null;onFavorite(chosen)})
+            VelvetMenuRow("Add to collection",Icons.Outlined.FolderOpen,{menu=null;collectionTarget=chosen})
+            if(onRemoveCollection!=null)VelvetMenuRow("Remove from collection",Icons.Outlined.DeleteOutline,{menu=null;onRemoveCollection(chosen)})
+            if(recommendationReason!=null)VelvetMenuRow("Why was this recommended?",Icons.Outlined.AutoAwesome,{menu=null;explanation=recommendationReason(chosen)})
             if(settings.saveHistory&&onMark!=null){
                 VelvetMenuRow("Mark as completed",Icons.Outlined.CheckCircle,{menu=null;onMark(chosen,true)},VELVET_GREEN)
                 VelvetMenuRow("Mark as unread",Icons.Outlined.Refresh,{menu=null;onMark(chosen,false)})
@@ -525,15 +545,22 @@ class MainActivity : FragmentActivity() {
         val mediaActive=LocalMediaActive.current
         val thumbnail=g.thumbnailUrl?:g.coverUrl
         Box(modifier.clip(RoundedCornerShape(3.dp)).background(PANEL),contentAlignment=Alignment.Center){
+            // Retain the decoded thumbnail for the lifetime of the visible tile. On lock
+            // only requests are paused; a successful bitmap does not get decoded again on unlock.
+            var decoded by remember(g.id,thumbnail){mutableStateOf(previews.get(thumbnail))}
             var failed by remember(g.id,thumbnail){mutableStateOf(thumbnail==null)}
-            var loaded by remember(g.id,thumbnail){mutableStateOf(false)}
-            if(mediaActive&&!loaded&&!failed)LoadingCover(Modifier.matchParentSize())
-            if(mediaActive&&thumbnail!=null)AsyncImage(model=thumbnail,contentDescription="Cover",modifier=Modifier.fillMaxSize(),
-                contentScale=ContentScale.Crop,onSuccess={state->
-                    failed=false;loaded=true
-                    (state.result.drawable as? BitmapDrawable)?.bitmap?.let{previews.put(thumbnail,it)}
-                },onError={failed=true;loaded=false})
-            if(failed)Text("Cover unavailable",color=MUTED,fontSize=12.sp)
+            var loaded by remember(g.id,thumbnail){mutableStateOf(decoded!=null)}
+            val bitmap=decoded?.takeUnless{it.isRecycled}
+            if(bitmap!=null)Image(bitmap.asImageBitmap(),contentDescription="Cover",modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+            else {
+                if(mediaActive&&!loaded&&!failed)LoadingCover(Modifier.matchParentSize())
+                if(mediaActive&&thumbnail!=null)AsyncImage(model=thumbnail,contentDescription="Cover",modifier=Modifier.fillMaxSize(),
+                    contentScale=ContentScale.Crop,onSuccess={state->
+                        failed=false;loaded=true
+                        (state.result.drawable as? BitmapDrawable)?.bitmap?.let{decoded=it;previews.put(thumbnail,it)}
+                    },onError={failed=true;loaded=false})
+                if(failed)Text("Cover unavailable",color=MUTED,fontSize=12.sp)
+            }
         }
         return
     }
@@ -562,21 +589,27 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
 @Composable internal fun DetailScreen(g: Gallery, favorite: Boolean, position: Int, back:()->Unit,
     toggle:()->Unit, read:()->Unit, onTag:(ApiTag)->Unit, completed:Boolean=false,
     metadata:List<ApiTag> = demoDetailTags(g),listState:LazyListState=rememberLazyListState(),loading:Boolean=false,failure:String="",retry:(()->Unit)?=null,hasProgress:Boolean=position>0,restart:(()->Unit)?=null,
-    relatedContent:(@Composable ()->Unit)?=null,downloadAction:(@Composable ()->Unit)?=null,downloadStatus:(@Composable ()->Unit)?=null,onBookmarkRead:((Int)->Unit)?=null,onHide:(()->Unit)?=null) {
+    relatedContent:(@Composable ()->Unit)?=null,downloadAction:(@Composable ()->Unit)?=null,downloadStatus:(@Composable ()->Unit)?=null,onBookmarkRead:((Int)->Unit)?=null,onHide:(()->Unit)?=null,
+    creatorStarred:Set<Long> = emptySet(),creatorBlocked:Set<Long> = emptySet(),onCreatorStar:((ApiTag)->Unit)?=null) {
     val clipboard=LocalClipboardManager.current
     val validId=g.id.removePrefix("net:")
     var copied by remember(g.id){mutableStateOf(false)}
     LaunchedEffect(copied){if(copied){delay(1800);copied=false}}
     val ready=!loading&&failure.isBlank()&&(!g.live||g.pageUrls.isNotEmpty())
     var detailMenu by remember(g.id){mutableStateOf(false)}
+    var addCollection by remember(g.id){mutableStateOf(false)}
+    val mediaActive=LocalMediaActive.current
+    LaunchedEffect(mediaActive){if(!mediaActive){addCollection=false;detailMenu=false}}
+    if(addCollection&&mediaActive)AddToCollectionDialog(g){addCollection=false}
     var bookmarkMenu by remember(g.id){mutableStateOf(false)}
     val extras=LocalLibraryExtras.current
     val bookmarkCount=extras.marks(g.id).size
     // Saved pages expand inline, rather than opening a modal.
     Scaffold(containerColor=BG,topBar={CompactBackHeader("Details",back,actions={
-        if(ready&&(onHide!=null||hasProgress&&!completed&&position>0&&restart!=null))Box{
+        if(ready)Box{
             IconButton(onClick={detailMenu=true}){Icon(Icons.Outlined.MoreVert,"Reading options")}
             DropdownMenu(expanded=detailMenu,onDismissRequest={detailMenu=false}){
+                DropdownMenuItem(text={Text("Add to collection")},leadingIcon={Icon(Icons.Outlined.FolderOpen,null)},onClick={detailMenu=false;addCollection=true})
                 if(hasProgress&&!completed&&position>0&&restart!=null)DropdownMenuItem(text={Text("Start from first page")},onClick={detailMenu=false;restart()})
                 if(onHide!=null)DropdownMenuItem(text={Text("Hide manga")},leadingIcon={Icon(Icons.Outlined.VisibilityOff,null)},onClick={detailMenu=false;onHide()})
             }
@@ -634,8 +667,8 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
                 val groups=metadata.filter{it.type=="group"&&it.name.isNotBlank()}.distinctBy{it.id}
                 if(artists.isNotEmpty()||groups.isNotEmpty())item{
                     Column(Modifier.fillMaxWidth().padding(horizontal=6.dp)){
-                        if(artists.isNotEmpty())DetailCreatorRow("Artist",artists,onTag)
-                        if(groups.isNotEmpty())DetailCreatorRow("Group",groups,onTag)
+                        if(artists.isNotEmpty())DetailCreatorRow("Artist",artists,onTag,creatorStarred,creatorBlocked,onCreatorStar)
+                        if(groups.isNotEmpty())DetailCreatorRow("Group",groups,onTag,creatorStarred,creatorBlocked,onCreatorStar)
                     }
                 }
                 val tags=metadata.filter{it.type=="tag"&&it.name.isNotBlank()}.distinctBy{it.id}
@@ -646,15 +679,21 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable private fun DetailCreatorRow(label:String,entries:List<ApiTag>,onTag:(ApiTag)->Unit){
+@Composable private fun DetailCreatorRow(label:String,entries:List<ApiTag>,onTag:(ApiTag)->Unit,
+    starred:Set<Long>,blocked:Set<Long>,onStar:((ApiTag)->Unit)?){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){
         Text(label,color=MUTED,fontSize=13.sp,modifier=Modifier.width(56.dp).padding(top=12.dp))
-        FlowRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        Column(Modifier.weight(1f)){
             entries.forEach{entry->
-                Row(Modifier.widthIn(max=260.dp).heightIn(min=44.dp).clip(VELVET_RADIUS).clickable{onTag(entry)}.padding(top=12.dp,end=6.dp,bottom=8.dp),verticalAlignment=Alignment.Top){
-                    Text(entry.name,color=ACCENT,fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f,fill=false))
-                    Icon(Icons.Outlined.ChevronRight,null,tint=MUTED,modifier=Modifier.padding(top=2.dp).size(14.dp))
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Row(Modifier.weight(1f).heightIn(min=44.dp).clip(VELVET_RADIUS).clickable(enabled=entry.id !in blocked){onTag(entry)},
+                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        Text(entry.name,color=if(entry.id in blocked)MUTED else ACCENT,fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f,fill=false))
+                        Icon(Icons.Outlined.ChevronRight,null,tint=MUTED,modifier=Modifier.size(14.dp))
+                    }
+                    if(onStar!=null)TagIconButton(if(entry.id in starred)Icons.Filled.Star else Icons.Outlined.StarBorder,
+                        if(entry.id in starred)"Remove favorite "+label.lowercase()+" "+entry.name else "Favorite "+label.lowercase()+" "+entry.name,
+                        entry.id in starred,GOLD,ACTIVE,enabled=entry.id !in blocked){onStar(entry)}
                 }
             }
         }
@@ -1016,7 +1055,7 @@ internal data class EdgeJump(val origin:Int,val target:Int)
 
 @Composable internal fun GallerySkeleton(){
     val columns=LocalReaderSettings.current.columns
-    val pulse=rememberLoadingPulse()
+    val pulse=rememberCoverShimmer()
     LazyVerticalGrid(columns=GridCells.Fixed(columns),modifier=Modifier.fillMaxSize(),contentPadding=PaddingValues(6.dp),
         horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
         items(columns*4){LoadingCover(Modifier.fillMaxWidth().aspectRatio(.70f),pulse)}

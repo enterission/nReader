@@ -1,4 +1,10 @@
-# nReader security review — v0.30
+# nReader security review — v0.31
+
+## v0.31 focused delta
+
+Collections use the existing private extras register, capped at 100 collections, 5,000 total memberships and the existing aggregate size limit. They store limited display metadata and validated identities; relative cover paths are resolved through the existing CDN validation. No copied images, API keys or new permissions. Deleting a collection or membership cannot delete favorites, downloads or reading history. Hidden/blocked items remain excluded at presentation, and unknown live tag metadata is conservatively excluded when blocks are active. Old backups lacking collections preserve current collections; new backups include them as sensitive local reading data. Explicit imports retain previous credential, biometric and sync safeguards.
+
+Artist/group preferences use the existing typed tag IDs and blocked-conflict rules, and existing rate-limited recommendation requests. The explanation is computed from the profile used to generate the shown results, not an extra request. The existing official update and signing configuration are unchanged. Quick foreground return keeps in-memory catalog data and visible thumbnails, while the lock still hides the underlying UI and suspends pending network requests. Shimmer is active only while needed and honors reduced motion. Native compilation, release signing, device load/animation profiling and restore tests remain required.
 
 ## v0.30 UI and loading delta
 

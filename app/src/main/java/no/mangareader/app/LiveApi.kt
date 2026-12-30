@@ -70,6 +70,9 @@ internal fun safeContact(contact:String)=contact.trim().filter{it.code in 32..12
 internal fun apiAuthorization(key:String?, auth:Boolean):String? = if(auth && key!=null) "Key $key" else null
 
 /** The same paginated search route is used for every ranked feed. */
+internal fun homeCatalogQuery(languages:Set<String>,blocked:List<ApiTag>):String =
+    (listOfNotNull(languages.singleOrNull()?.takeIf{it in setOf("english","japanese","chinese")}?.let{"language:"+it})+
+        blocked.map{"-"+it.term()}).joinToString(" ")
 internal fun catalogRequest(feed:Feed,query:String,page:Int):Pair<String,Map<String,String>>{
     val sort=when(feed){Feed.TODAY->"popular-today";Feed.WEEKLY->"popular-week";Feed.MONTHLY->"popular-month";Feed.ALL_TIME->"popular";Feed.LATEST->"date"}
     return if(query.isBlank()&&feed==Feed.LATEST) "/api/v2/galleries" to mapOf("page" to page.toString(),"per_page" to "25")

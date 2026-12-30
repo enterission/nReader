@@ -3,6 +3,9 @@ package no.mangareader.app
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
@@ -40,9 +43,34 @@ import kotlinx.coroutines.delay
 internal fun Modifier.loadingShade(pulse:State<Float>)=drawBehind{
     drawRect(lerp(PANEL,ACTIVE,pulse.value*.68f))
 }
+@Composable internal fun rememberCoverShimmer():State<Float>{
+    val value=remember{mutableFloatStateOf(0f)}
+    val context=LocalContext.current
+    val active=LocalMediaActive.current
+    val scale=runCatching{android.provider.Settings.Global.getFloat(context.contentResolver,android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)}.getOrDefault(1f)
+    LaunchedEffect(active,scale){
+        value.floatValue=0f
+        if(active&&scale>0f){
+            delay(100)
+            val period=(1_400_000_000L*scale).toLong().coerceAtLeast(1L)
+            while(true)withFrameNanos{nanos->value.floatValue=(nanos%period).toFloat()/period}
+        }
+    }
+    return value
+}
+/** Draw-only phase, no layout work; soft diagonal band at a stable, dark base shade. */
 @Composable internal fun LoadingCover(modifier:Modifier,pulse:State<Float>?=null){
-    val shade=pulse?:rememberLoadingPulse()
-    Box(modifier.clip(RoundedCornerShape(3.dp)).loadingShade(shade))
+    val phase=pulse?:rememberCoverShimmer()
+    Box(modifier.clip(RoundedCornerShape(3.dp)).drawBehind{
+        val base=Color(0xFF251E2C)
+        drawRect(base)
+        val width=size.width.coerceAtLeast(1f)
+        val center=(-2.0f+phase.value*4.7f)*width
+        val band=width*.58f
+        drawRect(Brush.linearGradient(
+            colors=listOf(Color.Transparent,Color(0xFF603B5B).copy(alpha=.80f),Color.Transparent),
+            start=Offset(center-band,0f),end=Offset(center+band,width*.77f)))
+    })
 }
 @Composable internal fun TagLoadingRows(){
     val pulse=rememberLoadingPulse()

@@ -1,8 +1,15 @@
-# nReader — v0.30
+# nReader — v0.31
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Public browsing requires no saved personal API key when the provider permits it. Connect a key to opt into account favorite synchronization.
 
-## Current version — v0.30 (Android and offline preview)
+## Current version — v0.31 (Android and offline preview)
+
+- Home has the same compact language bar as For you. Session memory retains loaded rows, scroll and decoded visible thumbnails on quick lock/resume. Longer absence revalidates without blanking the grid. Pending covers use a reduced-motion-aware diagonal shimmer, never a content delay.
+- Favorites → Collections: named local lists, multi-list membership, create/rename/delete. Open the existing gallery actions via long press or Details overflow. Collection membership and creator preferences are included in manual backups; they are not synced to an account.
+- Favorite artists and groups use the existing tag preference register; the saved screen separates Tags, Artists and Groups. For you explains confirmed ranking signals from the long-press menu, without another request.
+- Settings submenu spacing and status layouts, flame counter and short filter fade refine the existing Velvet Noir interface. VersionCode **34**, same application ID and signing configuration. See [RELEASE-v0.31.md](RELEASE-v0.31.md). Native compilation and on-device verification remain release gates.
+
+## v0.30 (historical)
 
 - Flat detail actions and reader controls, directional label, compact page navigation; existing viewport, gesture and favorite behavior preserved. Tap the bookmark icon to save or remove the current page, and expand saved pages inline in Details or Favorites → Bookmarks.
 - Flat long-press menu, shared confirmation treatment, settings submenus with flat selection marks and action rows; gallery layout is unchanged. Storage totals use actual private download/cache/staging byte counts with a proportional, color-matched bar.

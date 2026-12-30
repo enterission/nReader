@@ -59,6 +59,10 @@ internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
 @Composable internal fun RelatedGalleryRows(galleries:List<Gallery>,favorites:Set<String>,positions:Map<String,Int>,
     onOpen:(Gallery)->Unit,onFavorite:(Gallery)->Unit){
     val extras=LocalLibraryExtras.current
+    var collectionTarget by remember{mutableStateOf<Gallery?>(null)}
+    val mediaActive=LocalMediaActive.current
+    LaunchedEffect(mediaActive){if(!mediaActive)collectionTarget=null}
+    if(mediaActive)collectionTarget?.takeUnless{extras.isHidden(it.id)}?.let{g->AddToCollectionDialog(g){collectionTarget=null}}
     val visible=galleries.filterNot{extras.isHidden(it.id)}
     if(visible.isEmpty())return
     val (count,columns)=relatedLayout(visible.size,LocalReaderSettings.current.columns.coerceIn(2,4))
@@ -66,7 +70,7 @@ internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
         Text("Recommended manga",fontSize=15.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(start=4.dp))
         visible.take(count).chunked(columns).forEach{row->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                row.forEach{g->GalleryTile(g,favorites,positions,onOpen,onFavorite,modifier=Modifier.weight(1f),displayColumns=columns)}
+                row.forEach{g->GalleryTile(g,favorites,positions,onOpen,onFavorite,modifier=Modifier.weight(1f),onLongClick={collectionTarget=g},displayColumns=columns)}
                 repeat(columns-row.size){Spacer(Modifier.weight(1f))}
             }
         }
@@ -98,7 +102,7 @@ internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
 
         }
         if(enabled&&!failed){
-            val pulse=rememberLoadingPulse(fetching)
+            val pulse=rememberCoverShimmer()
             val columns=LocalReaderSettings.current.columns.coerceIn(2,4)
             Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                 repeat(columns){LoadingCover(Modifier.weight(1f).aspectRatio(.70f),pulse)}

@@ -131,7 +131,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.30"));
+assert($("#app").innerHTML.includes("Installed version · v0.31"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -394,5 +394,24 @@ click({toggleBookmark:""});state.reading=false;state.detail=null;state.tab="Favo
 state.reading=false;state.detail=null;state.settingsOpen=true;state.settingsSection="Storage & cache";state.downloads=["01"];state.previewCacheCleared=false;render();assert(storageMarkup().includes("storage-rail"));assert(storageMarkup().includes('class="cache"'));click({clearCache:""});assert(state.previewCacheCleared);assert(state.downloads.includes("01"));
 deleteDownload("01");assert(pendingConfirmation);click({confirmCancel:""});assert(state.downloads.includes("01"));assert(!pendingConfirmation);
 console.log("PASS: v0.30 tag picker reset, direct bookmark toggle and inline page jump, storage isolation and confirmation cancellation");
+
+// v0.31: shared language presentation, creator stars, independent collection membership.
+state.settingsOpen=false;state.settingsSection="";state.detail=null;state.reading=false;state.tab="Home";state.personal=false;
+state.hiddenIds=[];state.blockedTags=[];state.favoriteTags=[];state.homeLanguage="all";state.personalLanguage="all";render();
+click({homeLanguage:"japanese"});assert.equal(state.homeLanguage,"japanese");assert.equal(state.personalLanguage,"all");
+assert($("#app").innerHTML.includes('data-home-language="japanese"'));assert(!$("#app").innerHTML.includes('data-open="01"'));
+const creatorGallery=data.find(g=>g.artist);const token="artist:"+creatorGallery.artist;
+state.detail=creatorGallery.id;render();click({creatorStar:token});assert(state.favoriteTags.includes(token));assert(creatorRow("artist","Artist",[creatorGallery.artist]).includes('aria-pressed="true"'));
+state.detail=null;state.tab="Tags";click({savedTagMenu:"favorites"});click({creatorKind:"artist"});assert(matchingTags().includes(token));assert(tagRowsMarkup().includes(creatorGallery.artist));assert(tagSearchMarkup().includes("Search favorite artists"));
+assert(previewReason(creatorGallery).includes(creatorGallery.artist));click({creatorStar:token});assert(!state.favoriteTags.includes(token));
+state.tab="Favorites";state.collections=[];state.favorites=["01"];state.downloads=["02"];state.positions={"01":4};
+click({libraryView:"collections"});click({newCollection:""});$("#collection-name").value="First";click({collectionSave:""});
+click({newCollection:""});$("#collection-name").value="Second";click({collectionSave:""});assert.equal(state.collections.length,2);
+const [a,b]=state.collections;click({addCollection:"01"});click({collectionToggle:a.id});click({collectionToggle:b.id});click({collectionSave:""});
+assert(state.collections.every(c=>c.ids.includes("01")));assert.equal(state.favorites.join(","),"01");assert.equal(state.downloads.join(","),"02");assert.equal(state.positions["01"],4);
+state.hiddenIds=["01"];assert.equal(collectionRows(a).length,0);state.hiddenIds=[];assert.equal(collectionRows(a).length,1);
+click({openCollection:a.id});click({removeCollection:"01"});assert(!a.ids.includes("01"));assert(b.ids.includes("01"));
+click({deleteCollection:b.id});click({confirmAccept:""});assert.equal(state.collections.length,1);assert(state.favorites.includes("01"));
+console.log("PASS: v0.31 Home language isolation, typed creator favorites, local collections, hidden visibility and non-destructive removal");
 
 `,ctx)

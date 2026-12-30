@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
@@ -100,7 +101,9 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
     LaunchedEffect(count){if(count>0){pulse.snapTo(1.14f);pulse.animateTo(1f,tween(180))}}
     Column(Modifier.fillMaxWidth()){
         Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
-            Text("Fap counter",color=MUTED,fontSize=12.sp,modifier=Modifier.weight(1f))
+            Icon(Icons.Outlined.LocalFireDepartment,null,tint=ACCENT,modifier=Modifier.size(22.dp))
+            Spacer(Modifier.width(7.dp))
+            Text("Fap counter",color=INK,fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
             if(count>0)IconButton(onClick={counter.undo(g.id);note=""},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Remove,"Decrease counter",tint=MUTED,modifier=Modifier.size(18.dp))}
             else Spacer(Modifier.width(10.dp))
             Text(count.toString(),color=ACCENT,fontWeight=FontWeight.SemiBold,fontSize=18.sp,modifier=Modifier.graphicsLayer{scaleX=pulse.value;scaleY=pulse.value})
@@ -122,7 +125,10 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
         confirmButton={ConfirmAction("Reset",{counter.reset(live);confirmReset=false},destructive=true)},
         dismissButton={TextButton(onClick={confirmReset=false}){Text("Cancel")}})
     if(!all){
-        Row(Modifier.fillMaxWidth().padding(vertical=10.dp),
+        Column(Modifier.fillMaxWidth().padding(top=10.dp,bottom=4.dp),horizontalAlignment=Alignment.CenterHorizontally){
+            Icon(Icons.Outlined.LocalFireDepartment,null,tint=ACCENT,modifier=Modifier.size(32.dp))
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical=12.dp),
             verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
                 Text("Total count",color=MUTED,fontSize=12.sp)

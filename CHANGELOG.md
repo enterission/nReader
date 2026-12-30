@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.31 — More personal, same compact reader
+
+- Shared compact Home/For you language control; preserve matching Home rows and scroll over quick lock/resume, refresh existing loaded catalog after longer absence.
+- Pending-only diagonal plum cover shimmer (1.4 s at normal animation scale), short filter fade, visible flame counter and centered/settings submenu refinements.
+- Local Collections under Favorites: create, rename, delete and multi-collection membership via existing gallery actions. Hidden/blocked content stays hidden; no favorite, download or reading-progress side effects. Included in manual backups.
+- Favorite tags, artists and groups share the existing preference register. Creator stars in Details and truthful local recommendation explanations on the For you long-press menu. Account sync remains favorites-only.
+- VersionCode 34; unchanged app ID, signing, credential storage, transport and downloads. Targeted regression checks; broader optimization deferred to v0.32. Native build and device validation remain required.
+
 ## v0.30 — Velvet Noir refinement
 
 - Flat detail/reader actions; direct per-page bookmark toggles and inline saved-page navigation. Consistent Favorites/Downloads/Bookmarks selection.

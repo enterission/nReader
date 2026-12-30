@@ -213,6 +213,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     var personalLoaded by remember{mutableIntStateOf(-1)}
     var personalSession by remember{mutableStateOf<PersonalFeedSession?>(null)}
     var personalRows by remember{mutableStateOf(listOf<Gallery>())}
+    var personalReasons by remember{mutableStateOf(emptyMap<String,String>())}
     var personalBusy by remember{mutableStateOf(false)}
     var personalMore by remember{mutableStateOf(false)}
     var personalAutoMore by remember{mutableStateOf(false)}
@@ -223,11 +224,9 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         if(refresh)previouslySuggested=(personalRows.map{it.id}+previouslySuggested).distinct().take(240)
         personalOpen=true;personalGeneration++;personalRequest=0;personalLoaded=-1;personalSession=null
         personalNote="";personalMore=false;personalAutoMore=false;personalBusy=true
-        if(clear)personalRows=emptyList()
+        if(clear){personalRows=emptyList();personalReasons=emptyMap()}
     }
-    fun nextPersonal(){
-        if(!personalBusy&&personalMore){personalBusy=true;personalNote="";personalRequest++}
-    }
+
     val searchGrid=rememberLazyGridState()
     val favoritesGrid=rememberLazyGridState()
     val historyGrid=rememberLazyGridState()
@@ -236,6 +235,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     val offline=remember(ctx.applicationContext){OfflineDownloads(ctx.applicationContext)}
     val downloadsGrid=rememberLazyGridState()
     var librarySection by remember{mutableStateOf(LibrarySection.FAVORITES)}
+    var collectionId by remember{mutableStateOf<String?>(null)}
     val showDownloads=librarySection==LibrarySection.DOWNLOADS
     var offlineReady by remember{mutableStateOf(false)}
     var offlineScanned by remember{mutableStateOf(false)}
@@ -280,12 +280,14 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     val keyboard=LocalSoftwareKeyboardController.current
     val focusManager=LocalFocusManager.current
     var feed by remember{mutableStateOf(Feed.TODAY)}
+    var homeLanguages by remember{mutableStateOf(emptySet<String>())}
     var query by remember{mutableStateOf("")}
     var sort by remember{mutableStateOf(Feed.LATEST)}
     var filters by remember{mutableStateOf(CatalogFilters())}
     var submitted by remember{mutableStateOf("")}
     var browseAll by remember{mutableStateOf(false)}
     var savedTagView by remember{mutableStateOf(SavedTagView.NONE)}
+    var savedCreatorKind by remember{mutableStateOf("tag")}
     var focusTagSearch by remember{mutableStateOf(false)}
     var tagDraft by remember{mutableStateOf("")}
     var tagSubmitted by remember{mutableStateOf("")}
@@ -326,6 +328,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     var galleries by remember{mutableStateOf(listOf<Gallery>())}
     var homeGalleries by remember{mutableStateOf(listOf<Gallery>())}
     var homeLoadedKey by remember{mutableStateOf<Pair<Feed,String>?>(null)}
+    var homeDisplayedKey by remember{mutableStateOf<Pair<Feed,String>?>(null)}
     var searchLoadedKey by remember{mutableStateOf<Pair<Feed,String>?>(null)}
     var searchArmed by remember{mutableStateOf(false)}
     var homeLoadedPage by remember{mutableIntStateOf(0)}
@@ -470,7 +473,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         if(tab!=Destination.TAGS)applySearch()
     }
     fun activate(t:Destination){
-        if(t==Destination.HOME&&tab==Destination.HOME){scope.launch{if(personalOpen)personalGrid.scrollToItem(0)else homeGrid.scrollToItem(0)};return}
+        if(t==Destination.HOME&&tab==Destination.HOME){if(personalOpen)personalOpen=false else scope.launch{homeGrid.scrollToItem(0)};return}
         randomJob?.cancel()
         if(t!=Destination.SEARCH){detailReturns.clear();relatedReturns.clear()}
         if(t==Destination.SEARCH){if(tab!=Destination.SEARCH)searchReturn=tab;tab=Destination.SEARCH;return}
@@ -619,10 +622,17 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         listOf(saved,if(settings.saveHistory)history.take(20)else emptyList<JSONObject>(),favoriteTags,blockedTags,extras.hiddenIds,personalLanguages,settings.saveHistory)
     }
     var personalSessionKey by remember{mutableStateOf<List<Any>?>(null)}
+    fun nextPersonal(){
+        if(personalBusy||!personalMore)return
+        if(personalSessionKey!=personalProfileKey){openPersonal(refresh=false,clear=false);return}
+        personalBusy=true;personalNote="";personalRequest++
+    }
     fun enterPersonal(){
         if(personalSession!=null&&personalSessionKey==personalProfileKey&&personalRows.isNotEmpty())personalOpen=true
         else {openPersonal(refresh=false,clear=false);scope.launch{personalGrid.scrollToItem(0)}}
     }
+    val homeQuery=homeCatalogQuery(homeLanguages,blockedTags)
+    val homeRequestKey=feed to homeQuery
     val foregroundHome=networkEnabled&&tab==Destination.HOME&&selectedId==null&&!showSettings&&!personalOpen
     val foregroundPersonal=networkEnabled&&tab==Destination.HOME&&selectedId==null&&!showSettings&&personalOpen
     LaunchedEffect(foregroundPersonal,personalGeneration,personalRequest){
@@ -650,6 +660,8 @@ private data class TagUse(val tag:ApiTag,val count:Int)
             val result=session.next(initial=initial)
             currentCoroutineContext().ensureActive()
             personalRows=if(personalRequest==0&&!(result.rows.isEmpty()&&result.note.isNotBlank()))result.rows else mergePagedRows(personalRows,result.rows){it.id}
+            val displayedIds=personalRows.mapTo(hashSetOf()){it.id}
+            personalReasons=(personalReasons+result.rows.associate{it.id to session.explanation(it)}).filterKeys{it in displayedIds}
             personalNote=result.note;personalMore=result.hasMore;personalAutoMore=result.rows.isNotEmpty();personalLoaded=personalRequest
         }catch(e:CancellationException){throw e}
         catch(_:Exception){personalNote="Could not load recommendations. Try again.";personalMore=true;personalLoaded=personalRequest}
@@ -671,27 +683,36 @@ private data class TagUse(val tag:ApiTag,val count:Int)
             try{cdn=api.cdnConfig()}catch(e:CancellationException){throw e}catch(_:Exception){}
         }
     }
-    LaunchedEffect(foregroundHome,feed,homePage,homeRefresh,blockedTags){
+    LaunchedEffect(foregroundHome,homeRequestKey,homePage,homeRefresh){
         if(!foregroundHome){homeLoading=false;return@LaunchedEffect}
-        homeLoading=true;homeError=""
         val requestedPage=homePage
-        val requestedFeed=feed
-        val search=blockedTags.joinToString(" "){"-"+it.term()}
-        val requestKey=requestedFeed to search
-        if(homeLoadedKey==requestKey&&homeLoadedPage==requestedPage&&homeLoadedRefresh==homeRefresh&&(requestedPage>1||android.os.SystemClock.elapsedRealtime()-homeLoadedAt<90_000L)){homeLoading=false;return@LaunchedEffect}
-        if(requestedPage==1&&homeLoadedKey!=requestKey){
+        val requestKey=homeRequestKey
+        val now=android.os.SystemClock.elapsedRealtime()
+        val same=homeDisplayedKey==requestKey&&homeLoadedKey==requestKey&&homeLoadedPage==requestedPage&&homeLoadedRefresh==homeRefresh
+        if(same&&now-homeLoadedAt<90_000L){homeLoading=false;return@LaunchedEffect}
+        homeLoading=true;homeError=""
+        if(homeDisplayedKey!=requestKey){
             val buffered=homePreviewCache.get(requestKey)
-            homeGalleries=buffered?.items.orEmpty();homeTotalPages=buffered?.numPages?:1
+            homeGalleries=buffered?.items.orEmpty();homeTotalPages=buffered?.numPages?:1;homeDisplayedKey=requestKey
         }
+        // Refresh only the first page after a long absence; keep the already loaded tail
+        // and stable item keys. Short lock/unlock does not request or reset anything.
+        val revalidate=same&&requestedPage>1
+        val fetchPage=if(revalidate)1 else requestedPage
         try{
-            val result=api.browse(requestedFeed,search,requestedPage)
+            val result=api.browse(requestKey.first,requestKey.second,fetchPage)
             val visible=result.items.filter{g->galleryAllowed(g,emptySet(),blockedIds)}
             val resolvedCdn=api.cdnConfig()
             currentCoroutineContext().ensureActive()
-            cdn=resolvedCdn;homeGalleries=if(requestedPage==1)visible else mergePagedRows(homeGalleries,visible){it.id}
-            if(requestedPage==1)homePreviewCache.put(requestKey,ApiPage(visible,result.numPages))
-            homeLoadedKey=requestKey;homeLoadedPage=requestedPage;homeLoadedRefresh=homeRefresh;homeLoadedAt=android.os.SystemClock.elapsedRealtime();homeTotalPages=result.numPages
-            // AppEntry is the single automatic update scheduler.
+            cdn=resolvedCdn
+            homeGalleries=when{
+                revalidate->mergePagedRows(visible,homeGalleries){it.id}
+                requestedPage==1->visible
+                else->mergePagedRows(homeGalleries,visible){it.id}
+            }
+            if(fetchPage==1)homePreviewCache.put(requestKey,ApiPage(visible,result.numPages))
+            homeLoadedKey=requestKey;homeLoadedPage=requestedPage;homeLoadedRefresh=homeRefresh
+            homeLoadedAt=android.os.SystemClock.elapsedRealtime();homeTotalPages=result.numPages
         }catch(e:CancellationException){throw e}catch(e:Exception){homeError=(e as? ApiException)?.message?: "Could not load catalog. Check your connection."}
         finally{homeLoading=false}
     }
@@ -771,10 +792,10 @@ private data class TagUse(val tag:ApiTag,val count:Int)
             try{val response=api.detail(id);currentCoroutineContext().ensureActive();val result=if(selectedThumbnail!=null)response.copy(gallery=response.gallery.copy(thumbnailUrl=selectedThumbnail))else response;if(hiddenOffline(result.gallery)){detailError="This gallery is hidden by blocked tags.";pendingRead=false}else{detail=result;if(pendingRead){begin(result.gallery,bookmark=pendingBookmark);pendingRead=false;pendingBookmark=null}}}catch(e:CancellationException){throw e}catch(e:Exception){detailError=(e as? ApiException)?.message?:"Could not load gallery."}
         }
     }
-    fun openSavedTagView(view:SavedTagView){savedTagView=view;browseAll=false;tagDraft="";tagLetter="All";tagInputReady=false;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
+    fun openSavedTagView(view:SavedTagView){savedTagView=view;savedCreatorKind="tag";browseAll=false;tagDraft="";tagLetter="All";tagInputReady=false;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     fun closeTagBrowser(){savedTagView=SavedTagView.NONE;browseAll=false;tagDraft="";tagLetter="All";tagPage=1;tagInputReady=false;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     BackHandler(enabled=reading||selectedId!=null||tab!=Destination.HOME||personalOpen){
-        if(reading)reading=false else if(selectedId!=null){closeDetail()}else if(tab==Destination.TAGS&&builderSnapshot!=null)cancelBuilder()else if(tab==Destination.TAGS&&(showTagList||savedTagView!=SavedTagView.NONE))closeTagBrowser()else if(tab==Destination.SEARCH)closeSearch()else if(tab==Destination.FAVORITES&&librarySection!=LibrarySection.FAVORITES)librarySection=LibrarySection.FAVORITES else if(tab==Destination.HOME&&personalOpen)personalOpen=false else activate(Destination.HOME)
+        if(reading)reading=false else if(selectedId!=null){closeDetail()}else if(tab==Destination.TAGS&&builderSnapshot!=null)cancelBuilder()else if(tab==Destination.TAGS&&(showTagList||savedTagView!=SavedTagView.NONE))closeTagBrowser()else if(tab==Destination.SEARCH)closeSearch()else if(tab==Destination.FAVORITES&&librarySection==LibrarySection.COLLECTIONS&&collectionId!=null)collectionId=null else if(tab==Destination.FAVORITES&&librarySection!=LibrarySection.FAVORITES)librarySection=LibrarySection.FAVORITES else if(tab==Destination.HOME&&personalOpen)personalOpen=false else activate(Destination.HOME)
     }
     confirmDownload?.let{candidate->
         VelvetConfirmation(onDismissRequest={confirmDownload=null},
@@ -826,7 +847,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                         filters,sort,galleries,page,totalPages,searchGrid.firstVisibleItemIndex,searchGrid.firstVisibleItemScrollOffset,error,relatedReturns.toList(),advancedSearch))
                     filters=CatalogFilters();relatedReturns.clear();clearDetail();browseTag(t)
                 }
-            },completed=d.gallery.completed(positions),metadata=d.tags,listState=detailList,hasProgress=settings.saveHistory&&positions.containsKey(d.gallery.id),restart={begin(d.gallery,true)},onBookmarkRead={index->begin(d.gallery,bookmark=index)},onHide={if(extras.hide(d.gallery)){reading=false;closeDetail()}},
+            },completed=d.gallery.completed(positions),metadata=d.tags,listState=detailList,creatorStarred=favoriteTags.map{it.id}.toSet(),creatorBlocked=blockedIds,onCreatorStar={star(it)},hasProgress=settings.saveHistory&&positions.containsKey(d.gallery.id),restart={begin(d.gallery,true)},onBookmarkRead={index->begin(d.gallery,bookmark=index)},onHide={if(extras.hide(d.gallery)){reading=false;closeDetail()}},
                 relatedContent={
                     LiveRelatedSection(d.gallery.id,detailList,networkEnabled,api,blockedTags.map{it.id}.toSet(),languageNames,favIds,positions,{next->
                         if(relatedReturns.size>=12)relatedReturns.removeAt(0)
@@ -867,7 +888,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                 if(randomBusy)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
                 }
             }
-        }else EditorialHeader(tab,if(api.hasApiKey)"API key saved" else "API not connected",{focusSearch=true;activate(Destination.SEARCH)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&tab==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=if(savedTagView==SavedTagView.NONE)"Browse tags" else savedTagView.label)
+        }else EditorialHeader(tab,if(api.hasApiKey)"API key saved" else "API not connected",{focusSearch=true;activate(Destination.SEARCH)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&tab==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=when(savedTagView){SavedTagView.NONE->"Browse tags";SavedTagView.FAVORITES->"Favorite tags & creators";else->savedTagView.label})
     },bottomBar={if(builderSnapshot==null)EditorialNavigation(tab){keyboard?.hide();focusManager.clearFocus();focusSearch=false
         if(it==Destination.HOME&&personalOpen){personalOpen=false;if(tab!=Destination.HOME)activate(it)}
         else activate(it)}
@@ -878,7 +899,14 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                 if(personalOpen)PersonalFeedBar(personalLanguages,personalBusy,{next->
                     if(personalLanguages!=next&&!personalBusy){personalLanguages=next;openPersonal(clear=true);scope.launch{personalGrid.scrollToItem(0)}}
                 },{if(!personalBusy){openPersonal();scope.launch{personalGrid.scrollToItem(0)}}})
-                else HomeFeedLabel(feed){enterPersonal()}
+                else {
+                    HomeFeedLabel(feed){enterPersonal()}
+                    Box(Modifier.padding(horizontal=8.dp)){
+                        HomeLanguageBar(homeLanguages){next->
+                            if(next!=homeLanguages){homeLanguages=next;homePage=1;homeRefresh++;scope.launch{homeGrid.scrollToItem(0)}}
+                        }
+                    }
+                }
             }
             val currentError=when(tab){Destination.HOME->if(personalOpen)personalNote else homeError;Destination.SEARCH->error;Destination.TAGS->if(showTagList&&currentTagFailure)tagsError else "";else->""}
             if(currentError.isNotBlank()){
@@ -901,23 +929,23 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                                 if(personalBusy)Box(Modifier.fillMaxWidth().padding(8.dp),contentAlignment=Alignment.Center){CircularProgressIndicator(Modifier.size(24.dp))}
                                 else if(personalMore&&personalNote.isBlank())VelvetAction("Load more",{nextPersonal()},Modifier.fillMaxWidth())
                             },onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},
-                            onNearEnd=if(!personalBusy&&personalMore&&personalAutoMore&&personalNote.isBlank()&&visible.isNotEmpty())({nextPersonal()})else null,gridState=personalGrid)
+                            onNearEnd=if(!personalBusy&&personalMore&&personalAutoMore&&personalNote.isBlank()&&visible.isNotEmpty())({nextPersonal()})else null,gridState=personalGrid,recommendationReason={g->personalReasons[g.id]?:"Recommendation details are not available for this item."})
                     }else{
-                    val items=if(home)homeGalleries else galleries
+                    val items=if(home)homeGalleries.takeIf{homeDisplayedKey==homeRequestKey}.orEmpty() else galleries
                     val busy=if(home)homeLoading else loading
-                    val pendingInitial=if(home)homeLoadedKey!=(feed to blockedTags.joinToString(" "){"-"+it.term()})||homeLoadedRefresh!=homeRefresh
+                    val pendingInitial=if(home)homeLoadedKey!=homeRequestKey||homeLoadedRefresh!=homeRefresh
                         else searchLoadedKey!=(sort to (listOf(submitted)+blockedTags.map{"-"+it.term()}).filter{it.isNotBlank()}.joinToString(" "))||searchLoadedRefresh!=refresh
                     val currentPage=if(home)homePage else page
                     val lastPage=if(home)homeTotalPages else totalPages
                     val visible by remember(home,items,filters,blockedIds,extras.hiddenIds){derivedStateOf{
                         items.filter{g->galleryAllowed(g,extras.hiddenIds,blockedIds)&&(home||(g.pages in filters.min..filters.max&&(!filters.hideCompleted||!g.completed(positions))))}
                     }}
-                    val withFlags=remember(visible,languageNames){visible.map{it.withLanguage()}}
+                    val withFlags=remember(visible,languageNames,home,homeLanguages){visible.map{g->val resolved=g.withLanguage();if(home&&resolved.language.isBlank()&&homeLanguages.size==1)resolved.copy(language=homeLanguages.first())else resolved}.filter{!home||personalLanguageMatches(it,homeLanguages)}}
                     val more:()->Unit={if(home){if(!homeLoading){homeLoading=true;homePage++}}else if(!loading){loading=true;page++}}
                     if(!home&&!searchArmed)Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("Enter a search or choose filters",color=MUTED,fontSize=13.sp)}
                     else if(items.isEmpty()&&currentError.isBlank()&&(busy||pendingInitial&&networkEnabled))GallerySkeleton()
                     else {
-                        if(busy&&items.isNotEmpty()&&currentPage==1)LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if(!home&&busy&&items.isNotEmpty()&&currentPage==1)LinearProgressIndicator(Modifier.fillMaxWidth())
                         GalleryGrid(withFlags,favIds,positions,{showDetail(it)},{favorite(it)},footer={
                             if(busy)Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){CircularProgressIndicator()}
                             else if(currentError.isBlank()&&currentPage<lastPage)VelvetAction("Load more",more,Modifier.fillMaxWidth())
@@ -931,7 +959,9 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                     val builder=builderSnapshot!=null
                     val localSaved=!builder&&savedTagView!=SavedTagView.NONE
                     val availableFavorites=favoriteTags.filter{t->t.id !in blockedIds}
-                    val localTags=if(savedTagView==SavedTagView.FAVORITES)availableFavorites else blockedTags
+                    val localTags=if(savedTagView==SavedTagView.FAVORITES)availableFavorites.filter{
+                        if(savedCreatorKind=="tag")it.type !in setOf("artist","group")else it.type==savedCreatorKind
+                    } else blockedTags
                     val visibleTags=remember(tags,tagDraft,tagLetter,tagSubmitted,tagSort,localSaved,localTags,tagRowsKey){
                         if(localSaved)localTags.filter{it.name.contains(tagDraft.trim(),ignoreCase=true)}.distinctBy{it.id}.sortedBy{it.name.lowercase()}
                         else {
@@ -948,11 +978,14 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                     LaunchedEffect(tagsList,tailKeys,canLoad){
                         if(canLoad&&tailKeys.isNotEmpty())snapshotFlow{tagsList.layoutInfo.visibleItemsInfo.any{val key=it.key;key is String&&key in tailKeys}}.collect{if(it)nearEnd()}
                     }
+                    if(localSaved&&savedTagView==SavedTagView.FAVORITES){
+                        CreatorCategoryBar(savedCreatorKind){kind->savedCreatorKind=kind;tagDraft="";scope.launch{tagsList.scrollToItem(0)}}
+                    }
                     // The input is fixed in the parent column; only the register scrolls.
                     EditorialSearchField(tagDraft,{next->
                         tagLetter="All";tagDraft=next;tagInputReady=tagPrefix(next,"All")==tagSubmitted
                         scope.launch{tagsList.scrollToItem(0)}
-                    },if(localSaved)if(savedTagView==SavedTagView.FAVORITES)"Search favorite tags…" else "Search blocked tags…" else "Find tags…",{
+                    },if(localSaved)if(savedTagView==SavedTagView.FAVORITES)when(savedCreatorKind){"artist"->"Search favorite artists…";"group"->"Search favorite groups…";else->"Search favorite tags…"} else "Search blocked tags…" else "Find tags…",{
                         if(!localSaved){tagSubmitted=tagPrefix(tagDraft,tagLetter);tagPage=1;tagsRefresh++;tagInputReady=true};scope.launch{tagsList.scrollToItem(0)}
                     },autoFocus=focusTagSearch,onAutoFocusConsumed={focusTagSearch=false})
                     LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)){
@@ -965,7 +998,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                                         FavoriteTagWrap(availableFavorites,{it.name},{t->included.any{it.id==t.id}}){quick(it)}
                                     }else TagOverviewMenus(availableFavorites.size,blockedTags.size,
                                         {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},
-                                        {openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)})
+                                        {openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)},creators=true)
                                 }
                                 if(builder&&browseAll)BrowseAllTags(true){closeTagBrowser()}
                                 if(builder)TagGuide()
@@ -1020,8 +1053,12 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                     if(builder)TagBuilderActions(included.size+excluded.size,{included=emptyList();excluded=emptyList()},{applySearch()})
                 }
                 Destination.FAVORITES->{
-                    LibrarySections(librarySection){librarySection=it}
-                    if(librarySection==LibrarySection.BOOKMARKS){
+                    LibrarySections(librarySection){librarySection=it;if(it!=LibrarySection.COLLECTIONS)collectionId=null}
+                    if(librarySection==LibrarySection.COLLECTIONS){
+                        CollectionLibrary(true,collectionId,{collectionId=it},
+                            {entry->(localDetail(entry.id)?.gallery?:entry.gallery(cdn)).takeUnless{hiddenOffline(it)}},
+                            favIds,positions,{showDetail(it)},{favorite(it)},{showDetail(it,true)},{g,done->mark(g,done)})
+                    }else if(librarySection==LibrarySection.BOOKMARKS){
                         BookmarkLibrary(true,{entry->(localDetail(entry.id)?.gallery?:entry.gallery(cdn)).takeUnless{hiddenOffline(it)}},{g,index->showDetail(g,true,index)})
                     }else if(showDownloads){
                         val visible=downloads.filterNot{hiddenOffline(it.detail.gallery)}

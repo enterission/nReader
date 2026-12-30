@@ -19,6 +19,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.draw.alpha
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -100,7 +105,12 @@ import androidx.compose.ui.unit.sp
     val custom=pagePresets.none{(lo,hi,_)->a==lo&&b==hi}
     fun draft()=CatalogFilters(languages,a!!,b!!,hide)
     Dialog(onDismissRequest=dismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Surface(Modifier.padding(horizontal=8.dp).widthIn(max=374.dp).fillMaxWidth(),shape=RoundedCornerShape(10.dp),color=BG,border=androidx.compose.foundation.BorderStroke(1.dp,VELVET_BORDER)){
+        val window=(LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect{window?.setWindowAnimations(0)}
+        var shown by remember{mutableStateOf(false)}
+        val opacity by animateFloatAsState(if(shown)1f else 0f,tween(130),label="filter fade")
+        LaunchedEffect(Unit){shown=true}
+        Surface(Modifier.alpha(opacity).padding(horizontal=8.dp).widthIn(max=374.dp).fillMaxWidth(),shape=RoundedCornerShape(10.dp),color=BG,border=androidx.compose.foundation.BorderStroke(1.dp,VELVET_BORDER)){
             Column(Modifier.padding(12.dp).imePadding()){
                 Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(2.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){Text("Filters",fontSize=18.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.weight(1f));IconButton(onClick=dismiss,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close filters")}}

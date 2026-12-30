@@ -71,8 +71,7 @@ import kotlinx.coroutines.withContext
     val cacheColor=Color(0xFF9876AE)
     val partialColor=Color(0xFFA195A7)
     val total=if(usage!=null&&cacheBytes!=null)usage!!.completeBytes+cacheBytes!!+usage!!.incompleteBytes else null
-    Text("nReader storage",color=MUTED,fontSize=12.sp)
-    Text(total?.let(::storageLabel)?:"…",color=ACCENT,fontSize=30.sp,fontWeight=FontWeight.Bold)
+    SettingsHero(Icons.Outlined.Storage,total?.let(::storageLabel)?:"…","nReader storage")
     Row(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(LINE),horizontalArrangement=Arrangement.spacedBy(1.dp)){
         if(total!=null&&total>0L){
             listOf((usage?.completeBytes?:0L) to downloadColor,(cacheBytes?:0L) to cacheColor,(usage?.incompleteBytes?:0L) to partialColor).forEach{(bytes,color)->

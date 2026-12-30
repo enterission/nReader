@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -118,7 +119,13 @@ private fun restoreBackup(context:Context,text:String){
     // read or modify credential, app-lock, token or arbitrary preference namespaces.
     val booleans=appearanceBooleans.filter{settings.has(it)}.associateWith{k->val v=settings.get(k);require(v is Boolean);v}
     val columns=validInt(settings.get("columns"),4);require(columns>=2)
-    val incomingExtras=if(root.has("extras"))parseExtras(root.getJSONObject("extras"))else null
+    val incomingExtras=if(root.has("extras")){
+        val incoming=root.getJSONObject("extras")
+        val parsed=parseExtras(incoming)
+        // Old backups did not know about collections; keep newer local collections intact.
+        if(incoming.has("collections"))parsed else parsed.copy(collections=parseExtras(JSONObject(pref(context,EXTRAS_PREF).getString(EXTRAS_KEY,extrasJson(ExtrasData()).toString())!!)).collections)
+    }else null
+    if(incomingExtras!=null)parseExtras(extrasJson(incomingExtras))
     val safeDemoSets=demoSets.associateWith{k->
         val a=demo.getJSONArray(k);require(a.length()<=10000)
         (0 until a.length()).map{validText(a.get(it),256)}.also{if(k=="favorites")require(it.all{id->validId(id,false)})}.toSet()
@@ -187,13 +194,14 @@ private fun restoreBackup(context:Context,text:String){
             }
         }
     }
-    Text("Back up favorites, tags, bookmarks, hidden manga, history and display settings. The file contains private reading data; keep it somewhere trusted. API keys and app-lock settings are never exported.",color=MUTED,style=MaterialTheme.typography.bodySmall)
-    SettingsAction("Export backup",{exportLauncher.launch("nReader-backup.json")},Modifier.fillMaxWidth(),Icons.Outlined.FileUpload,enabled=!busy)
+    SettingsHero(Icons.Outlined.Save,"Your library","Private local backups")
+    Text("Back up favorites, tags and creators, collections, bookmarks, hidden manga, history and display settings. The file contains private reading data; keep it somewhere trusted. API keys and app-lock settings are never exported.",color=MUTED,style=MaterialTheme.typography.bodySmall)
+    VelvetAction("Export backup",{exportLauncher.launch("nReader-backup.json")},Modifier.fillMaxWidth(),Icons.Outlined.FileUpload,primary=true,enabled=!busy)
     HorizontalDivider(color=LINE)
     SettingsAction("Import backup",{confirmImport=true},Modifier.fillMaxWidth(),Icons.Outlined.FileDownload,enabled=!busy)
     if(note.isNotBlank())Text(note,color=MUTED,style=MaterialTheme.typography.bodySmall)
     if(confirmImport)VelvetConfirmation(onDismissRequest={confirmImport=false},title={Text("Import backup?")},
-        text={Text("This replaces your current favorites, tags, history and display settings, including bookmarks and hidden manga if the backup contains them. Older backups leave bookmarks and hidden manga unchanged. Your API key and lock settings are kept. Account sync is disabled until you enable it again. Export your current data first if you want to keep it.")},
+        text={Text("This replaces your current favorites, tags, history and display settings, including collections, bookmarks and hidden manga if the backup contains them. Older backups preserve registers they do not contain. Your API key and lock settings are kept. Account sync is disabled until you enable it again. Export your current data first if you want to keep it.")},
         confirmButton={ConfirmAction("Choose file",{confirmImport=false;importLauncher.launch(arrayOf("application/json","text/plain","application/octet-stream"))})},
         dismissButton={TextButton(onClick={confirmImport=false}){Text("Cancel")}})
 }

@@ -304,10 +304,10 @@ private val EXCLUDE_BG=Color(0xFF40232F)
 }
 
 // Compact normal tag menus; builder uses the same visual hierarchy.
-@Composable internal fun TagOverviewMenus(favorites:Int,blocked:Int,onBrowse:()->Unit,onFavorites:()->Unit,onBlocked:()->Unit){
+@Composable internal fun TagOverviewMenus(favorites:Int,blocked:Int,onBrowse:()->Unit,onFavorites:()->Unit,onBlocked:()->Unit,creators:Boolean=false){
     Column(Modifier.fillMaxWidth().padding(top=6.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
         TagOverviewMenu("Browse all tags",Icons.Outlined.LocalOffer,ACCENT,null,true,onBrowse)
-        TagOverviewMenu("Favorite tags",Icons.Outlined.StarBorder,GOLD,favorites,false,onFavorites)
+        TagOverviewMenu(if(creators)"Favorite tags & creators" else "Favorite tags",Icons.Outlined.StarBorder,GOLD,favorites,false,onFavorites)
         TagOverviewMenu("Blocked tags",Icons.Outlined.Block,MUTED,blocked,false,onBlocked)
     }
 }
@@ -325,4 +325,17 @@ private val EXCLUDE_BG=Color(0xFF40232F)
         TagNavigationArrow(true,heavier=true)
     }
     HorizontalDivider(color=LINE.copy(alpha=.55f))
+}
+
+
+@Composable internal fun CreatorCategoryBar(selected:String,onSelect:(String)->Unit){
+    Row(Modifier.fillMaxWidth().padding(horizontal=10.dp)){
+        listOf("tag" to "Tags","artist" to "Artists","group" to "Groups").forEach{(id,label)->
+            val active=id==selected
+            Box(Modifier.weight(1f).heightIn(min=44.dp).selectable(active,role=Role.Tab,onClick={onSelect(id)}),contentAlignment=Alignment.Center){
+                Text(label,color=if(active)ACCENT else MUTED,fontSize=13.sp,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Normal)
+                if(active)Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(.6f).height(2.dp).background(ACCENT))
+            }
+        }
+    }
 }

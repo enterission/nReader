@@ -35,7 +35,7 @@ internal data class BookmarkedGallery(val id:String,val title:String,val thumbna
     fun gallery(cdn:ApiCdn?=null)=Gallery(id,title,"",names.toList(),pages,0,0,0,0,0,palette,
         thumbnailUrl=if(live)cdn?.url(thumbnail,true)else null,thumbnailPath=thumbnail,live=live,tagIds=tags)
 }
-internal data class ExtrasData(val hidden:List<HiddenGallery> = emptyList(),val bookmarks:List<BookmarkedGallery> = emptyList())
+internal data class ExtrasData(val hidden:List<HiddenGallery> = emptyList(),val bookmarks:List<BookmarkedGallery> = emptyList(),val collections:List<MangaCollection> = emptyList())
 internal fun extrasValidId(id:String)=offlineId(id)!=null||id.matches(Regex("[A-Za-z0-9_-]{1,40}"))
 internal fun galleryAllowed(g:Gallery,hidden:Set<String>,blockedIds:Set<Long> = emptySet(),blockedNames:Set<String> = emptySet()):Boolean =
     g.id !in hidden && g.tagIds.none{it in blockedIds} &&
@@ -51,7 +51,7 @@ internal fun extrasJson(data:ExtrasData):JSONObject=JSONObject().put("hidden",JS
     put(JSONObject().put("id",e.id).put("title",e.title).put("thumbnail",e.thumbnail).put("pages",e.pages)
         .put("tags",JSONArray(e.tags.toList())).put("names",JSONArray(e.names.toList())).put("palette",e.palette)
         .put("marks",JSONArray(e.marks.sorted())))
-}})
+}}).put("collections",collectionsJson(data.collections))
 
 internal fun parseExtras(raw:JSONObject):ExtrasData{
     require(raw.toString().length<=MAX_EXTRAS_BYTES)
@@ -76,7 +76,7 @@ internal fun parseExtras(raw:JSONObject):ExtrasData{
         BookmarkedGallery(id(o),text(o,"title",2048),text(o,"thumbnail",4096),pages,ids,names,integer(o.get("palette"),5),indices)
     }
     require(hidden.distinctBy{it.id}.size==hidden.size&&bookmarks.distinctBy{it.id}.size==bookmarks.size)
-    return ExtrasData(hidden,bookmarks)
+    return ExtrasData(hidden,bookmarks,if(raw.has("collections"))parseCollections(raw.getJSONArray("collections"))else emptyList())
 }
 
 /** One private register, reused by all screens. Never used for account sync or media URLs. */
@@ -90,9 +90,29 @@ internal class LibraryExtras(context:Context){
     private fun clean(s:String,max:Int)=s.filterNot{it.isISOControl()}.take(max)
     private fun write(next:ExtrasData):Boolean{
         val raw=extrasJson(next).toString()
-        if(next.hidden.size>MAX_EXTRAS||next.bookmarks.size>MAX_EXTRAS||raw.length>MAX_EXTRAS_BYTES)return false
+        if(next.hidden.size>MAX_EXTRAS||next.bookmarks.size>MAX_EXTRAS||next.collections.size>MAX_COLLECTIONS||next.collections.sumOf{it.entries.size}>MAX_COLLECTION_MEMBERS||raw.length>MAX_EXTRAS_BYTES)return false
         prefs.edit().putString(EXTRAS_KEY,raw).apply();data=next;return true
     }
+    fun createCollection(name:String,live:Boolean):String? {
+        val trimmed=name.trim()
+        if(!validCollectionName(trimmed)||data.collections.any{it.live==live&&it.name.equals(trimmed,true)})return null
+        val id=java.util.UUID.randomUUID().toString()
+        return id.takeIf{write(data.copy(collections=data.collections+MangaCollection(id,trimmed,live)))}
+    }
+    fun renameCollection(id:String,name:String):Boolean{
+        val row=data.collections.firstOrNull{it.id==id}?:return false
+        val trimmed=name.trim()
+        if(!validCollectionName(trimmed)||data.collections.any{it.id!=id&&it.live==row.live&&it.name.equals(trimmed,true)})return false
+        return write(data.copy(collections=data.collections.map{if(it.id==id)it.copy(name=trimmed)else it}))
+    }
+    fun deleteCollection(id:String)=write(data.copy(collections=data.collections.filterNot{it.id==id}))
+    fun setMembership(g:Gallery,selected:Set<String>):Boolean{
+        if(isHidden(g.id)||!validCollectionGalleryId(g.id,g.live)||g.pages !in 1..10000)return false
+        return write(data.copy(collections=applyMembership(data.collections,collectionSnapshot(g),selected)))
+    }
+    fun removeFromCollection(id:String,galleryId:String)=write(data.copy(collections=data.collections.map{
+        if(it.id==id)it.copy(entries=it.entries.filterNot{e->e.id==galleryId})else it
+    }))
     fun hide(g:Gallery):Boolean=if(!extrasValidId(g.id))false else if(isHidden(g.id))true
         else write(data.copy(hidden=listOf(HiddenGallery(g.id,clean(g.title,2048)))+data.hidden))
     fun unhide(id:String)=write(data.copy(hidden=data.hidden.filterNot{it.id==id}))
@@ -113,12 +133,12 @@ internal class LibraryExtras(context:Context){
     }
 }
 internal val LocalLibraryExtras=staticCompositionLocalOf<LibraryExtras>{error("Library extras missing")}
-internal enum class LibrarySection(val label:String){FAVORITES("Favorites"),DOWNLOADS("Downloads"),BOOKMARKS("Bookmarks")}
+internal enum class LibrarySection(val label:String){FAVORITES("Favorites"),DOWNLOADS("Downloads"),BOOKMARKS("Bookmarks"),COLLECTIONS("Collections")}
 
 @Composable internal fun HiddenGalleryList(live:Boolean){
     val extras=LocalLibraryExtras.current
     val rows=extras.data.hidden.filter{(offlineId(it.id)!=null)==live}
-    if(rows.isEmpty())Text("No hidden manga.",color=MUTED,fontSize=12.sp)
+    if(rows.isEmpty())Column(Modifier.fillMaxWidth().padding(vertical=28.dp),horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Outlined.Visibility,null,tint=MUTED,modifier=Modifier.size(32.dp));Spacer(Modifier.height(10.dp));Text("No hidden manga.",color=MUTED,fontSize=13.sp)}
     var limit by remember{mutableIntStateOf(40)}
     rows.take(limit).forEach{entry->
         Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){

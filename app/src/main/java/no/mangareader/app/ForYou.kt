@@ -136,6 +136,7 @@ internal class PersonalFeedSession(
     private val stars=favoriteTags.filter{t->blockedTags.none{it.id==t.id}}.distinctBy{it.id}
     private val profile=personalProfile(stars.map{it.name}.toSet(),stars.map{it.id}.toSet(),favorites.filterNot{it.id in hiddenIds}.map(::enrich),recent.filterNot{it.id in hiddenIds}.map(::enrich),
         languages,blockedTags.map{it.name}.toSet(),blockedTags.map{it.id}.toSet()).let{it.copy(saved=it.saved+hiddenIds+favorites.map{g->g.id})}
+    fun explanation(g:Gallery):String=personalExplanation(g,stars,profile)
     private val pool=mutableListOf<PersonalCandidate>().apply{addAll(base.take(240).map{PersonalCandidate(language(it))})}
     private val seen=linkedSetOf<String>()
     private val sources=mutableListOf<Source>()
@@ -239,4 +240,15 @@ internal class PersonalFeedSession(
         exhausted=seen.size>=1200||(!sources.any{!it.end}&&seedIndex>=seeds.size&&rows.isEmpty())
         return PersonalLoad(rows,note,!exhausted&&(pool.isNotEmpty()||sources.any{!it.end}||seedIndex<seeds.size))
     }
+}
+
+
+/** Describe only metadata actually confirmed by the ranking profile. No network call. */
+internal fun personalExplanation(g:Gallery,stars:List<ApiTag>,profile:PersonalProfile):String{
+    val matched=stars.filter{it.id in g.tagIds&&it.id !in profile.blockedIds}.distinctBy{it.id}.take(3)
+    if(matched.isNotEmpty())return "Matches your saved preferences: "+matched.joinToString(", "){it.name+" ("+it.type+")"}+"."
+    if(g.tagIds.any{it in profile.tagIds}||(!g.live&&g.tags.any{normalized(it) in profile.tags}))
+        return "Matches interests learned from your saved preferences or reading history."
+    if(languageKeys(g.language).any{it in profile.languages})return "Matches a language in your recommendation profile."
+    return "Selected from the recommendation mix. No exact saved preference was confirmed for this title."
 }

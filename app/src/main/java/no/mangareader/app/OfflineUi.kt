@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -60,14 +61,13 @@ internal fun storageLabel(bytes:Long):String=when{
 }
 
 @Composable internal fun LibrarySections(section:LibrarySection,showDownloads:Boolean=true,onSelect:(LibrarySection)->Unit){
-    Row(Modifier.fillMaxWidth().padding(horizontal=6.dp)){
+    Row(Modifier.fillMaxWidth().padding(horizontal=4.dp)){
         LibrarySection.entries.filter{showDownloads||it!=LibrarySection.DOWNLOADS}.forEach{entry->
             val selected=entry==section
             Box(Modifier.weight(1f).heightIn(min=44.dp).selectable(selected=selected,role=Role.Tab,onClick={onSelect(entry)}),
                 contentAlignment=Alignment.Center){
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    Icon(when(entry){LibrarySection.DOWNLOADS->Icons.Outlined.Download;LibrarySection.BOOKMARKS->Icons.Outlined.BookmarkBorder;else->Icons.Outlined.FavoriteBorder},null,tint=if(selected)ACCENT else MUTED,modifier=Modifier.size(17.dp))
-                    Text(entry.label,color=if(selected)ACCENT else MUTED,fontSize=12.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
+                    Text(entry.label,color=if(selected)ACCENT else MUTED,fontSize=12.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 if(selected)Box(Modifier.align(Alignment.BottomCenter).padding(bottom=5.dp).fillMaxWidth(.66f).height(2.dp).clip(RoundedCornerShape(1.dp)).background(ACCENT))
             }

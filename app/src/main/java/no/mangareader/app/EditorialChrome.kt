@@ -189,13 +189,16 @@ internal val INK = Color(0xFFF1EDF4)
                 }
             }
         }
-        Row(Modifier.fillMaxWidth()){
-            listOf(Triple("all","All","All"),Triple("english","🇬🇧 EN","English"),Triple("japanese","🇯🇵 JP","Japanese"),Triple("chinese","🇨🇳 CN","Chinese")).forEach{(id,label,description)->
-                val selected=if(id=="all")languages.isEmpty()else id in languages
-                Box(Modifier.weight(1f).heightIn(min=44.dp).semantics{contentDescription=description}.selectable(selected=selected,enabled=!busy,role=Role.RadioButton,onClick={onLanguage(if(id=="all")emptySet()else setOf(id))}),contentAlignment=Alignment.Center){
-                    Text(label,color=if(selected)ACCENT else MUTED,fontSize=12.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal,maxLines=1)
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(if(selected)ACCENT else LINE))
-                }
+        HomeLanguageBar(languages,!busy,onLanguage)
+    }
+}
+@Composable internal fun HomeLanguageBar(languages:Set<String>,enabled:Boolean=true,onLanguage:(Set<String>)->Unit){
+    Row(Modifier.fillMaxWidth()){
+        listOf(Triple("all","All","All"),Triple("english","🇬🇧 EN","English"),Triple("japanese","🇯🇵 JP","Japanese"),Triple("chinese","🇨🇳 CN","Chinese")).forEach{(id,label,description)->
+            val selected=if(id=="all")languages.isEmpty()else id in languages
+            Box(Modifier.weight(1f).heightIn(min=44.dp).semantics{contentDescription=description}.selectable(selected=selected,enabled=enabled,role=Role.RadioButton,onClick={onLanguage(if(id=="all")emptySet()else setOf(id))}),contentAlignment=Alignment.Center){
+                Text(label,color=if(selected)ACCENT else MUTED,fontSize=12.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal,maxLines=1)
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(if(selected)ACCENT else LINE))
             }
         }
     }
