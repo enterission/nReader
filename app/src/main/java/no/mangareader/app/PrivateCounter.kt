@@ -99,8 +99,8 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
     val pulse=remember(g.id){Animatable(1f)}
     LaunchedEffect(count){if(count>0){pulse.snapTo(1.14f);pulse.animateTo(1f,tween(180))}}
     Column(Modifier.fillMaxWidth()){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
-            Text("Fap counter",color=MUTED,fontSize=13.sp)
+        Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
+            Text("Fap counter",color=MUTED,fontSize=12.sp,modifier=Modifier.weight(1f))
             if(count>0)IconButton(onClick={counter.undo(g.id);note=""},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Remove,"Decrease counter",tint=MUTED,modifier=Modifier.size(18.dp))}
             else Spacer(Modifier.width(10.dp))
             Text(count.toString(),color=ACCENT,fontWeight=FontWeight.SemiBold,fontSize=18.sp,modifier=Modifier.graphicsLayer{scaleX=pulse.value;scaleY=pulse.value})
@@ -117,12 +117,12 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
     val rows=rankCounters(counter.rows.filter{it.live==live})
     var confirmReset by remember{mutableStateOf(false)}
     var shown by remember{mutableIntStateOf(40)}
-    if(confirmReset) AlertDialog(onDismissRequest={confirmReset=false},containerColor=PANEL,
+    if(confirmReset) VelvetConfirmation(onDismissRequest={confirmReset=false},destructive=true,
         title={Text("Reset all counters?")},text={Text("Your personal counter and ranking will be permanently cleared. Favorites and history are not changed.")},
-        confirmButton={VelvetAction("Reset",{counter.reset(live);confirmReset=false},destructive=true,compact=true)},
-        dismissButton={VelvetAction("Cancel",{confirmReset=false},compact=true)})
+        confirmButton={ConfirmAction("Reset",{counter.reset(live);confirmReset=false},destructive=true)},
+        dismissButton={TextButton(onClick={confirmReset=false}){Text("Cancel")}})
     if(!all){
-        Row(Modifier.fillMaxWidth().clip(VELVET_RADIUS).background(PANEL).border(1.dp,LINE,VELVET_RADIUS).padding(vertical=15.dp),
+        Row(Modifier.fillMaxWidth().padding(vertical=10.dp),
             verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
                 Text("Total count",color=MUTED,fontSize=12.sp)
@@ -161,7 +161,7 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
     if(!all){
         HorizontalDivider(color=LINE)
         VelvetSwitch("Show counter on manga",settings.showCounter){settings.showCounter=it;settings.save()}
-        VelvetAction("Reset counters",{confirmReset=true},Modifier.fillMaxWidth(),Icons.Outlined.DeleteOutline,destructive=true,enabled=rows.isNotEmpty())
+        SettingsAction("Reset counters",{confirmReset=true},Modifier.fillMaxWidth(),Icons.Outlined.DeleteOutline,destructive=true,enabled=rows.isNotEmpty())
         Text("Stored privately on this device. Not synced or included in backups.",color=MUTED,fontSize=11.sp)
     }
 }

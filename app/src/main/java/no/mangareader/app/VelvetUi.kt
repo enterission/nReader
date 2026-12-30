@@ -90,10 +90,39 @@ internal val VELVET_RADIUS=RoundedCornerShape(6.dp)
 }
 
 @Composable internal fun VelvetMenuRow(label:String,icon:ImageVector,onClick:()->Unit,color:Color=INK){
-    Row(Modifier.fillMaxWidth().heightIn(min=46.dp).clip(VELVET_RADIUS).background(BG)
+    Row(Modifier.fillMaxWidth().heightIn(min=46.dp).clip(VELVET_RADIUS)
         .clickable(role=Role.Button,onClick=onClick).padding(horizontal=12.dp,vertical=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)){
         Icon(icon,null,tint=if(color==INK)ACCENT else color,modifier=Modifier.size(19.dp))
         Text(label,color=color,fontSize=14.sp,modifier=Modifier.weight(1f))
     }
+}
+
+/** Flat settings actions with clipped feedback and an accessible touch target. */
+@Composable internal fun SettingsAction(label:String,onClick:()->Unit,modifier:Modifier=Modifier,
+    icon:ImageVector?=null,trailing:ImageVector?=null,primary:Boolean=false,accent:Boolean=false,
+    enabled:Boolean=true,compact:Boolean=false,destructive:Boolean=false,leadingAlign:Boolean=false){
+    if(primary){VelvetAction(label,onClick,modifier,icon,trailing,primary=true,enabled=enabled,compact=compact);return}
+    val fg=if(!enabled)MUTED else if(destructive)EXCLUDE_COLOR else ACCENT
+    Row(modifier.heightIn(min=44.dp).clip(VELVET_RADIUS).clickable(enabled=enabled,role=Role.Button,onClick=onClick)
+        .padding(horizontal=5.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+        if(icon!=null)Icon(icon,null,tint=fg,modifier=Modifier.size(19.dp))
+        Text(label,color=fg,fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
+        Icon(trailing?:Icons.Outlined.ChevronRight,null,tint=fg,modifier=Modifier.size(18.dp))
+    }
+}
+@Composable internal fun ConfirmAction(label:String,onClick:()->Unit,destructive:Boolean=false){
+    if(destructive)TextButton(onClick=onClick,shape=VELVET_RADIUS,colors=ButtonDefaults.textButtonColors(
+        containerColor=Color(0xFF542A38),contentColor=Color(0xFFF0B6C5))){Text(label,fontWeight=FontWeight.SemiBold)}
+    else Button(onClick=onClick,shape=VELVET_RADIUS){Text(label,fontWeight=FontWeight.SemiBold)}
+}
+@Composable internal fun VelvetConfirmation(onDismissRequest:()->Unit,title:@Composable ()->Unit,text:@Composable ()->Unit,
+    confirmButton:@Composable ()->Unit,dismissButton:@Composable ()->Unit,destructive:Boolean=false){
+    AlertDialog(onDismissRequest=onDismissRequest,containerColor=Color(0xFF1B1620),shape=RoundedCornerShape(10.dp),
+        title={Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+            Icon(if(destructive)Icons.Outlined.DeleteOutline else Icons.Outlined.Info,null,tint=if(destructive)Color(0xFFD98D9C)else ACCENT,modifier=Modifier.size(23.dp))
+            Column(Modifier.weight(1f)){ProvideTextStyle(MaterialTheme.typography.titleMedium,content=title)}
+        }},
+        text={Column(verticalArrangement=Arrangement.spacedBy(14.dp)){text();HorizontalDivider(color=LINE)}},
+        confirmButton=confirmButton,dismissButton=dismissButton)
 }

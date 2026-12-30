@@ -200,20 +200,20 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     fun toggle(name:String){if(!syncBusy&&!backupBusy)expanded=if(expanded==name)null else name}
     fun goBack(){if(!syncBusy&&!backupBusy){if(expanded=="Most fapped")expanded="Fap counter" else if(expanded!=null)expanded=null else back()}}
     fun visible(name:String)=expanded==null||expanded==name
-    if(forgetKey && disconnect!=null)AlertDialog(
-        onDismissRequest={forgetKey=false},containerColor=PANEL,shape=RoundedCornerShape(10.dp),
+    if(forgetKey && disconnect!=null)VelvetConfirmation(
+        onDismissRequest={forgetKey=false},destructive=true,
         title={Text("Disconnect API?")},
         text={Text("Your saved API key will be removed from this device. You can continue browsing the public catalog. Account sync will be off. Favorites and reading history are kept.")},
-        confirmButton={VelvetAction("Disconnect & forget",{forgetKey=false;disconnect()},destructive=true,compact=true)},
-        dismissButton={VelvetAction("Cancel",{forgetKey=false},compact=true)}
+        confirmButton={ConfirmAction("Disconnect & forget",{forgetKey=false;disconnect()},destructive=true)},
+        dismissButton={TextButton(onClick={forgetKey=false}){Text("Cancel")}}
     )
     BackHandler { goBack() }
-    if(clear) AlertDialog(onDismissRequest={clear=false},containerColor=PANEL,shape=RoundedCornerShape(10.dp),title={Text("Clear reading history?")},text={Text("Saved reading positions are also removed. Your favorites are kept.")},confirmButton={VelvetAction("Clear",{clear=false;clearHistory();listOf("reader_library","reader_live").forEach{name->
+    if(clear) VelvetConfirmation(onDismissRequest={clear=false},destructive=true,title={Text("Clear reading history?")},text={Text("Saved reading positions are also removed. Your favorites are kept.")},confirmButton={ConfirmAction("Clear",{clear=false;clearHistory();listOf("reader_library","reader_live").forEach{name->
             val historyPrefs=ctx.getSharedPreferences(name,Context.MODE_PRIVATE)
             val editor=historyPrefs.edit().remove("history")
             historyPrefs.all.keys.filter{it.startsWith("page_")||it.startsWith("position_")}.forEach{editor.remove(it)}
             editor.apply()
-        };note="History cleared."},destructive=true,compact=true)},dismissButton={VelvetAction("Cancel",{clear=false},compact=true)})
+        };note="History cleared."},destructive=true)},dismissButton={TextButton(onClick={clear=false}){Text("Cancel")}})
     Scaffold(containerColor=BG,topBar={CompactBackHeader(expanded?:"Settings",{goBack()},enabled=!syncBusy&&!backupBusy)}){p->
         Column(Modifier.padding(p).fillMaxSize().verticalScroll(settingsScroll).padding(horizontal=10.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
             if(syncBusy){
@@ -230,9 +230,11 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 VelvetSwitch("Start with controls hidden",settings.immersive){settings.immersive=it;settings.save()}
                 VelvetSwitch("Keep screen awake",settings.awake){settings.awake=it;settings.save()}
                 VelvetSwitch("Auto-hide reading controls",settings.autoHide){settings.autoHide=it;settings.save()}
+                HorizontalDivider(color=LINE)
                 Text("Default reading mode",fontSize=12.sp,color=MUTED)
                 SettingsChoices(listOf("Swipe","Vertical scroll"),if(settings.vertical)1 else 0){settings.vertical=it==1;settings.save()}
                 if(!settings.vertical){
+                    HorizontalDivider(color=LINE)
                     Text("Reading direction",fontSize=12.sp,color=MUTED)
                     SettingsChoices(listOf("← Swipe left","Swipe right →"),if(settings.rtl)1 else 0){settings.rtl=it==1;settings.save()}
                 }
@@ -247,7 +249,8 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                     Text("Auto-lock delay",fontSize=12.sp,color=MUTED)
                     SettingsChoices(listOf("5 s","15 s","30 s","1 min","5 min"),LOCK_DELAYS.indexOf(settings.lockDelay)){settings.lockDelay=LOCK_DELAYS[it];settings.save()}
                 }
-                VelvetAction("Clear reading history",{clear=true},Modifier.fillMaxWidth(),Icons.Outlined.History,destructive=true)
+                HorizontalDivider(color=LINE)
+                SettingsAction("Clear reading history",{clear=true},Modifier.fillMaxWidth(),Icons.Outlined.History,destructive=true)
                 if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
             }
             SettingsGroup("Hidden manga",Icons.Outlined.VisibilityOff,"$hiddenCount hidden",expanded=="Hidden manga",{toggle("Hidden manga")},visible=visible("Hidden manga"),enabled=!backupBusy){HiddenGalleryList(counterLive)}
@@ -262,14 +265,14 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 if(disconnect!=null){
                     Text("Your API key is stored locally with encryption. It is used automatically when opened; account access depends on the provider.",color=MUTED,style=MaterialTheme.typography.bodySmall)
                     if(accountSync!=null){HorizontalDivider(color=LINE);accountSync();HorizontalDivider(color=LINE)}
-                    VelvetAction("Disconnect & forget API key",{forgetKey=true},Modifier.fillMaxWidth(),Icons.Outlined.KeyOff,destructive=true)
+                    SettingsAction("Disconnect & forget API key",{forgetKey=true},Modifier.fillMaxWidth(),Icons.Outlined.KeyOff,destructive=true)
                 }else if(onConnectApi!=null){
                     Text(if(onReturnLive!=null)"Return to live browsing or connect your own API key." else "Connect your nhentai.net API key to sync favorites with your account. You can continue using nReader without connecting an account.",color=MUTED,style=MaterialTheme.typography.bodySmall)
                     VelvetAction("Connect API key",onConnectApi,Modifier.fillMaxWidth(),trailing=Icons.Outlined.ArrowForward,primary=true)
                 }
                 if(connectionNote.isNotBlank())Text(connectionNote,color=ACCENT,style=MaterialTheme.typography.bodySmall)
-                if(onReturnLive!=null)VelvetAction("Return to live browsing",onReturnLive,Modifier.fillMaxWidth())
-                if(BuildConfig.DEBUG&&onOfflineDemo!=null)VelvetAction("Offline demo",onOfflineDemo,Modifier.fillMaxWidth())
+                if(onReturnLive!=null)SettingsAction("Return to live browsing",onReturnLive,Modifier.fillMaxWidth())
+                if(BuildConfig.DEBUG&&onOfflineDemo!=null)SettingsAction("Offline demo",onOfflineDemo,Modifier.fillMaxWidth())
             }
             SettingsGroup("Fap counter",Icons.Outlined.BarChart,"$counterCount registered",expanded=="Fap counter",{toggle("Fap counter")},visible=visible("Fap counter"),enabled=!backupBusy){
                 CounterOverview(counterLive,counterGallery,onCounterOpen,false,{expanded="Most fapped"})
@@ -286,14 +289,14 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     if(enabled){
         Text(if(last==0L)"Not synchronized yet" else "Last sync · "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(java.util.Date(last)),color=MUTED,style=MaterialTheme.typography.bodySmall)
         if(note.isNotBlank())Text(note,color=if(busy)MUTED else ACCENT,style=MaterialTheme.typography.bodySmall)
-        if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());VelvetAction("Cancel sync",onCancel,Modifier.fillMaxWidth())}
-        else VelvetAction("Sync now",onSync,Modifier.fillMaxWidth(),Icons.Outlined.Sync,accent=true)
+        if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());SettingsAction("Cancel sync",onCancel,Modifier.fillMaxWidth())}
+        else SettingsAction("Sync now",onSync,Modifier.fillMaxWidth(),Icons.Outlined.Sync,accent=true)
         Text("Manual sync. First sync combines both lists; later syncs apply additions and removals. History stays on this device.",color=MUTED,style=MaterialTheme.typography.bodySmall)
     }
-    if(confirm)AlertDialog(onDismissRequest={confirm=false},containerColor=PANEL,shape=RoundedCornerShape(10.dp),title={Text("Sync favorites?")},
+    if(confirm)VelvetConfirmation(onDismissRequest={confirm=false},title={Text("Sync favorites?")},
         text={Text("Sync now will send local favorite IDs to your nhentai account and import account favorites. The first sync preserves both lists. Later syncs mirror changes in either direction, including removals. Your reading history and progress remain local.")},
-        confirmButton={VelvetAction("Enable",{confirm=false;onToggle(true)},primary=true,compact=true)},
-        dismissButton={VelvetAction("Cancel",{confirm=false},compact=true)})
+        confirmButton={ConfirmAction("Enable",{confirm=false;onToggle(true)})},
+        dismissButton={TextButton(onClick={confirm=false}){Text("Cancel")}})
 }
 
 @Composable private fun SettingsGroup(title:String,icon:ImageVector,subtitle:String,expanded:Boolean,onToggle:()->Unit,
@@ -343,10 +346,12 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
             labels.indices.chunked(count).forEach{row->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                     row.forEach{i->
-                        Box(Modifier.weight(1f).heightIn(min=44.dp).clip(VELVET_RADIUS).background(if(i==selected)ACTIVE else BG)
-                            .border(1.dp,if(i==selected)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS)
-                            .selectable(i==selected,onClick={onClick(i)},role=Role.RadioButton).padding(horizontal=2.dp,vertical=4.dp),
-                            contentAlignment=Alignment.Center){Text(labels[i],color=if(i==selected)ACCENT else MUTED,fontSize=12.sp)}
+                        Box(Modifier.weight(1f).heightIn(min=44.dp).clip(VELVET_RADIUS)
+                            .selectable(i==selected,onClick={onClick(i)},role=Role.RadioButton).padding(horizontal=2.dp),
+                            contentAlignment=Alignment.Center){
+                            Text(labels[i],color=if(i==selected)ACCENT else MUTED,fontSize=12.sp,fontWeight=if(i==selected)FontWeight.SemiBold else FontWeight.Normal)
+                            if(i==selected)Box(Modifier.align(Alignment.BottomCenter).padding(bottom=4.dp).fillMaxWidth(.58f).height(2.dp).clip(RoundedCornerShape(1.dp)).background(ACCENT))
+                        }
                     }
                 }
             }
@@ -356,17 +361,17 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
 
 
 @Composable private fun LockSignature(image:ImageBitmap,roomy:Boolean,foreground:Boolean){
-    val glow=remember{Animatable(.42f)}
+    val glow=remember{Animatable(.54f)}
     val context=LocalContext.current
     val animate=foreground&&runCatching{android.provider.Settings.Global.getFloat(context.contentResolver,android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0f}.getOrDefault(true)
     LaunchedEffect(animate){
-        if(animate){while(true){glow.animateTo(.58f,tween(2800,easing=FastOutSlowInEasing));glow.animateTo(.28f,tween(2800,easing=FastOutSlowInEasing))}}
-        else glow.snapTo(.42f)
+        if(animate){while(true){glow.animateTo(.75f,tween(2800,easing=FastOutSlowInEasing));glow.animateTo(.36f,tween(2800,easing=FastOutSlowInEasing))}}
+        else glow.snapTo(.54f)
     }
-    Box(Modifier.size(if(roomy)170.dp else 132.dp),contentAlignment=Alignment.Center){
+    Box(Modifier.size(if(roomy)184.dp else 142.dp),contentAlignment=Alignment.Center){
         androidx.compose.foundation.Canvas(Modifier.matchParentSize()){
             val a=glow.value
-            drawCircle(brush=Brush.radialGradient(0f to Color(0xFF9B466D).copy(alpha=a),.34f to Color(0xFF843656).copy(alpha=a*.74f),.72f to Color(0xFF6C294B).copy(alpha=a*.18f),1f to Color.Transparent,center=center,radius=size.minDimension*.50f))
+            drawCircle(brush=Brush.radialGradient(0f to Color(0xFF9B466D).copy(alpha=a),.38f to Color(0xFF843656).copy(alpha=a*.78f),.78f to Color(0xFF6C294B).copy(alpha=a*.22f),1f to Color.Transparent,center=center,radius=size.minDimension*.50f))
         }
         Image(image,"nReader",modifier=Modifier.size(if(roomy)148.dp else 116.dp))
     }

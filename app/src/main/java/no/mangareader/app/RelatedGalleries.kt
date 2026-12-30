@@ -78,22 +78,31 @@ internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
     onOpen:(Gallery)->Unit,onFavorite:(Gallery)->Unit){
     var raw by remember(id,api){mutableStateOf(api.cachedRelated(id))}
     var failed by remember(id,api){mutableStateOf(false)}
+    var fetching by remember(id,api){mutableStateOf(false)}
     var retry by remember(id,api){mutableIntStateOf(0)}
     LaunchedEffect(id,api,enabled,retry){
         if(!enabled||raw!=null)return@LaunchedEffect
         // LazyColumn may precompose off-screen content. Require actual viewport visibility.
         snapshotFlow{listState.layoutInfo.visibleItemsInfo.any{it.key=="related-section"}}.first{it}
-        failed=false
+        failed=false;fetching=true
         try{raw=api.related(id)}
         catch(e:CancellationException){throw e}
         catch(_:Exception){failed=true}
+        finally{fetching=false}
     }
     val rows=raw
     if(rows==null){
         Row(Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
             Text(if(failed)"Recommendations unavailable" else "Recommended manga",color=MUTED,fontSize=13.sp,modifier=Modifier.weight(1f))
             if(failed)TextButton(onClick={retry++},enabled=enabled){Text("Retry")}
-            else if(enabled)CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp)
+
+        }
+        if(enabled&&!failed){
+            val pulse=rememberLoadingPulse(fetching)
+            val columns=LocalReaderSettings.current.columns.coerceIn(2,4)
+            Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                repeat(columns){LoadingCover(Modifier.weight(1f).aspectRatio(.70f),pulse)}
+            }
         }
     }else{
         val hidden=LocalLibraryExtras.current.hiddenIds

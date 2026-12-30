@@ -1,8 +1,16 @@
-# nReader — v0.29
+# nReader — v0.30
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Public browsing requires no saved personal API key when the provider permits it. Connect a key to opt into account favorite synchronization.
 
-## Current version — v0.29 (Android and offline preview)
+## Current version — v0.30 (Android and offline preview)
+
+- Flat detail actions and reader controls, directional label, compact page navigation; existing viewport, gesture and favorite behavior preserved. Tap the bookmark icon to save or remove the current page, and expand saved pages inline in Details or Favorites → Bookmarks.
+- Flat long-press menu, shared confirmation treatment, settings submenus with flat selection marks and action rows; gallery layout is unchanged. Storage totals use actual private download/cache/staging byte counts with a proportional, color-matched bar.
+- Selecting an included/excluded tag clears its transient results and keyboard, without applying the builder or losing active selections. Initial tag loading is distinguished from a completed empty result or failed request; the existing bounded memory cache can seed results.
+- Reduced-motion-aware loading placeholders for empty gallery grids, pending covers, recommendations and the tag register. No added content delay, no image pulse in the reader. The lock-only feather is somewhat stronger, with unchanged launcher artwork.
+- VersionCode **33**, same application ID, signing configuration and backup schema. See [RELEASE-v0.30.md](RELEASE-v0.30.md). Native compilation and physical-device verification remain required.
+
+## v0.29 (historical)
 
 - Compact Home typography and For you affordance; ripple feedback is confined to the active navigation icon. Home explicitly exits For you. A normal tag browse no longer shows Edit; actual advanced selections retain it.
 - Consistent flat tag menus, side-by-side Include/Exclude summaries, grouped filter segments and collapsed custom range. No change to selection, language or page-range rules.

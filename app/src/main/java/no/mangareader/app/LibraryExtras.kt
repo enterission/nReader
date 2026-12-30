@@ -132,43 +132,43 @@ internal enum class LibrarySection(val label:String){FAVORITES("Favorites"),DOWN
     }
     if(rows.size>limit)TextButton(onClick={limit+=40}){Text("Show more")}
 }
-@Composable internal fun BookmarkDialog(g:Gallery,page:Int,onJump:(Int)->Unit,onClose:()->Unit,allowAdd:Boolean=true){
+/** Reusable inline page list. A capped initial display avoids laying out hundreds of rows. */
+@Composable internal fun BookmarkPages(g:Gallery,onJump:(Int)->Unit){
     val extras=LocalLibraryExtras.current
     val marks=extras.marks(g.id).filter{it in 0 until g.pages}.sorted()
-    var note by remember{mutableStateOf("")}
-    AlertDialog(onDismissRequest=onClose,containerColor=PANEL,shape=VELVET_RADIUS,title={Text("Bookmarks")},
-        text={
-            Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-                if(allowAdd&&page in 0 until g.pages)VelvetAction(if(page in marks)"Remove bookmark for page "+(page+1) else "Bookmark page "+(page+1),
-                    {if(!extras.toggle(g,page))note="Could not save bookmark." else note=""},Modifier.fillMaxWidth(),Icons.Outlined.BookmarkBorder,accent=true)
-                if(marks.isEmpty())Text("No bookmarks yet.",color=MUTED,fontSize=12.sp)
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max=270.dp)){
-                    items(marks,key={it}){index->
-                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                            Row(Modifier.weight(1f).heightIn(min=44.dp).clip(VELVET_RADIUS)
-                                .clickable(role=Role.Button){onJump(index);onClose()},verticalAlignment=Alignment.CenterVertically){
-                                Text("Page "+(index+1),modifier=Modifier.weight(1f))
-                                Icon(Icons.Outlined.ChevronRight,null,tint=ACCENT)
-                            }
-                            IconButton(onClick={extras.remove(g.id,index)}){Icon(Icons.Outlined.DeleteOutline,"Remove bookmark",tint=MUTED)}
-                        }
-                    }
+    var limit by remember(g.id){mutableIntStateOf(40)}
+    var note by remember(g.id){mutableStateOf("")}
+    Column(Modifier.fillMaxWidth().padding(start=12.dp,end=4.dp)){
+        marks.take(limit).forEach{index->
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.weight(1f).heightIn(min=44.dp).clip(VELVET_RADIUS)
+                    .clickable(role=Role.Button){onJump(index)},verticalAlignment=Alignment.CenterVertically){
+                    Icon(Icons.Outlined.BookmarkBorder,null,tint=ACCENT,modifier=Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Page "+(index+1),modifier=Modifier.weight(1f),fontSize=13.sp)
+                    Icon(Icons.Outlined.ChevronRight,null,tint=ACCENT)
                 }
-                if(note.isNotBlank())Text(note,color=ACCENT,fontSize=12.sp)
+                IconButton(onClick={if(!extras.remove(g.id,index))note="Could not remove bookmark." else note=""}){
+                    Icon(Icons.Outlined.DeleteOutline,"Remove bookmark",tint=MUTED,modifier=Modifier.size(20.dp))
+                }
             }
-        },confirmButton={TextButton(onClick=onClose){Text("Close")}})
+            HorizontalDivider(color=LINE)
+        }
+        if(marks.size>limit)TextButton(onClick={limit+=40}){Text("Show more")}
+        if(note.isNotBlank())Text(note,color=ACCENT,fontSize=12.sp)
+    }
 }
 
 @Composable internal fun BookmarkLibrary(live:Boolean,resolve:(BookmarkedGallery)->Gallery?,onOpen:(Gallery,Int)->Unit){
     val extras=LocalLibraryExtras.current
     val rows=extras.data.bookmarks.filter{it.live==live&&!extras.isHidden(it.id)}.mapNotNull{entry->resolve(entry)?.let{entry to it}}
-    var selected by remember{mutableStateOf<Gallery?>(null)}
-    selected?.let{g->BookmarkDialog(g,-1,{index->onOpen(g,index)},{selected=null},allowAdd=false)}
+    var selected by remember{mutableStateOf<String?>(null)}
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
         if(rows.isEmpty())item{Text("No bookmarks yet.",color=MUTED,modifier=Modifier.padding(16.dp))}
         items(rows,key={it.first.id}){(entry,g)->
+            Column{
             Row(Modifier.fillMaxWidth().heightIn(min=72.dp).clip(VELVET_RADIUS)
-                .clickable(role=Role.Button){selected=g}.padding(4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                .clickable(role=Role.Button){selected=if(selected==g.id)null else g.id}.padding(4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
                 Cover(g,Modifier.size(42.dp,60.dp).clip(VELVET_RADIUS),showTitle=false)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                     Text(g.title,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -176,6 +176,8 @@ internal enum class LibrarySection(val label:String){FAVORITES("Favorites"),DOWN
                     Text("Pages "+entry.marks.sorted().take(5).joinToString(", "){(it+1).toString()}+(if(entry.marks.size>5)"…" else ""),fontSize=11.sp,color=ACCENT)
                 }
                 Icon(Icons.Outlined.ChevronRight,null,tint=ACCENT)
+            }
+            if(selected==g.id)BookmarkPages(g){index->onOpen(g,index)}
             }
         }
     }

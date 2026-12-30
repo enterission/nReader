@@ -17,6 +17,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -31,15 +34,18 @@ internal fun storageLabel(bytes:Long):String=when{
     else->"0 MB"
 }
 
-@Composable internal fun DownloadControl(done:Boolean,active:Boolean,enabled:Boolean,onClick:()->Unit){
-    // A compact but full-sized touch target between Read and Favorite.
-    Box(Modifier.size(48.dp).clip(VELVET_RADIUS).background(PANEL)
-        .border(1.dp,VELVET_BORDER,VELVET_RADIUS).clickable(enabled=enabled,role=Role.Button,onClick=onClick),
-        contentAlignment=Alignment.Center){
-        Icon(when{active->Icons.Outlined.Close;done->Icons.Outlined.CheckCircle;else->Icons.Outlined.Download},
-            when{active->"Cancel download";done->"Downloaded · manage";else->"Download for offline reading"},
-            tint=when{!enabled->MUTED;done->VELVET_GREEN;else->ACCENT})
+@Composable internal fun DetailAction(label:String,icon:ImageVector,enabled:Boolean,tint:Color,onClick:()->Unit){
+    Column(Modifier.widthIn(min=58.dp).heightIn(min=48.dp).clip(VELVET_RADIUS)
+        .clickable(enabled=enabled,role=Role.Button,onClick=onClick).padding(horizontal=3.dp,vertical=3.dp),
+        verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+        Icon(icon,label,tint=if(enabled)tint else MUTED,modifier=Modifier.size(23.dp))
+        Text(label,color=MUTED,fontSize=10.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
+}
+@Composable internal fun DownloadControl(done:Boolean,active:Boolean,enabled:Boolean,onClick:()->Unit){
+    DetailAction(when{active->"Cancel";done->"Downloaded";else->"Download"},
+        when{active->Icons.Outlined.Close;done->Icons.Outlined.CheckCircle;else->Icons.Outlined.Download},
+        enabled,if(done)VELVET_GREEN else ACCENT,onClick)
 }
 
 @Composable internal fun DownloadStatus(progress:OfflineProgress?,note:String,onCancel:()->Unit,showCancel:Boolean=false){
@@ -53,9 +59,9 @@ internal fun storageLabel(bytes:Long):String=when{
     if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp,modifier=Modifier.padding(top=5.dp,bottom=3.dp))
 }
 
-@Composable internal fun LibrarySections(section:LibrarySection,onSelect:(LibrarySection)->Unit){
+@Composable internal fun LibrarySections(section:LibrarySection,showDownloads:Boolean=true,onSelect:(LibrarySection)->Unit){
     Row(Modifier.fillMaxWidth().padding(horizontal=6.dp)){
-        LibrarySection.entries.forEach{entry->
+        LibrarySection.entries.filter{showDownloads||it!=LibrarySection.DOWNLOADS}.forEach{entry->
             val selected=entry==section
             Box(Modifier.weight(1f).heightIn(min=44.dp).selectable(selected=selected,role=Role.Tab,onClick={onSelect(entry)}),
                 contentAlignment=Alignment.Center){
@@ -63,7 +69,7 @@ internal fun storageLabel(bytes:Long):String=when{
                     Icon(when(entry){LibrarySection.DOWNLOADS->Icons.Outlined.Download;LibrarySection.BOOKMARKS->Icons.Outlined.BookmarkBorder;else->Icons.Outlined.FavoriteBorder},null,tint=if(selected)ACCENT else MUTED,modifier=Modifier.size(17.dp))
                     Text(entry.label,color=if(selected)ACCENT else MUTED,fontSize=12.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
                 }
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if(selected)2.dp else 1.dp).background(if(selected)ACCENT else LINE))
+                if(selected)Box(Modifier.align(Alignment.BottomCenter).padding(bottom=5.dp).fillMaxWidth(.66f).height(2.dp).clip(RoundedCornerShape(1.dp)).background(ACCENT))
             }
         }
     }

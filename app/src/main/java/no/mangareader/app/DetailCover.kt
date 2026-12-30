@@ -79,6 +79,6 @@ internal val LocalCoverPreviews=staticCompositionLocalOf{CoverPreviews()}
             Text("Cover unavailable",color=MUTED,fontSize=12.sp)
             if(thumb!=null||first!=null)TextButton(onClick={retry++}){Text("Retry")}
         }
-        else CircularProgressIndicator(Modifier.size(26.dp),strokeWidth=2.dp)
+        else if(mediaActive)LoadingCover(Modifier.matchParentSize())
     }
 }

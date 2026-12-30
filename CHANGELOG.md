@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.30 — Velvet Noir refinement
+
+- Flat detail/reader actions; direct per-page bookmark toggles and inline saved-page navigation. Consistent Favorites/Downloads/Bookmarks selection.
+- Shared flat menu, settings action rows and compact confirmations; proportional private-storage totals. Stronger feathered lock glow.
+- Clear transient tag results when adding Include/Exclude filters. Distinguish pending, ready-empty and failed requests; reuse bounded cache and animate only pending placeholders.
+- VersionCode 33; unchanged app ID, signing, API and storage formats. Native build and device tests remain release gates.
+
 ## v0.29 — Consistent Velvet Noir and responsive navigation
 
 - Compact Home, new bottom-nav touch feedback, flattened Tags/Advanced search and grouped filter controls; direct browse vs advanced Edit distinction.

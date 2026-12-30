@@ -7,6 +7,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -185,13 +188,12 @@ private fun restoreBackup(context:Context,text:String){
         }
     }
     Text("Back up favorites, tags, bookmarks, hidden manga, history and display settings. The file contains private reading data; keep it somewhere trusted. API keys and app-lock settings are never exported.",color=MUTED,style=MaterialTheme.typography.bodySmall)
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        VelvetAction("Export",{exportLauncher.launch("nReader-backup.json")},Modifier.weight(1f),enabled=!busy)
-        VelvetAction("Import",{confirmImport=true},Modifier.weight(1f),enabled=!busy)
-    }
+    SettingsAction("Export backup",{exportLauncher.launch("nReader-backup.json")},Modifier.fillMaxWidth(),Icons.Outlined.FileUpload,enabled=!busy)
+    HorizontalDivider(color=LINE)
+    SettingsAction("Import backup",{confirmImport=true},Modifier.fillMaxWidth(),Icons.Outlined.FileDownload,enabled=!busy)
     if(note.isNotBlank())Text(note,color=MUTED,style=MaterialTheme.typography.bodySmall)
-    if(confirmImport)AlertDialog(onDismissRequest={confirmImport=false},containerColor=PANEL,shape=VELVET_RADIUS,title={Text("Import backup?")},
+    if(confirmImport)VelvetConfirmation(onDismissRequest={confirmImport=false},title={Text("Import backup?")},
         text={Text("This replaces your current favorites, tags, history and display settings, including bookmarks and hidden manga if the backup contains them. Older backups leave bookmarks and hidden manga unchanged. Your API key and lock settings are kept. Account sync is disabled until you enable it again. Export your current data first if you want to keep it.")},
-        confirmButton={VelvetAction("Choose file",{confirmImport=false;importLauncher.launch(arrayOf("application/json","text/plain","application/octet-stream"))},primary=true,compact=true)},
-        dismissButton={VelvetAction("Cancel",{confirmImport=false},compact=true)})
+        confirmButton={ConfirmAction("Choose file",{confirmImport=false;importLauncher.launch(arrayOf("application/json","text/plain","application/octet-stream"))})},
+        dismissButton={TextButton(onClick={confirmImport=false}){Text("Cancel")}})
 }

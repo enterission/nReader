@@ -131,7 +131,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.29"));
+assert($("#app").innerHTML.includes("Installed version · v0.30"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -329,13 +329,13 @@ console.log("PASS: v0.25 lock hint, compact branding and touch target");
 state.tab="Favorites";state.detail=null;state.reading=false;state.blockedTags=[];state.downloads=[];state.downloadsOpen=false;render();
 click({libraryView:"downloads"});assert(state.downloadsOpen);assert($("#app").innerHTML.includes("0 downloaded"));
 state.detail="01";render();const details26=$("#app").innerHTML;assert(details26.indexOf("data-read")<details26.indexOf('data-download="01"'));assert(details26.indexOf('data-download="01"')<details26.indexOf('data-fav="01"'));
-click({download:"01"});assert(state.downloadProgress);assert.equal(state.downloads.length,0);click({download:"01"});assert.equal(state.downloadProgress,null);assert.equal(state.downloads.length,0);
-click({download:"01"});clearTimeout(downloadTimer);state.downloadProgress.done=state.downloadProgress.total-1;tickDownload();assert(state.downloads.includes("01"));assert(load("downloads",[]).includes("01"));assert(downloadButton(data[0]).includes("Downloaded"));
+click({download:"01"});assert(pendingConfirmation);assert(!state.downloadProgress);click({confirmAccept:""});assert(state.downloadProgress);assert.equal(state.downloads.length,0);click({download:"01"});assert.equal(state.downloadProgress,null);assert.equal(state.downloads.length,0);
+click({download:"01"});click({confirmAccept:""});clearTimeout(downloadTimer);state.downloadProgress.done=state.downloadProgress.total-1;tickDownload();assert(state.downloads.includes("01"));assert(load("downloads",[]).includes("01"));assert(downloadButton(data[0]).includes("Downloaded"));
 click({read:""});assert(state.reading);state.chrome=true;render();assert($("#app").innerHTML.includes("reader-heart"));
 const favoriteBefore=state.favorites.includes("01");click({fav:"01"});assert.equal(state.favorites.includes("01"),!favoriteBefore);
 click({mode:"scroll"});assert(settings.vertical);assert(load("settings",{}).vertical);click({back:""});click({read:""});assert(state.vertical);
 click({back:""});click({back:""});state.blockedTags=[data[0].tags[0]];render();assert(downloadsMarkup().includes("Hidden manga"));assert(!downloadsMarkup().includes('data-open="01"'));
-const savedPage26=state.positions["01"];deleteDownload("01");assert(!state.downloads.includes("01"));assert.equal(state.favorites.includes("01"),!favoriteBefore);assert.equal(state.positions["01"],savedPage26);
+const savedPage26=state.positions["01"];deleteDownload("01");click({confirmAccept:""});assert(!state.downloads.includes("01"));assert.equal(state.favorites.includes("01"),!favoriteBefore);assert.equal(state.positions["01"],savedPage26);
 console.log("PASS: v0.26 simulated offline library, cancellation, persistence, blocked downloads, deletion, reader heart and mode");
 
 // v0.27 — independent personal filter, actual append simulation, counters and edge Undo.
@@ -356,8 +356,8 @@ state.savedTagView="favorites";state.favoriteTags=["fantasy","adventure"];state.
 assert(!tagRowsMarkup().includes("tag-letter-section"));assert(tagRowMarkup("fantasy").includes("saved-tagrow"));
 state.savedTagView="blocked";state.blockedTags=["fantasy"];assert(tagRowMarkup("fantasy").includes("Unblock"));assert(!tagRowMarkup("fantasy").includes("data-tag-star"));
 state.blockedTags=[];state.settingsOpen=false;state.tab="Favorites";state.detail="01";state.reading=false;settings.history=false;
-click({read:""});savePage(5);click({showBookmarks:"01"});click({toggleBookmark:""});assert.deepEqual(marks(data[0]),[5]);assert.deepEqual(load("bookmarks",{})["01"],[5]);
-click({closeBookmarks:""});state.reading=false;state.detail=null;click({libraryView:"bookmarks"});assert(bookmarksMarkup().includes("Pages 6"));
+click({read:""});savePage(5);assert($("#app").innerHTML.includes("data-toggle-bookmark"));click({toggleBookmark:""});assert(!state.bookmarkOpen);assert.deepEqual(marks(data[0]),[5]);assert.deepEqual(load("bookmarks",{})["01"],[5]);
+state.reading=false;state.detail=null;click({libraryView:"bookmarks"});assert(bookmarksMarkup().includes("Pages 6"));
 click({showBookmarks:"01"});click({bookmarkJump:"5"});assert.equal(state.page,5);assert(state.reading);
 state.reading=false;state.detail=null;state.favorites=["01"];state.downloads=["01"];hideGallery("01");
 assert(!allowed(data[0]));assert(!grid([data[0]]).includes(data[0].title));assert(!bookmarksMarkup().includes(data[0].title));assert(!personalPick().some(g=>g.id==="01"));assert(state.favorites.includes("01"));assert(state.downloads.includes("01"));assert.deepEqual(marks(data[0]),[5]);assert(hiddenMarkup().includes(data[0].title));
@@ -379,4 +379,20 @@ state.settingsSection="Storage & cache";state.downloads=["01"];state.favorites=[
 assert(lockMarkup().includes(lockIcon));assert.notEqual(lockIcon,approvedIcon);
 click({manageDownloads:""});assert.equal(state.tab,"Favorites");assert(state.downloadsOpen);
 console.log("PASS: v0.29 Home/For you reuse, simple vs advanced Edit, flat builder, dedicated storage, simulated cache isolation and transparent lock mark");
+// v0.30: choosing a tag closes the transient search, not the builder or filters.
+state.settingsOpen=false;state.detail=null;state.reading=false;state.tab="Search";state.include=[];state.exclude=[];state.blockedTags=[];state.min=5;state.max=50;
+openBuilder();state.tagQuery="fant";state.browseAll=true;render();
+click({include:"fantasy"});assert(state.builderReturn);assert.equal(state.tagQuery,"");assert(!state.browseAll);assert(state.include.includes("fantasy"));assert.equal(state.min,5);assert.equal(state.max,50);
+state.tagQuery="dram";state.browseAll=true;render();click({tagStar:"drama"});assert.equal(state.tagQuery,"dram");assert(state.browseAll);
+click({exclude:"drama"});assert(!state.browseAll);assert.equal(state.tagQuery,"");assert(state.exclude.includes("drama"));assert(state.include.includes("fantasy"));
+click({showResults:""});assert.equal(state.tab,"Search");assert(state.include.includes("fantasy"));assert(state.exclude.includes("drama"));
+// Bookmark directly, remove directly, and choose individual stored pages inline.
+state.detail="01";state.blockedTags=[];state.bookmarks={};state.bookmarkOpen=false;beginReading();savePage(3);render();
+click({toggleBookmark:""});assert.deepEqual(marks(data[0]),[3]);assert(!state.bookmarkOpen);assert(!$("#app").innerHTML.includes("bookmark-dialog"));assert($("#app").innerHTML.includes('aria-pressed="true" data-toggle-bookmark'));
+click({toggleBookmark:""});assert.deepEqual(marks(data[0]),[]);
+click({toggleBookmark:""});state.reading=false;state.detail=null;state.tab="Favorites";click({libraryView:"bookmarks"});click({showBookmarks:"01"});assert(bookmarksMarkup().includes("Page 4"));assert(bookmarksMarkup().includes("inline-bookmarks"));assert(!bookmarksMarkup().includes('role="dialog"'));click({bookmarkJump:"3"});assert.equal(state.page,3);
+state.reading=false;state.detail=null;state.settingsOpen=true;state.settingsSection="Storage & cache";state.downloads=["01"];state.previewCacheCleared=false;render();assert(storageMarkup().includes("storage-rail"));assert(storageMarkup().includes('class="cache"'));click({clearCache:""});assert(state.previewCacheCleared);assert(state.downloads.includes("01"));
+deleteDownload("01");assert(pendingConfirmation);click({confirmCancel:""});assert(state.downloads.includes("01"));assert(!pendingConfirmation);
+console.log("PASS: v0.30 tag picker reset, direct bookmark toggle and inline page jump, storage isolation and confirmation cancellation");
+
 `,ctx)

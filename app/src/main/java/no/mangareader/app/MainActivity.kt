@@ -380,11 +380,11 @@ class MainActivity : FragmentActivity() {
                             val tag=entry.key
                             val blocked=tag in blockedTags
                             TagRegisterRow(tag,entry.value,blocked,builder,{
-                                if(builder&&!blocked){include=if(tag in include)include-tag else include+tag;exclude=exclude-tag}
+                                if(builder&&!blocked){val added=tag !in include;include=if(added)include+tag else include-tag;exclude=exclude-tag;if(added)closeTagBrowser()}
                                 else if(!builder&&!blocked){advancedSearch=false;query="";include=setOf(tag);exclude=emptySet();enterSearch()}
                             },included=tag in include,excluded=tag in exclude,compactSaved=localSaved){
                                 if(builder){
-                                    TagSignButton(false,tag in exclude,!blocked){exclude=if(tag in exclude)exclude-tag else exclude+tag;include=include-tag}
+                                    TagSignButton(false,tag in exclude,!blocked){val added=tag !in exclude;exclude=if(added)exclude+tag else exclude-tag;include=include-tag;if(added)closeTagBrowser()}
                                     Box(Modifier.width(1.dp).height(24.dp).background(LINE))
                                 }
                                 if(!localSaved||!blocked)TagIconButton(if(tag in favoriteTags)Icons.Filled.Star else Icons.Outlined.StarBorder,
@@ -398,8 +398,8 @@ class MainActivity : FragmentActivity() {
                     if(builder)TagBuilderActions(include.size+exclude.size,{include=emptySet();exclude=emptySet()},{enterSearch()})
                 }
                 Destination.FAVORITES -> {
-                    if(demoLibrary==LibrarySection.BOOKMARKS){TextButton(onClick={demoLibrary=LibrarySection.FAVORITES}){Text("Favorites")};BookmarkLibrary(false,{entry->catalog.firstOrNull{it.id==entry.id&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags)}},{g,index->openDetail(g);startReading(g,bookmark=index)})}else{
-                    TextButton(onClick={demoLibrary=LibrarySection.BOOKMARKS}){Text("Bookmarks")}
+                    LibrarySections(demoLibrary,showDownloads=false){demoLibrary=it}
+                    if(demoLibrary==LibrarySection.BOOKMARKS){BookmarkLibrary(false,{entry->catalog.firstOrNull{it.id==entry.id&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags)}},{g,index->openDetail(g);startReading(g,bookmark=index)})}else{
                     val ordered=remember(favoriteOrder,favorites,extras.hiddenIds,blockedTags){(favoriteOrder.asReversed()+favorites.filter{it !in favoriteOrder}.sorted()).distinct().mapNotNull{id->catalog.find{it.id==id&&id in favorites&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags)}}}
                     FavoriteSortBar(favoriteSort,ordered.size){favoriteSort=it;prefs.edit().putString("favorite_sort",it.name).apply();scope.launch{favoritesGrid.scrollToItem(0)}}
                     GalleryGrid(sortFavorites(ordered,favoriteSort,history),favorites,positions,{openDetail(it)},{toggleFavorite(it)},"No favorites yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=favoritesGrid)}
@@ -433,19 +433,20 @@ class MainActivity : FragmentActivity() {
     val chosen=menu?.takeUnless{extras.isHidden(it.id)}
     var hideError by remember{mutableStateOf(false)}
     if(hideError)AlertDialog(onDismissRequest={hideError=false},title={Text("Could not hide manga")},text={Text("Private hidden manga storage is full.")},confirmButton={TextButton(onClick={hideError=false}){Text("Close")}})
-    if(chosen!=null)AlertDialog(onDismissRequest={menu=null},title={Text(chosen.title,maxLines=3,overflow=TextOverflow.Ellipsis)},containerColor=PANEL,shape=RoundedCornerShape(10.dp),text={
-        Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
+    if(chosen!=null)AlertDialog(onDismissRequest={menu=null},title={Text(chosen.title,maxLines=3,overflow=TextOverflow.Ellipsis)},containerColor=Color(0xFF1B1620),shape=RoundedCornerShape(10.dp),text={
+        Column(verticalArrangement=Arrangement.spacedBy(0.dp)){
             VelvetMenuRow(if(chosen.completed(positions))"Read again" else if(positions.containsKey(chosen.id))"Continue reading" else "Read",Icons.Outlined.MenuBook,{menu=null;if(onRead!=null)onRead(chosen)else onOpen(chosen)},ACCENT)
             VelvetMenuRow("View details",Icons.Outlined.Info,{menu=null;onOpen(chosen)})
             VelvetMenuRow(if(chosen.id in favorites)"Remove favorite" else "Add favorite",Icons.Outlined.FavoriteBorder,{menu=null;onFavorite(chosen)})
-            VelvetMenuRow("Hide manga",Icons.Outlined.VisibilityOff,{if(!extras.hide(chosen))hideError=true;menu=null},EXCLUDE_COLOR)
-            if(onDeleteDownload!=null)VelvetMenuRow("Delete download",Icons.Outlined.Delete,{menu=null;onDeleteDownload(chosen)},EXCLUDE_COLOR)
             if(settings.saveHistory&&onMark!=null){
                 VelvetMenuRow("Mark as completed",Icons.Outlined.CheckCircle,{menu=null;onMark(chosen,true)},VELVET_GREEN)
                 VelvetMenuRow("Mark as unread",Icons.Outlined.Refresh,{menu=null;onMark(chosen,false)})
             }
+            HorizontalDivider(color=LINE)
+            VelvetMenuRow("Hide manga",Icons.Outlined.VisibilityOff,{if(!extras.hide(chosen))hideError=true;menu=null},EXCLUDE_COLOR)
+            if(onDeleteDownload!=null)VelvetMenuRow("Delete download",Icons.Outlined.Delete,{menu=null;onDeleteDownload(chosen)},EXCLUDE_COLOR)
         }
-    },confirmButton={VelvetAction("Cancel",{menu=null},compact=true)})
+    },confirmButton={TextButton(onClick={menu=null}){Text("Cancel")}})
     LazyVerticalGrid(state=gridState,columns=GridCells.Fixed(settings.columns),modifier=Modifier.fillMaxSize(),
         contentPadding=PaddingValues(start=6.dp,end=6.dp,bottom=12.dp),
         horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
@@ -525,11 +526,13 @@ class MainActivity : FragmentActivity() {
         val thumbnail=g.thumbnailUrl?:g.coverUrl
         Box(modifier.clip(RoundedCornerShape(3.dp)).background(PANEL),contentAlignment=Alignment.Center){
             var failed by remember(g.id,thumbnail){mutableStateOf(thumbnail==null)}
+            var loaded by remember(g.id,thumbnail){mutableStateOf(false)}
+            if(mediaActive&&!loaded&&!failed)LoadingCover(Modifier.matchParentSize())
             if(mediaActive&&thumbnail!=null)AsyncImage(model=thumbnail,contentDescription="Cover",modifier=Modifier.fillMaxSize(),
                 contentScale=ContentScale.Crop,onSuccess={state->
-                    failed=false
+                    failed=false;loaded=true
                     (state.result.drawable as? BitmapDrawable)?.bitmap?.let{previews.put(thumbnail,it)}
-                },onError={failed=true})
+                },onError={failed=true;loaded=false})
             if(failed)Text("Cover unavailable",color=MUTED,fontSize=12.sp)
         }
         return
@@ -569,7 +572,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
     var bookmarkMenu by remember(g.id){mutableStateOf(false)}
     val extras=LocalLibraryExtras.current
     val bookmarkCount=extras.marks(g.id).size
-    if(bookmarkMenu&&onBookmarkRead!=null)BookmarkDialog(g,-1,onBookmarkRead,{bookmarkMenu=false},allowAdd=false)
+    // Saved pages expand inline, rather than opening a modal.
     Scaffold(containerColor=BG,topBar={CompactBackHeader("Details",back,actions={
         if(ready&&(onHide!=null||hasProgress&&!completed&&position>0&&restart!=null))Box{
             IconButton(onClick={detailMenu=true}){Icon(Icons.Outlined.MoreVert,"Reading options")}
@@ -584,21 +587,21 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
             LazyColumn(Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(start=8.dp,top=4.dp,end=8.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
                 item {
                     Box(Modifier.fillMaxWidth().height(coverHeight).then(if(ready)Modifier.clickable(role=androidx.compose.ui.semantics.Role.Button,onClick=read) else Modifier)){
-                        Cover(g,Modifier.matchParentSize(),showTitle=false,fit=true)
+                        if(loading&&g.live&&g.thumbnailUrl==null&&g.pageUrls.isEmpty()&&!extras.isHidden(g.id))LoadingCover(Modifier.matchParentSize())
+                        else Cover(g,Modifier.matchParentSize(),showTitle=false,fit=true)
                     }
                     Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                        Button(onClick=read,shape=RoundedCornerShape(5.dp),enabled=ready,contentPadding=PaddingValues(horizontal=8.dp,vertical=8.dp),modifier=Modifier.weight(1f).heightIn(min=48.dp)){
+                        Button(onClick=read,shape=RoundedCornerShape(10.dp),enabled=ready,contentPadding=PaddingValues(horizontal=8.dp,vertical=8.dp),modifier=Modifier.weight(1f).heightIn(min=48.dp)){
                             Icon(Icons.Outlined.MenuBook,null);Spacer(Modifier.width(7.dp))
                             Text(if(completed)"Read again" else if(hasProgress)if(downloadAction!=null)"Continue · ${position+1}" else "Continue · page ${position+1}" else "Read",maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                         downloadAction?.invoke()
-                        OutlinedButton(onClick=toggle,enabled=!loading&&failure.isBlank(),shape=RoundedCornerShape(5.dp),contentPadding=PaddingValues(0.dp),modifier=Modifier.size(48.dp)){
-                            Icon(if(favorite)Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,if(favorite)"Remove favorite" else "Add favorite")
-                        }
+                        DetailAction(if(favorite)"Favorited" else "Favorite",if(favorite)Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,!loading&&failure.isBlank(),ACCENT,toggle)
                     }
                     downloadStatus?.invoke()
-                    if(ready&&LocalReaderSettings.current.showCounter)CounterControl(g)
-                    if(ready&&bookmarkCount>0&&onBookmarkRead!=null)Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clip(VELVET_RADIUS).clickable{bookmarkMenu=true}.padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Outlined.BookmarkBorder,null,tint=ACCENT,modifier=Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Bookmarks · "+bookmarkCount,modifier=Modifier.weight(1f),fontSize=12.sp);Icon(Icons.Outlined.ChevronRight,null,tint=ACCENT)}
+                    if(ready&&LocalReaderSettings.current.showCounter){HorizontalDivider(color=LINE,modifier=Modifier.padding(top=5.dp));CounterControl(g)}
+                    if(ready&&bookmarkCount>0&&onBookmarkRead!=null)Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clip(VELVET_RADIUS).clickable{bookmarkMenu=!bookmarkMenu}.padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Outlined.BookmarkBorder,null,tint=ACCENT,modifier=Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Bookmarks · "+bookmarkCount,modifier=Modifier.weight(1f),fontSize=12.sp);Icon(if(bookmarkMenu)Icons.Outlined.ExpandLess else Icons.Outlined.ChevronRight,null,tint=ACCENT)}
+                    if(ready&&bookmarkMenu&&onBookmarkRead!=null)BookmarkPages(g,onBookmarkRead)
                 }
                 item {
                     Column(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
@@ -695,10 +698,9 @@ internal data class EdgeJump(val origin:Int,val target:Int)
     var slide by remember{mutableFloatStateOf(page.toFloat())}
     var sliding by remember{mutableStateOf(false)}
     var undoEdge by remember(g.id){mutableStateOf<EdgeJump?>(null)}
-    var bookmarkMenu by remember(g.id){mutableStateOf(false)}
     val libraryExtras=LocalLibraryExtras.current
     LaunchedEffect(undoEdge){val pending=undoEdge;if(pending!=null){delay(5000);if(undoEdge==pending)undoEdge=null}}
-    LaunchedEffect(chrome,controlActivity,settings.autoHide,sliding,undoEdge,bookmarkMenu){if(chrome&&settings.autoHide&&!sliding&&undoEdge==null&&!bookmarkMenu){delay(5000);chrome=false}}
+    LaunchedEffect(chrome,controlActivity,settings.autoHide,sliding,undoEdge){if(chrome&&settings.autoHide&&!sliding&&undoEdge==null){delay(5000);chrome=false}}
     var zoom by remember{mutableFloatStateOf(1f)}
     var offset by remember{mutableStateOf(Offset.Zero)}
     var transformActive by remember{mutableStateOf(false)}
@@ -771,7 +773,6 @@ internal data class EdgeJump(val origin:Int,val target:Int)
         val origin=page
         if(origin!=target&&jump(target))undoEdge=EdgeJump(origin,target)
     }
-    if(bookmarkMenu)BookmarkDialog(g,page,{index->controlActivity++;jump(index)},{bookmarkMenu=false})
     fun transform(factor:Float,centroid:Offset,pan:Offset,w:Float,h:Float){
         val ratio=if(!vertical)measuredRatios[page]?:g.pageRatios.getOrNull(page) else null
         val result=readerTransform(zoom,offset,factor,centroid,pan,w,h,ratio,centered=!vertical)
@@ -855,31 +856,30 @@ internal data class EdgeJump(val origin:Int,val target:Int)
         }
         }
         if(chrome){
-            Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(6.dp).fillMaxWidth(),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                Surface(color=BG.copy(alpha=.90f),shape=RoundedCornerShape(9.dp)){
+            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(BG.copy(alpha=.94f)).statusBarsPadding()){
+                Row(Modifier.fillMaxWidth().padding(horizontal=3.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(onClick=back,modifier=Modifier.size(44.dp)){Icon(Icons.Filled.ArrowBack,"Back",tint=Color.White)}
-                }
-                Surface(color=BG.copy(alpha=.90f),shape=RoundedCornerShape(9.dp)){IconButton(onClick={controlActivity++;bookmarkMenu=true},modifier=Modifier.size(44.dp)){Icon(if(page in libraryExtras.marks(g.id))Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,"Bookmarks",tint=ACCENT)}}
-                Spacer(Modifier.weight(1f))
-                Surface(color=Color(0xF0211B26),shape=RoundedCornerShape(9.dp)){
-                    Row(Modifier.padding(1.dp),verticalAlignment=Alignment.CenterVertically){
-                        ReaderMode("Swipe",!vertical){changeMode(false)}
-                        ReaderMode("Scroll",vertical){changeMode(true)}
+                    val marked=page in libraryExtras.marks(g.id)
+                    IconButton(onClick={controlActivity++;if(!libraryExtras.toggle(g,page))android.widget.Toast.makeText(view.context,"Could not save bookmark",android.widget.Toast.LENGTH_SHORT).show()},modifier=Modifier.size(44.dp)){
+                        Icon(if(marked)Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,if(marked)"Remove bookmark" else "Bookmark page",tint=ACCENT)
                     }
-                }
-                if(!vertical)Surface(color=Color(0xF0211B26),shape=RoundedCornerShape(9.dp)){
-                    IconButton(onClick={controlActivity++;rtl=!rtl;settings.rtl=rtl;settings.save()},modifier=Modifier.size(44.dp)){
-                        Icon(if(rtl)Icons.Filled.ArrowForward else Icons.Filled.ArrowBack,if(rtl)"Swipe right for next page" else "Swipe left for next page",tint=ACCENT)
+                    Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
+                        ReaderMode("Swipe",!vertical,Modifier.weight(1f)){changeMode(false)}
+                        ReaderMode("Scroll",vertical,Modifier.weight(1f)){changeMode(true)}
                     }
-                }
-                if(onFavorite!=null)Surface(color=Color(0xF0211B26),shape=RoundedCornerShape(9.dp)){
-                    IconButton(onClick={controlActivity++;onFavorite()},modifier=Modifier.size(44.dp)){
+                    if(!vertical)Column(Modifier.size(50.dp,48.dp).clip(VELVET_RADIUS)
+                        .clickable(role=androidx.compose.ui.semantics.Role.Button){controlActivity++;rtl=!rtl;settings.rtl=rtl;settings.save()},
+                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                        Icon(if(rtl)Icons.Filled.ArrowForward else Icons.Filled.ArrowBack,if(rtl)"Swipe right for next page" else "Swipe left for next page",tint=ACCENT,modifier=Modifier.size(20.dp))
+                        Text(if(rtl)"RTL" else "LTR",fontSize=10.sp,color=ACCENT,maxLines=1)
+                    }
+                    if(onFavorite!=null)IconButton(onClick={controlActivity++;onFavorite()},modifier=Modifier.size(44.dp)){
                         Icon(if(favorite)Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,if(favorite)"Remove favorite" else "Add favorite",tint=ACCENT)
                     }
                 }
+                HorizontalDivider(color=LINE)
             }
-            Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start=6.dp,end=6.dp,bottom=5.dp).fillMaxWidth(),
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(BG.copy(alpha=.94f)).navigationBarsPadding(),
                 verticalArrangement=Arrangement.spacedBy(4.dp)){
                 undoEdge?.let{edge->
                     Surface(color=Color(0xEF302330),shape=RoundedCornerShape(10.dp),
@@ -890,8 +890,8 @@ internal data class EdgeJump(val origin:Int,val target:Int)
                         }
                     }
                 }
-                Surface(color=Color(0xEF211923),shape=RoundedCornerShape(13.dp),border=androidx.compose.foundation.BorderStroke(1.dp,LINE),
-                    modifier=Modifier.fillMaxWidth()){
+                HorizontalDivider(color=LINE)
+                Surface(color=Color.Transparent,modifier=Modifier.fillMaxWidth()){
                     Column(Modifier.padding(horizontal=9.dp)){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                             ReaderArrow(Icons.Filled.KeyboardDoubleArrowLeft,"First page",page>0,edge=true){controlActivity++;jumpEdge(0)}
@@ -904,7 +904,7 @@ internal data class EdgeJump(val origin:Int,val target:Int)
                             ReaderArrow(Icons.Filled.KeyboardDoubleArrowRight,"Last page",page<pageCount-1,edge=true){controlActivity++;jumpEdge(pageCount-1)}
                         }
                         Slider(value=slide,onValueChange={controlActivity++;undoEdge=null;sliding=true;slide=it},onValueChangeFinished={sliding=false;controlActivity++;jump(slide.toInt())},valueRange=0f..(pageCount-1).coerceAtLeast(1).toFloat(),enabled=pageCount>1,
-                            modifier=Modifier.fillMaxWidth().height(24.dp),
+                            modifier=Modifier.fillMaxWidth().height(32.dp),
                             thumb={Box(Modifier.size(8.dp).background(ACCENT,RoundedCornerShape(50)))},
                             track={Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(Color(0xFF493842))){
                                 Box(Modifier.fillMaxWidth((slide/(pageCount-1).coerceAtLeast(1)).coerceIn(0f,1f)).fillMaxHeight().background(ACCENT))
@@ -916,10 +916,11 @@ internal data class EdgeJump(val origin:Int,val target:Int)
     }
 }
 
-@Composable private fun ReaderMode(label:String,selected:Boolean,onClick:()->Unit){
-    Box(Modifier.heightIn(min=44.dp).clip(VELVET_RADIUS).background(if(selected)Color(0xFF503044) else Color.Transparent)
-        .clickable(role=androidx.compose.ui.semantics.Role.Button,onClick=onClick).padding(horizontal=5.dp),contentAlignment=Alignment.Center){
-        Text(label,color=if(selected)Color(0xFFF0B1D2) else MUTED,fontSize=12.sp,fontWeight=FontWeight.Medium)
+@Composable private fun ReaderMode(label:String,selected:Boolean,modifier:Modifier=Modifier,onClick:()->Unit){
+    Box(modifier.heightIn(min=48.dp).clip(VELVET_RADIUS)
+        .clickable(role=androidx.compose.ui.semantics.Role.Button,onClick=onClick),contentAlignment=Alignment.Center){
+        Text(label,color=if(selected)ACCENT else MUTED,fontSize=12.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
+        if(selected)Box(Modifier.align(Alignment.BottomCenter).padding(bottom=4.dp).fillMaxWidth(.58f).height(2.dp).clip(RoundedCornerShape(1.dp)).background(ACCENT))
     }
 }
 @Composable private fun ReaderArrow(icon:ImageVector,label:String,enabled:Boolean,edge:Boolean=false,onClick:()->Unit){
@@ -1015,8 +1016,9 @@ internal data class EdgeJump(val origin:Int,val target:Int)
 
 @Composable internal fun GallerySkeleton(){
     val columns=LocalReaderSettings.current.columns
+    val pulse=rememberLoadingPulse()
     LazyVerticalGrid(columns=GridCells.Fixed(columns),modifier=Modifier.fillMaxSize(),contentPadding=PaddingValues(6.dp),
         horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-        items(columns*4){Box(Modifier.fillMaxWidth().aspectRatio(.70f).clip(RoundedCornerShape(3.dp)).background(PANEL))}
+        items(columns*4){LoadingCover(Modifier.fillMaxWidth().aspectRatio(.70f),pulse)}
     }
 }

@@ -289,6 +289,7 @@ class LiveApi(private val key: String? = null, contact: String = "") {
         currentCoroutineContext().ensureActive()
         return languageCache.put(Unit,result.toMap())
     }
+    internal fun cachedTags(query:String,sort:TagSort,page:Int=1):ApiTagPage?=tagCache.get(TagKey(query,sort,page))
     suspend fun tags(query:String,sort:TagSort=TagSort.POPULAR,page:Int=1):ApiTagPage =
         tagCache.get(TagKey(query,sort,page)) ?: tagMutex.withLock{withContext(Dispatchers.Default){tagsInternal(query,sort,page)}}
     private suspend fun tagsInternal(query:String,sort:TagSort,page:Int):ApiTagPage {

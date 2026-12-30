@@ -1,4 +1,8 @@
-# nReader security review — v0.25
+# nReader security review — v0.30
+
+## v0.30 UI and loading delta
+
+UI-only redesign and bounded loading-state handling. No permissions, network endpoints, account synchronization policy, signing data, credential handling, storage paths, backup schemas or download transfer behavior are changed. Storage sums are derived from the existing private byte-count routines; cleanup retains its previous guards and explicit confirmation. Bookmark toggles use the existing validated private store; hidden/blocked checks remain in catalog and library resolution. Adding a tag closes only the transient register, not the filter transaction. Request identity checks prevent a stale completed/failed result from being treated as the current query. Successful tag pages are retrieved from the existing bounded per-client memory cache, never an additional persistent store. Reduced-motion and foreground state gate pulses. No device benchmark or signed build was performed locally.
 
 ## v0.29 storage and session review
 

@@ -344,6 +344,8 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     var tagsRefresh by remember{mutableIntStateOf(0)}
     var tagsRequested by remember{mutableStateOf(false)}
     var loadedTagsKey by remember{mutableStateOf<List<Any>?>(null)}
+    var tagErrorKey by remember{mutableStateOf<List<Any>?>(null)}
+    var tagRowsKey by remember{mutableStateOf<Pair<String,TagSort>?>(null)}
     var page by remember{mutableIntStateOf(1)}
     var totalPages by remember{mutableIntStateOf(1)}
     var refresh by remember{mutableIntStateOf(0)}
@@ -716,6 +718,8 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     // Debounced prefix search. Changing the draft invalidates in-flight results, but never fetches a page per keystroke.
     val showTagList=savedTagView==SavedTagView.NONE&&(browseAll||tagDraft.isNotBlank())
     val desiredTagPrefix=tagPrefix(tagDraft,tagLetter)
+    val currentTagRequest=listOf(desiredTagPrefix,tagSort,tagPage,tagsRefresh)
+    val currentTagFailure=tagErrorKey==currentTagRequest&&tagsError.isNotBlank()
     LaunchedEffect(foregroundTags,showTagList,desiredTagPrefix,tagSort,tagLetter){
         if(!foregroundTags||!showTagList){tagInputReady=false;return@LaunchedEffect}
         tagsRequested=true
@@ -727,17 +731,25 @@ private data class TagUse(val tag:ApiTag,val count:Int)
             tagInputReady=true
         }
     }
-    LaunchedEffect(foregroundTags,showTagList,tagsRequested,tagInputReady,tagSubmitted,tagSort,tagPage,tagsRefresh){
-        if(!foregroundTags||!showTagList||!tagsRequested||!tagInputReady){tagsLoading=false;return@LaunchedEffect}
+    LaunchedEffect(foregroundTags,showTagList,tagsRequested,tagInputReady,tagSubmitted,desiredTagPrefix,tagSort,tagPage,tagsRefresh){
+        if(!foregroundTags||!showTagList||!tagsRequested||!tagInputReady||desiredTagPrefix!=tagSubmitted){tagsLoading=false;return@LaunchedEffect}
         val requestKey=listOf(tagSubmitted,tagSort,tagPage,tagsRefresh)
-        if(loadedTagsKey==requestKey){tagsLoading=false;return@LaunchedEffect}
-        tagsLoading=true;tagsError=""
-        if(tagPage==1){loadedTagsKey=null;tags=emptyList();tagTotalPages=1;tagPrefixLimited=false}
+        if(loadedTagsKey==requestKey&&tagRowsKey==(tagSubmitted to tagSort)){tagsLoading=false;return@LaunchedEffect}
+        tagsLoading=true;tagsError="";tagErrorKey=null
+        val rowsKey=tagSubmitted to tagSort
+        if(tagPage==1&&tagRowsKey!=rowsKey){
+            loadedTagsKey=null
+            val cached=api.cachedTags(tagSubmitted,tagSort)
+            tags=cached?.items.orEmpty();tagRowsKey=rowsKey
+            tagTotalPages=cached?.numPages?:1;tagPrefixLimited=cached?.prefixLimited?:false
+        }
         try{
             val result=api.tags(tagSubmitted,tagSort,tagPage)
+            currentCoroutineContext().ensureActive()
+            tagRowsKey=rowsKey
             tags=if(tagPage==1)result.items else mergePagedRows(tags,result.items){it.id}
             tagTotalPages=result.numPages;tagPrefixLimited=result.prefixLimited;loadedTagsKey=requestKey
-        }catch(e:CancellationException){throw e}catch(e:Exception){tagsError=(e as? ApiException)?.message?: "Could not load tags."}
+        }catch(e:CancellationException){throw e}catch(e:Exception){tagErrorKey=requestKey;tagsError=(e as? ApiException)?.message?: "Could not load tags."}
         finally{tagsLoading=false}
     }
     LaunchedEffect(selectedId,detailRetry,networkEnabled,offlineScanned,extras.hiddenIds){
@@ -765,17 +777,17 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         if(reading)reading=false else if(selectedId!=null){closeDetail()}else if(tab==Destination.TAGS&&builderSnapshot!=null)cancelBuilder()else if(tab==Destination.TAGS&&(showTagList||savedTagView!=SavedTagView.NONE))closeTagBrowser()else if(tab==Destination.SEARCH)closeSearch()else if(tab==Destination.FAVORITES&&librarySection!=LibrarySection.FAVORITES)librarySection=LibrarySection.FAVORITES else if(tab==Destination.HOME&&personalOpen)personalOpen=false else activate(Destination.HOME)
     }
     confirmDownload?.let{candidate->
-        AlertDialog(onDismissRequest={confirmDownload=null},containerColor=PANEL,shape=RoundedCornerShape(10.dp),
+        VelvetConfirmation(onDismissRequest={confirmDownload=null},
             title={Text("Download for offline reading?")},
             text={Text("Save ${candidate.gallery.pages} pages privately on this device. Download only material you have permission to save. Downloads can continue with the screen off. If interrupted, tap Download again to resume. Uninstalling removes downloaded files.")},
-            confirmButton={VelvetAction("Download",{confirmDownload=null;requestDownload(candidate)},primary=true,compact=true)},
-            dismissButton={VelvetAction("Cancel",{confirmDownload=null},compact=true)})
+            confirmButton={ConfirmAction("Download",{confirmDownload=null;requestDownload(candidate)})},
+            dismissButton={TextButton(onClick={confirmDownload=null}){Text("Cancel")}})
     }
     confirmDelete?.let{entry->
-        AlertDialog(onDismissRequest={confirmDelete=null},containerColor=PANEL,shape=RoundedCornerShape(10.dp),
+        VelvetConfirmation(onDismissRequest={confirmDelete=null},destructive=true,
             title={Text("Delete download?")},text={Text("Remove ${storageLabel(entry.bytes)} from this device? Favorites and reading progress are kept.")},
-            confirmButton={VelvetAction("Delete",{confirmDelete=null;removeDownload(entry)},destructive=true,compact=true)},
-            dismissButton={VelvetAction("Cancel",{confirmDelete=null},compact=true)})
+            confirmButton={ConfirmAction("Delete",{confirmDelete=null;removeDownload(entry)},destructive=true)},
+            dismissButton={TextButton(onClick={confirmDelete=null}){Text("Cancel")}})
     }
     if(showSettings){
         SettingsScreen({showSettings=false},{clearHistory()},disconnect=if(api.hasApiKey)disconnect else null,syncBusy=syncBusy,accountSync={
@@ -868,13 +880,13 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                 },{if(!personalBusy){openPersonal();scope.launch{personalGrid.scrollToItem(0)}}})
                 else HomeFeedLabel(feed){enterPersonal()}
             }
-            val currentError=when(tab){Destination.HOME->if(personalOpen)personalNote else homeError;Destination.SEARCH->error;Destination.TAGS->if(showTagList)tagsError else "";else->""}
+            val currentError=when(tab){Destination.HOME->if(personalOpen)personalNote else homeError;Destination.SEARCH->error;Destination.TAGS->if(showTagList&&currentTagFailure)tagsError else "";else->""}
             if(currentError.isNotBlank()){
-                Surface(color=ACTIVE,shape=RoundedCornerShape(4.dp),modifier=Modifier.padding(14.dp).fillMaxWidth()){
-                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text(currentError,color=ACCENT,fontSize=13.sp);VelvetAction("Retry",{
+                Surface(color=PANEL,shape=VELVET_RADIUS,modifier=Modifier.padding(horizontal=8.dp,vertical=4.dp).fillMaxWidth()){
+                    Row(Modifier.padding(horizontal=9.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically){Text(currentError,color=INK,fontSize=12.sp,modifier=Modifier.weight(1f));TextButton(onClick={
                         // Failed responses are never cached. Keep successful, bounded cached pages on Retry.
                         when(tab){Destination.HOME->if(personalOpen){if(personalMore)nextPersonal() else {openPersonal();scope.launch{personalGrid.scrollToItem(0)}}}else homeRefresh++;Destination.SEARCH->{if(searchArmed)refresh++else error=""};Destination.TAGS->tagsRefresh++;else->{}}
-                    },compact=true)}
+                    }){Text("Retry")}}
                 }
             }
             when(tab){
@@ -893,6 +905,8 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                     }else{
                     val items=if(home)homeGalleries else galleries
                     val busy=if(home)homeLoading else loading
+                    val pendingInitial=if(home)homeLoadedKey!=(feed to blockedTags.joinToString(" "){"-"+it.term()})||homeLoadedRefresh!=homeRefresh
+                        else searchLoadedKey!=(sort to (listOf(submitted)+blockedTags.map{"-"+it.term()}).filter{it.isNotBlank()}.joinToString(" "))||searchLoadedRefresh!=refresh
                     val currentPage=if(home)homePage else page
                     val lastPage=if(home)homeTotalPages else totalPages
                     val visible by remember(home,items,filters,blockedIds,extras.hiddenIds){derivedStateOf{
@@ -901,7 +915,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                     val withFlags=remember(visible,languageNames){visible.map{it.withLanguage()}}
                     val more:()->Unit={if(home){if(!homeLoading){homeLoading=true;homePage++}}else if(!loading){loading=true;page++}}
                     if(!home&&!searchArmed)Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("Enter a search or choose filters",color=MUTED,fontSize=13.sp)}
-                    else if(busy&&items.isEmpty())GallerySkeleton()
+                    else if(items.isEmpty()&&currentError.isBlank()&&(busy||pendingInitial&&networkEnabled))GallerySkeleton()
                     else {
                         if(busy&&items.isNotEmpty()&&currentPage==1)LinearProgressIndicator(Modifier.fillMaxWidth())
                         GalleryGrid(withFlags,favIds,positions,{showDetail(it)},{favorite(it)},footer={
@@ -918,14 +932,15 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                     val localSaved=!builder&&savedTagView!=SavedTagView.NONE
                     val availableFavorites=favoriteTags.filter{t->t.id !in blockedIds}
                     val localTags=if(savedTagView==SavedTagView.FAVORITES)availableFavorites else blockedTags
-                    val visibleTags=remember(tags,tagDraft,tagLetter,tagSubmitted,tagSort,localSaved,localTags){
+                    val visibleTags=remember(tags,tagDraft,tagLetter,tagSubmitted,tagSort,localSaved,localTags,tagRowsKey){
                         if(localSaved)localTags.filter{it.name.contains(tagDraft.trim(),ignoreCase=true)}.distinctBy{it.id}.sortedBy{it.name.lowercase()}
                         else {
-                        val matching=tags.filter{matchesTagPrefix(it.name,tagDraft,tagLetter)}
+                        val matching=if(tagRowsKey==(desiredTagPrefix to tagSort))tags.filter{matchesTagPrefix(it.name,tagDraft,tagLetter)} else emptyList()
                         if(tagSubmitted.isBlank())matching else if(tagSort==TagSort.NAME)matching.sortedBy{it.name.lowercase()} else matching.sortedWith(compareByDescending<ApiTag>{it.count}.thenBy{it.name.lowercase()})
                         }
                     }
-                    val canLoad=showTagList&&tagInputReady&&!tagsLoading&&tagsError.isBlank()&&tagSubmitted.isBlank()&&tagPage<tagTotalPages
+                    val tagPending=tagRegisterPending(showTagList&&foregroundTags,tagInputReady,tagsLoading,loadedTagsKey==currentTagRequest,currentTagFailure)
+                    val canLoad=showTagList&&tagInputReady&&!tagPending&&!currentTagFailure&&tagSubmitted.isBlank()&&tagPage<tagTotalPages
                     val loadMore:()->Unit={if(tagInputReady&&!tagsLoading&&tagsError.isBlank()&&tagSubmitted.isBlank()&&tagPage<tagTotalPages){tagsLoading=true;tagPage++}}
                     val nearEnd by rememberUpdatedState(loadMore)
                     // Sticky letter headers add list items; detect the last actual tag keys instead of raw indices.
@@ -970,7 +985,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                                 }
                             }
                         }
-                        if(showTagList&&(!tagInputReady||tagsLoading&&tags.isEmpty()))item{Text("Finding tags…",color=MUTED,modifier=Modifier.padding(12.dp))}
+                        if(showTagList&&tagPending&&visibleTags.isEmpty())item(key="tag-loading"){TagLoadingRows()}
                         else if(showTagList||localSaved) {
                             tagRegisterItems(visibleTags,if(localSaved)TagSort.POPULAR else tagSort,{it.name},{t->"tag-"+t.id}){t->
                                 val blocked=t.id in blockedIds
@@ -981,12 +996,14 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                                     if(builder&&!blocked){
                                         included=if(isIncluded)included.filter{it.id!=t.id}else included+t
                                         excluded=excluded.filter{it.id!=t.id}
+                                        if(!isIncluded)closeTagBrowser()
                                     }else if(!builder)browseTag(t)
                                 },kind=t.type.takeUnless{it=="tag"},included=isIncluded,excluded=isExcluded,compactSaved=localSaved){
                                     if(builder){
                                         TagSignButton(false,isExcluded,!blocked){
                                             excluded=if(isExcluded)excluded.filter{it.id!=t.id}else excluded+t
                                             included=included.filter{it.id!=t.id}
+                                            if(!isExcluded)closeTagBrowser()
                                         }
                                         Box(Modifier.width(1.dp).height(24.dp).background(LINE))
                                     }
@@ -995,8 +1012,8 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                                     if(localSaved&&blocked)TextButton(onClick={block(t)}){Text("Unblock",fontSize=11.sp)} else if(!builder&&!localSaved)TagOptionsMenu(t.name,blocked){block(t)}
                                 }
                             }
-                            if(visibleTags.isEmpty()&&(localSaved||!tagsLoading)) item{Text(if(localSaved&&tagDraft.isBlank())"No saved tags yet." else "No matching tags.",color=MUTED,modifier=Modifier.padding(16.dp))}
-                            if(!localSaved&&tagsLoading)item{Box(Modifier.fillMaxWidth().padding(8.dp),contentAlignment=Alignment.Center){CircularProgressIndicator()}}
+                            if(visibleTags.isEmpty()&&(localSaved||(!tagPending&&!currentTagFailure&&loadedTagsKey==currentTagRequest))) item{Text(if(localSaved&&tagDraft.isBlank())"No saved tags yet." else "No matching tags.",color=MUTED,modifier=Modifier.padding(16.dp))}
+                            if(!localSaved&&tagPending&&visibleTags.isNotEmpty())item{LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))}
                             else if(canLoad)item{VelvetAction("Load more",loadMore,Modifier.fillMaxWidth())}
                         }
                     }

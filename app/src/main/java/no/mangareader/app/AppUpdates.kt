@@ -119,10 +119,10 @@ internal val LocalAppUpdates = staticCompositionLocalOf<AppUpdateController> { e
         is UpdateResult.Failed -> Text(result.message, color = MUTED)
         is UpdateResult.Available -> {
             Text("Version ${result.release.tag.removePrefix("v")} available", color = VELVET_GREEN, fontWeight = FontWeight.Bold)
-            VelvetAction("What's new",{updates.showDialog=true},Modifier.fillMaxWidth(),Icons.Outlined.Info)
+            SettingsAction("What's new",{updates.showDialog=true},Modifier.fillMaxWidth(),Icons.Outlined.Info)
         }
     }
-    VelvetAction("Check for updates",{updates.check()},Modifier.fillMaxWidth(),Icons.Outlined.Sync,accent=true,enabled=updates.configured&&result!=UpdateResult.Checking)
+    SettingsAction("Check for updates",{updates.check()},Modifier.fillMaxWidth(),Icons.Outlined.Sync,accent=true,enabled=updates.configured&&result!=UpdateResult.Checking)
 }
 
 @Composable internal fun UpdateAvailableDialog(controller: AppUpdateController) {
@@ -131,8 +131,8 @@ internal val LocalAppUpdates = staticCompositionLocalOf<AppUpdateController> { e
     val ctx = LocalContext.current
     val release = result.release
     var openError by remember(release.url) { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = { controller.showDialog = false },containerColor=PANEL,shape=VELVET_RADIUS,
+    VelvetConfirmation(
+        onDismissRequest = { controller.showDialog = false },
         title = { Text("Update available") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -147,13 +147,13 @@ internal val LocalAppUpdates = staticCompositionLocalOf<AppUpdateController> { e
             }
         },
         confirmButton = {
-            VelvetAction(if(release.hasApk)"Download update" else "View release",{
+            ConfirmAction(if(release.hasApk)"Download update" else "View release",{
                 try {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.url)).addCategory(Intent.CATEGORY_BROWSABLE))
                     controller.showDialog = false
                 } catch (_: Exception) { openError = true }
-            },primary=true,compact=true)
+            })
         },
-        dismissButton = { VelvetAction("Later",{controller.showDialog=false},compact=true) }
+        dismissButton = { TextButton(onClick={controller.showDialog=false}){Text("Later")} }
     )
 }
