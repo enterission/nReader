@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: Release
     timeout-minutes: 5
-     steps:
+    steps:
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: 'microsoft'
