@@ -2,6 +2,11 @@ package no.mangareader.app
 
 import android.content.Context
 import android.view.WindowManager
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -81,6 +86,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     val ctx=LocalContext.current
     val settings=remember{ReaderSettings(ctx)}
     val privateCounter=remember{PrivateCounter(ctx)}
+    val libraryExtras=remember{LibraryExtras(ctx)}
     val activity=ctx as? FragmentActivity
     val updateScope=rememberCoroutineScope()
     val updates=remember{AppUpdateController(ctx.applicationContext,updateScope)}
@@ -129,7 +135,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     LaunchedEffect(settings.autoUpdates,locked,settings.deviceLock,foregroundEntry,foreground){
         if(foreground&&settings.autoUpdates && (!locked || !settings.deviceLock)){delay(8000);updates.check(automatic=true)}
     }
-    CompositionLocalProvider(LocalReaderSettings provides settings, LocalAppUpdates provides updates,LocalPrivateCounter provides privateCounter){
+    CompositionLocalProvider(LocalReaderSettings provides settings, LocalAppUpdates provides updates,LocalPrivateCounter provides privateCounter,LocalLibraryExtras provides libraryExtras){
         // Retain the active session in memory but remove the reader's visual/accessibility
         // content while the full-screen authentication dialog is active.
         val hideReader=locked && settings.deviceLock
@@ -155,7 +161,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                                 bitmap.asImageBitmap()
                             }
                         }
-                        if(appIcon!=null)Image(appIcon,contentDescription="nReader",modifier=Modifier.size(if(roomy)132.dp else 108.dp).clip(RoundedCornerShape(if(roomy)28.dp else 24.dp)))
+                        if(appIcon!=null)LockSignature(appIcon,roomy,foreground)
                         Spacer(Modifier.height(12.dp))
                         Text("App locked",color=INK,fontWeight=FontWeight.Medium)
                         Text("App lock can be disabled in Settings.",color=MUTED,fontSize=12.sp,lineHeight=16.sp,
@@ -179,7 +185,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun SettingsScreen(back:()->Unit,clearHistory:()->Unit,disconnect:(()->Unit)?=null,syncBusy:Boolean=false,accountSync:(@Composable ()->Unit)?=null,onConnectApi:(()->Unit)?=null,onOfflineDemo:(()->Unit)?=null,onReturnLive:(()->Unit)?=null,connectionNote:String="",counterLive:Boolean=false,
-    counterGallery:(CounterEntry)->Gallery?={it.gallery()},onCounterOpen:((Gallery)->Unit)?=null){
+    counterGallery:(CounterEntry)->Gallery?={it.gallery()},onCounterOpen:((Gallery)->Unit)?=null,readingStats:Pair<Int,Int> = 0 to 0){
     val settings=LocalReaderSettings.current
     val ctx=LocalContext.current
     val covers=LocalCoverPreviews.current
@@ -192,16 +198,18 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     LaunchedEffect(expanded){settingsScroll.scrollTo(0)}
     val counter=LocalPrivateCounter.current
     val counterCount=counterTotal(counter.rows.filter{it.live==counterLive})
+    val extras=LocalLibraryExtras.current
+    val hiddenCount=extras.data.hidden.count{(offlineId(it.id)!=null)==counterLive}
     var backupBusy by remember{mutableStateOf(false)}
     val updates=LocalAppUpdates.current
     val updateAvailable=updates.result is UpdateResult.Available
     fun toggle(name:String){if(!syncBusy&&!backupBusy)expanded=if(expanded==name)null else name}
-    fun goBack(){if(!syncBusy&&!backupBusy){if(expanded=="Most fapped")expanded="Fap counter" else if(expanded!=null)expanded=null else back()}}
+    fun goBack(){if(!syncBusy&&!backupBusy){if(expanded=="Most fapped")expanded="Fap counter" else if(expanded=="Hidden manga")expanded="Privacy" else if(expanded!=null)expanded=null else back()}}
     fun visible(name:String)=expanded==null||expanded==name
     if(forgetKey && disconnect!=null)AlertDialog(
         onDismissRequest={forgetKey=false},containerColor=PANEL,shape=RoundedCornerShape(10.dp),
         title={Text("Disconnect API?")},
-        text={Text("Your saved API key will be removed from this device. The app will return to Guest mode. Account sync will be off. Favorites and reading history are kept.")},
+        text={Text("Your saved API key will be removed from this device. You can continue browsing the public catalog. Account sync will be off. Favorites and reading history are kept.")},
         confirmButton={VelvetAction("Disconnect & forget",{forgetKey=false;disconnect()},destructive=true,compact=true)},
         dismissButton={VelvetAction("Cancel",{forgetKey=false},compact=true)}
     )
@@ -245,24 +253,32 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                     Text("Auto-lock delay",fontSize=12.sp,color=MUTED)
                     SettingsChoices(listOf("5 s","15 s","30 s","1 min","5 min"),LOCK_DELAYS.indexOf(settings.lockDelay)){settings.lockDelay=LOCK_DELAYS[it];settings.save()}
                 }
+                VelvetAction("Hidden manga · "+hiddenCount,{expanded="Hidden manga"},Modifier.fillMaxWidth(),Icons.Outlined.VisibilityOff,trailing=Icons.Outlined.ChevronRight,leadingAlign=true)
                 VelvetAction("Clear reading history",{clear=true},Modifier.fillMaxWidth(),Icons.Outlined.History,destructive=true)
                 VelvetAction("Clear image cache",{scope.launch{
                     note=try{covers.clear();ctx.imageLoader.memoryCache?.clear();withContext(Dispatchers.IO){ctx.imageLoader.diskCache?.clear()};"Image cache cleared."}catch(_:Exception){"Could not clear image cache."}
                 }},Modifier.fillMaxWidth(),Icons.Outlined.DeleteOutline)
                 if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
             }
-            if(disconnect!=null||onConnectApi!=null)SettingsGroup("Connection & sync",Icons.Outlined.Key,if(disconnect!=null)"API key saved" else if(onReturnLive!=null)"Offline demo" else "Guest mode",expanded=="Connection & sync",{toggle("Connection & sync")},visible=visible("Connection & sync"),enabled=!backupBusy){
+            if(expanded=="Hidden manga")HiddenGalleryList(counterLive)
+            SettingsGroup("Reading statistics",Icons.Outlined.BarChart,"Reading history",expanded=="Reading statistics",{toggle("Reading statistics")},visible=visible("Reading statistics"),enabled=!backupBusy){
+                Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.SpaceEvenly){
+                    Column(horizontalAlignment=Alignment.CenterHorizontally){Text("Started",color=MUTED,fontSize=12.sp);Text(readingStats.first.toString(),color=ACCENT,fontSize=28.sp,fontWeight=FontWeight.Bold)}
+                    Column(horizontalAlignment=Alignment.CenterHorizontally){Text("Completed",color=MUTED,fontSize=12.sp);Text(readingStats.second.toString(),color=ACCENT,fontSize=28.sp,fontWeight=FontWeight.Bold)}
+                };Text("Based on retained reading history on this device. Clearing history resets these statistics.",color=MUTED,fontSize=12.sp)
+            }
+            if(disconnect!=null||onConnectApi!=null)SettingsGroup("Connection & sync",Icons.Outlined.Key,if(disconnect!=null)"API key saved" else if(onReturnLive!=null)"Offline demo" else "API not connected",expanded=="Connection & sync",{toggle("Connection & sync")},visible=visible("Connection & sync"),enabled=!backupBusy){
                 if(disconnect!=null){
                     Text("Your API key is stored locally with encryption. It is used automatically when opened; account access depends on the provider.",color=MUTED,style=MaterialTheme.typography.bodySmall)
                     if(accountSync!=null){HorizontalDivider(color=LINE);accountSync();HorizontalDivider(color=LINE)}
                     VelvetAction("Disconnect & forget API key",{forgetKey=true},Modifier.fillMaxWidth(),Icons.Outlined.KeyOff,destructive=true)
                 }else if(onConnectApi!=null){
-                    Text(if(onReturnLive!=null)"Return to live browsing or connect your own API key." else "Browse the public catalog without a key. Favorites and reading progress are stored on this device. Connect your own API key to synchronize favorites or if the provider requires it.",color=MUTED,style=MaterialTheme.typography.bodySmall)
+                    Text(if(onReturnLive!=null)"Return to live browsing or connect your own API key." else "Connect your nhentai.net API key to sync favorites with your account. You can continue using nReader without connecting an account.",color=MUTED,style=MaterialTheme.typography.bodySmall)
                     VelvetAction("Connect API key",onConnectApi,Modifier.fillMaxWidth(),trailing=Icons.Outlined.ArrowForward,primary=true)
                 }
                 if(connectionNote.isNotBlank())Text(connectionNote,color=ACCENT,style=MaterialTheme.typography.bodySmall)
                 if(onReturnLive!=null)VelvetAction("Return to live browsing",onReturnLive,Modifier.fillMaxWidth())
-                if(onOfflineDemo!=null)VelvetAction("Offline demo",onOfflineDemo,Modifier.fillMaxWidth())
+                if(BuildConfig.DEBUG&&onOfflineDemo!=null)VelvetAction("Offline demo",onOfflineDemo,Modifier.fillMaxWidth())
             }
             SettingsGroup("Fap counter",Icons.Outlined.BarChart,"$counterCount registered",expanded=="Fap counter",{toggle("Fap counter")},visible=visible("Fap counter"),enabled=!backupBusy){
                 CounterOverview(counterLive,counterGallery,onCounterOpen,false,{expanded="Most fapped"})
@@ -344,5 +360,20 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 }
             }
         }
+    }
+}
+
+
+@Composable private fun LockSignature(image:ImageBitmap,roomy:Boolean,foreground:Boolean){
+    val glow=remember{Animatable(.20f)}
+    val context=LocalContext.current
+    val animate=foreground&&runCatching{android.provider.Settings.Global.getFloat(context.contentResolver,android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0f}.getOrDefault(true)
+    LaunchedEffect(animate){
+        if(animate){while(true){glow.animateTo(.36f,tween(2800,easing=FastOutSlowInEasing));glow.animateTo(.16f,tween(2800,easing=FastOutSlowInEasing))}}
+        else glow.snapTo(.20f)
+    }
+    Box(Modifier.size(if(roomy)170.dp else 132.dp),contentAlignment=Alignment.Center){
+        Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color(0xFF8D496E).copy(alpha=glow.value),Color.Transparent))))
+        Image(image,"nReader",modifier=Modifier.size(if(roomy)132.dp else 108.dp).clip(RoundedCornerShape(if(roomy)28.dp else 24.dp)))
     }
 }

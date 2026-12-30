@@ -103,11 +103,11 @@ internal fun <T> LazyListScope.tagRegisterItems(values:List<T>,sort:TagSort,name
     }
 }
 
-@Composable private fun TagNavigationArrow(enabled:Boolean){
+@Composable private fun TagNavigationArrow(enabled:Boolean,heavier:Boolean=false){
     val color=if(enabled)ACCENT else MUTED.copy(alpha=.45f)
     // 22dp with a slightly heavier, round-ended stroke, matching the approved drawing.
     Canvas(Modifier.size(22.dp)){
-        val stroke=2.3.dp.toPx()
+        val stroke=(if(heavier)3.2.dp else 2.3.dp).toPx()
         val x1=size.width*9f/24f; val x2=size.width*15f/24f
         val y1=size.height*6f/24f; val yc=size.height/2f; val y2=size.height*18f/24f
         drawLine(color,Offset(x1,y1),Offset(x2,yc),strokeWidth=stroke,cap=StrokeCap.Round)
@@ -116,7 +116,7 @@ internal fun <T> LazyListScope.tagRegisterItems(values:List<T>,sort:TagSort,name
 }
 
 @Composable internal fun TagRegisterRow(name:String,count:Int,blocked:Boolean,builder:Boolean,onOpen:()->Unit,
-    kind:String?=null,included:Boolean=false,excluded:Boolean=false,actions:@Composable RowScope.()->Unit){
+    kind:String?=null,included:Boolean=false,excluded:Boolean=false,compactSaved:Boolean=false,actions:@Composable RowScope.()->Unit){
     val formattedCount=remember(count){java.text.NumberFormat.getIntegerInstance().format(count)}
     val interaction=remember{MutableInteractionSource()}
     val pressed by interaction.collectIsPressedAsState()
@@ -124,18 +124,18 @@ internal fun <T> LazyListScope.tagRegisterItems(values:List<T>,sort:TagSort,name
     BoxWithConstraints(Modifier.fillMaxWidth()){
         val narrow=builder&&(maxWidth<235.dp||LocalDensity.current.fontScale>1.45f)
         Column(Modifier.fillMaxWidth()){
-            Row(Modifier.fillMaxWidth().heightIn(min=if(narrow)44.dp else 56.dp).clip(VELVET_RADIUS)
+            Row(Modifier.fillMaxWidth().heightIn(min=if(narrow||compactSaved)48.dp else 56.dp).clip(VELVET_RADIUS)
                 .background(if(builder&&included&&!blocked)INCLUDE_BG else if(builder&&excluded&&!blocked)EXCLUDE_BG else Color.Transparent),
                 verticalAlignment=Alignment.CenterVertically){
-                Row(Modifier.weight(1f).heightIn(min=if(narrow)44.dp else 56.dp)
+                Row(Modifier.weight(1f).heightIn(min=if(narrow||compactSaved)48.dp else 56.dp)
                     .clip(VELVET_RADIUS)
                     .background(if(pressed||focused)ACTIVE else Color.Transparent)
                     .then(if(builder)Modifier.selectable(selected=included,enabled=!blocked,role=Role.Checkbox,onClick=onOpen)
                         else Modifier.clickable(interactionSource=interaction,indication=null,enabled=!blocked,role=Role.Button,onClick=onOpen))
                     .padding(start=4.dp,end=6.dp,top=7.dp,bottom=7.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                    if(!builder)TagNavigationArrow(!blocked)
-                    else Icon(if(included)Icons.Outlined.CheckCircle else if(excluded)Icons.Outlined.RemoveCircleOutline else Icons.Outlined.AddCircleOutline,
+                    if(!builder&&!compactSaved)TagNavigationArrow(!blocked)
+                    else if(builder)Icon(if(included)Icons.Outlined.CheckCircle else if(excluded)Icons.Outlined.RemoveCircleOutline else Icons.Outlined.AddCircleOutline,
                         contentDescription=if(blocked)"Blocked" else if(included)"Included" else if(excluded)"Excluded" else "Include",
                         tint=if(blocked)MUTED else if(included)INCLUDE_COLOR else if(excluded)EXCLUDE_COLOR else MUTED,modifier=Modifier.size(19.dp))
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
@@ -143,14 +143,15 @@ internal fun <T> LazyListScope.tagRegisterItems(values:List<T>,sort:TagSort,name
                         Text(buildString{
                             append(formattedCount);append(" titles")
                             if(!kind.isNullOrBlank()){append(" · ");append(kind)}
-                            if(blocked)append(" · Blocked")
+                            if(blocked&&!compactSaved)append(" · Blocked")
                         },color=MUTED,fontSize=11.sp)
                     }
+                    if(compactSaved&&!blocked)TagNavigationArrow(true,true)
                 }
                 if(!narrow)actions()
             }
             if(narrow)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,content=actions)
-            HorizontalDivider(color=LINE.copy(alpha=.6f))
+            if(!compactSaved)HorizontalDivider(color=LINE.copy(alpha=.6f))
         }
     }
 }
@@ -175,7 +176,6 @@ internal val INCLUDE_COLOR=Color(0xFFB5D5BF)
 internal val EXCLUDE_COLOR=Color(0xFFE4ACB9)
 private val INCLUDE_BG=Color(0xFF263A30)
 private val EXCLUDE_BG=Color(0xFF40232F)
-@Composable internal fun selectionColors(positive:Boolean)=FilterChipDefaults.filterChipColors(selectedContainerColor=if(positive)INCLUDE_BG else EXCLUDE_BG,selectedLabelColor=if(positive)INCLUDE_COLOR else EXCLUDE_COLOR)
 @Composable private fun SelectionChip(label:String,positive:Boolean,onRemove:()->Unit){
     val shape=RoundedCornerShape(4.dp)
     Box(Modifier.clip(shape).background(if(positive)INCLUDE_BG else EXCLUDE_BG).clickable(onClick=onRemove).padding(horizontal=7.dp,vertical=7.dp)){
@@ -265,19 +265,6 @@ private val EXCLUDE_BG=Color(0xFF40232F)
                     }
                 }
             }
-        }
-    }
-}
-@Composable internal fun <T> BlockedTagWrap(tags:List<T>,name:(T)->String,unblock:(T)->Unit){
-    var expanded by remember{mutableStateOf(false)}
-    Column(Modifier.fillMaxWidth()){
-        TagAccordion("Blocked tags",tags.size,Icons.Outlined.Block,MUTED,expanded){expanded=!expanded}
-        if(expanded)Column(Modifier.padding(horizontal=12.dp).heightIn(max=180.dp).verticalScroll(rememberScrollState())){
-            if(tags.isEmpty())Text("No blocked tags",color=MUTED,fontSize=11.sp,modifier=Modifier.padding(vertical=6.dp))
-            tags.forEach{t->Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                Text(name(t),modifier=Modifier.weight(1f),fontSize=12.sp)
-                TextButton(onClick={unblock(t)}){Text("Unblock",fontSize=11.sp)}
-            }}
         }
     }
 }

@@ -126,12 +126,12 @@ state.history=["07","01"];state.favoriteSort="read";assert.equal(ids(sortedFavor
 assert(cover(data[0]).includes('class="title-text"'));
 state.detail=null;state.settingsOpen=false;state.tab="Home";state.apiHelp=false;render();
 assert(!$("#app").innerHTML.includes("API key required"));
-state.settingsOpen=true;state.settingsSection="Connection & sync";render();assert($("#app").innerHTML.includes("Guest mode"));
+state.settingsOpen=true;state.settingsSection="Connection & sync";render();assert($("#app").innerHTML.includes("API not connected"));
 click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("How to connect"));assert($("#app").innerHTML.includes("does not accept real keys"));assert($("#app").innerHTML.includes("reconnects automatically"));assert($("#app").innerHTML.includes("stored") || $("#app").innerHTML.includes("stores your key encrypted"));assert(!$("#app").innerHTML.includes('type="password"'));
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.27"));
+assert($("#app").innerHTML.includes("Installed version · v0.28"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -334,7 +334,7 @@ click({download:"01"});clearTimeout(downloadTimer);state.downloadProgress.done=s
 click({read:""});assert(state.reading);state.chrome=true;render();assert($("#app").innerHTML.includes("reader-heart"));
 const favoriteBefore=state.favorites.includes("01");click({fav:"01"});assert.equal(state.favorites.includes("01"),!favoriteBefore);
 click({mode:"scroll"});assert(settings.vertical);assert(load("settings",{}).vertical);click({back:""});click({read:""});assert(state.vertical);
-click({back:""});click({back:""});state.blockedTags=[data[0].tags[0]];render();assert(downloadsMarkup().includes("Hidden by blocked tags"));assert(!downloadsMarkup().includes('data-open="01"'));
+click({back:""});click({back:""});state.blockedTags=[data[0].tags[0]];render();assert(downloadsMarkup().includes("Hidden manga"));assert(!downloadsMarkup().includes('data-open="01"'));
 const savedPage26=state.positions["01"];deleteDownload("01");assert(!state.downloads.includes("01"));assert.equal(state.favorites.includes("01"),!favoriteBefore);assert.equal(state.positions["01"],savedPage26);
 console.log("PASS: v0.26 simulated offline library, cancellation, persistence, blocked downloads, deletion, reader heart and mode");
 
@@ -344,9 +344,25 @@ click({personal:""});assert(state.personal);assert.equal(new Set(state.personalI
 const initialIds27=state.personalIds.slice();loadMore();assert.equal(state.limit,12);assert.deepEqual(state.personalIds,initialIds27);
 click({personalLanguage:"english"});assert.equal(state.personalLanguage,"english");assert.equal(state.languages.join(","),"japanese");assert(state.personalIds.every(id=>data.find(g=>g.id===id).language==="english"));
 click({personal:""});assert.equal(state.personalLanguage,"english");assert.equal(new Set(state.personalIds).size,state.personalIds.length);
-state.detail="01";state.counterRows={};settings.counter=true;render();click({counterAdd:"01"});click({counterAdd:"01"});assert.equal(counterTotal(),2);assert.equal(load("counterRows",{})["01"],2);click({counterUndo:""});assert.equal(counterTotal(),1);
+state.detail="01";state.counterRows={};settings.counter=true;render();click({counterAdd:"01"});click({counterAdd:"01"});assert.equal(counterTotal(),2);assert.equal(load("counterRows",{})["01"],2);click({counterMinus:"01"});assert.equal(counterTotal(),1);
 state.detail=null;state.settingsOpen=true;state.settingsSection="";render();assert(settingsMarkup().includes("Fap counter"));assert(!settingsMarkup().includes("Gallery layout</div>"));click({settingsSection:"Fap counter"});assert(settingsMarkup().includes("Most fapped"));click({settingsSection:"Most fapped"});assert(settingsMarkup().includes("The Last Lantern"));click({back:""});assert.equal(state.settingsSection,"Fap counter");click({back:""});assert.equal(state.settingsSection,"");click({back:""});assert(!state.settingsOpen);
 state.detail="01";settings.vertical=false;click({read:""});state.chrome=true;savePage(5);render();click({jump:String(data[0].pages-1),arrow:"last"});assert.equal(state.page,data[0].pages-1);assert($("#app").innerHTML.includes("data-undo-edge"));click({undoEdge:""});assert.equal(state.page,5);assert.equal(state.positions["01"],5);
 state.reading=false;state.detail=null;state.tab="Tags";state.savedTagView="favorites";assert(tagSearchMarkup().includes("Search favorite tags"));state.savedTagView="blocked";assert(tagSearchMarkup().includes("Search blocked tags"));
 console.log("PASS: v0.27 personal pagination and independent language, local counters, settings navigation, saved-tag hints and edge Undo");
+
+// v0.28 — bookmarks and hide rules are independent of history and favorites.
+state.hiddenIds=[];state.bookmarks={};state.bookmarkOpen=false;state.bookmarkGallery=null;
+state.savedTagView="favorites";state.favoriteTags=["fantasy","adventure"];state.tagQuery="";state.tagSort="name";
+assert(!tagRowsMarkup().includes("tag-letter-section"));assert(tagRowMarkup("fantasy").includes("saved-tagrow"));
+state.savedTagView="blocked";state.blockedTags=["fantasy"];assert(tagRowMarkup("fantasy").includes("Unblock"));assert(!tagRowMarkup("fantasy").includes("data-tag-star"));
+state.blockedTags=[];state.settingsOpen=false;state.tab="Favorites";state.detail="01";state.reading=false;settings.history=false;
+click({read:""});savePage(5);click({showBookmarks:"01"});click({toggleBookmark:""});assert.deepEqual(marks(data[0]),[5]);assert.deepEqual(load("bookmarks",{})["01"],[5]);
+click({closeBookmarks:""});state.reading=false;state.detail=null;click({libraryView:"bookmarks"});assert(bookmarksMarkup().includes("Pages 6"));
+click({showBookmarks:"01"});click({bookmarkJump:"5"});assert.equal(state.page,5);assert(state.reading);
+state.reading=false;state.detail=null;state.favorites=["01"];state.downloads=["01"];hideGallery("01");
+assert(!allowed(data[0]));assert(!grid([data[0]]).includes(data[0].title));assert(!bookmarksMarkup().includes(data[0].title));assert(!personalPick().some(g=>g.id==="01"));assert(state.favorites.includes("01"));assert(state.downloads.includes("01"));assert.deepEqual(marks(data[0]),[5]);assert(hiddenMarkup().includes(data[0].title));
+click({unhide:"01"});assert(allowed(data[0]));assert(bookmarksMarkup().includes(data[0].title));
+state.detail="01";state.expandedTags=false;assert(detailSection("tag","Tags",["one","two","three","four","five"]).includes("Show 1 more"));assert(!detailSection("tag","Tags",["one","two","three","four","five"]).includes('data-detail-value="five"'));
+assert(personalBar().includes("Refresh"));assert(personalBar().includes("🇬🇧 EN"));
+console.log("PASS: v0.28 saved tag layout, independent bookmark restore, hidden manga and retained user data, compact For you");
 `,ctx)

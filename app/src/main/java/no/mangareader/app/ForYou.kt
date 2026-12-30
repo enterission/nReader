@@ -3,6 +3,8 @@ package no.mangareader.app
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Local, bounded recommendations; no user profile is sent to a recommendation service. */
 internal data class PersonalCandidate(val gallery:Gallery,val affinity:Int=0,val discovery:Boolean=false)
@@ -75,11 +77,14 @@ internal fun diversePersonal(candidates:List<PersonalCandidate>,profile:Personal
         (profile.tags.isEmpty()&&profile.tagIds.isEmpty()||personalAffinity(it,profile)>0)}.toMutableList()
     val result=mutableListOf<Gallery>()
     val exposure=mutableMapOf<String,Int>()
-    fun interests(c:PersonalCandidate):Set<String> =
+    fun computeInterests(c:PersonalCandidate):Set<String> =
         c.gallery.tagIds.filter{it in profile.tagIds}.map{"id:"+it}.toSet().ifEmpty{
             c.gallery.tags.map(::normalized).filter{it in profile.tags}.toSet()
         }
-    fun score(c:PersonalCandidate)=personalScore(c,profile)
+    val interestsById=pool.associate{it.gallery.id to computeInterests(it)}
+    val scores=pool.associate{it.gallery.id to personalScore(it,profile)}
+    fun interests(c:PersonalCandidate)=interestsById.getValue(c.gallery.id)
+    fun score(c:PersonalCandidate)=scores.getValue(c.gallery.id)
     // 11 strongest, 6 diverse, 3 discovery slots out of every 20 (fallback if pool is small).
     val schedule=listOf(0,1,0,2,0,1,0,0,1,0,2,0,1,0,0,1,0,2,0,1)
     repeat(limit.coerceIn(0,60)){
@@ -114,13 +119,13 @@ internal fun diversePersonal(candidates:List<PersonalCandidate>,profile:Personal
 internal data class PersonalLoad(val rows:List<Gallery>,val note:String="",val hasMore:Boolean=false)
 
 /** Cursor belongs to one visible For you session. Only one caller loads it at a time.
- * Initial batch <=4 catalog/related calls; subsequent batches <=2. No auto-retry,
+ * Initial batch <=2 catalog/related calls; subsequent batches <=2. No auto-retry,
  * no background catalog calls. The existing LiveApi owns rate limiting and cache. */
 internal class PersonalFeedSession(
     private val api:LiveApi,base:List<Gallery>,favorites:List<Gallery>,recent:List<Gallery>,
     favoriteTags:List<ApiTag>,blockedTags:List<ApiTag>,private val languages:Set<String>,
     private val positions:Map<String,Int>,languageNames:Map<Long,String>,
-    private val recentlyShown:Set<String>,private val seed:Long
+    private val recentlyShown:Set<String>,private val seed:Long,private val hiddenIds:Set<String> = emptySet()
 ){
     private data class Source(val feed:Feed,val query:String,val weight:Int,val discovery:Boolean,var page:Int=1,var end:Boolean=false,var emptyPages:Int=0,var triedFirst:Boolean=page==1)
     private var resolvedLanguages=languageNames
@@ -129,13 +134,13 @@ internal class PersonalFeedSession(
     private fun language(g:Gallery)=if(g.language.isNotBlank())g else g.copy(language=g.tagIds.mapNotNull{resolvedLanguages[it]}.joinToString(", "))
     private fun enrich(g:Gallery)=language(if(g.tagIds.isEmpty())known[g.id]?.copy(language=g.language.ifBlank{known[g.id]?.language.orEmpty()})?:g else g)
     private val stars=favoriteTags.filter{t->blockedTags.none{it.id==t.id}}.distinctBy{it.id}
-    private val profile=personalProfile(stars.map{it.name}.toSet(),stars.map{it.id}.toSet(),favorites.map(::enrich),recent.map(::enrich),
-        languages,blockedTags.map{it.name}.toSet(),blockedTags.map{it.id}.toSet())
+    private val profile=personalProfile(stars.map{it.name}.toSet(),stars.map{it.id}.toSet(),favorites.filterNot{it.id in hiddenIds}.map(::enrich),recent.filterNot{it.id in hiddenIds}.map(::enrich),
+        languages,blockedTags.map{it.name}.toSet(),blockedTags.map{it.id}.toSet()).let{it.copy(saved=it.saved+hiddenIds+favorites.map{g->g.id})}
     private val pool=mutableListOf<PersonalCandidate>().apply{addAll(base.take(240).map{PersonalCandidate(language(it))})}
     private val seen=linkedSetOf<String>()
     private val sources=mutableListOf<Source>()
     private val seeds=(favorites.shuffled(random).take(12)+recent.shuffled(random).take(8))
-        .distinctBy{it.id}.filter{it.tagIds.none{t->t in profile.blockedIds}&&it.tags.none{t->normalized(t) in profile.blockedNames}}.shuffled(random)
+        .distinctBy{it.id}.filter{it.id !in hiddenIds&&it.tagIds.none{t->t in profile.blockedIds}&&it.tags.none{t->normalized(t) in profile.blockedNames}}.shuffled(random)
     private var seedIndex=0
     private var cursor=0
     private var batch=0L
@@ -153,21 +158,25 @@ internal class PersonalFeedSession(
             sources+=Source(Feed.LATEST,query(term),if(term.isNotBlank())10 else 0,true)
         }
     }
-    private fun takeRows():List<Gallery>{
-        val merged=mergePersonal(pool.map{it.copy(gallery=language(it.gallery))})
-        pool.clear();pool.addAll(merged.filter{personalEligible(it.gallery,profile,positions)&&
-            personalLanguageMatches(it.gallery,languages)&&
-            (profile.tags.isEmpty()&&profile.tagIds.isEmpty()||personalAffinity(it,profile)>0)}.take(1200))
-        val rows=diversePersonal(pool,profile,positions,languages,seen,recentlyShown,seed+batch*7919,24)
+    private suspend fun takeRows(limit:Int=24):List<Gallery>{
+        // Only immutable snapshots cross dispatchers; cursor/seen state changes on the owner thread.
+        val snapshot=pool.map{it.copy(gallery=language(it.gallery))}
+        val emitted=seen.toSet()
+        val (eligible,rows)=withContext(Dispatchers.Default){
+            val merged=mergePersonal(snapshot).filter{personalEligible(it.gallery,profile,positions)&&
+                personalLanguageMatches(it.gallery,languages)&&
+                (profile.tags.isEmpty()&&profile.tagIds.isEmpty()||personalAffinity(it,profile)>0)}.take(1200)
+            merged to diversePersonal(merged,profile,positions,languages,emitted,recentlyShown,seed+batch*7919,limit)
+        }
+        currentCoroutineContext().ensureActive()
         seen.addAll(rows.map{it.id})
-        // Retain duplicate metadata until selection, then discard rows already emitted.
-        pool.removeAll{it.gallery.id in seen}
+        pool.clear();pool.addAll(eligible.filterNot{it.gallery.id in seen})
         return rows
     }
     suspend fun next(initial:Boolean=false):PersonalLoad{
         if(exhausted)return PersonalLoad(emptyList())
         batch++
-        var budget=if(initial)4 else 2
+        var budget=2
         var note=""
         if(languages.isNotEmpty()&&resolvedLanguages.isEmpty()&&!metadataAttempted){
             metadataAttempted=true;budget--
@@ -175,14 +184,14 @@ internal class PersonalFeedSession(
             catch(e:Exception){metadataAttempted=false;return PersonalLoad(emptyList(),(e as? ApiException)?.message?:"Could not load languages.",true)}
         }
         // A buffered batch costs no network; opening/refresh still obtains a small fresh mix.
-        if(!initial){
-            val ready=takeRows()
+        if(!initial||(recentlyShown.isEmpty()&&pool.isNotEmpty())){
+            val ready=takeRows(if(initial)12 else 24)
             if(ready.isNotEmpty())return PersonalLoad(ready,hasMore=pool.isNotEmpty()||sources.any{!it.end}||seedIndex<seeds.size)
         }
         // Initial mix contains both popular and recent, then related. Later rotate sources.
         while(budget>0){
             currentCoroutineContext().ensureActive()
-            val related=seedIndex<seeds.size && ((initial&&budget<=1)||(!initial&&batch%3L==0L))
+            val related=seedIndex<seeds.size && (!initial&&batch%3L==0L)
             if(related){
                 val g=seeds[seedIndex]
                 try{val rows=api.related(g.id);currentCoroutineContext().ensureActive();seedIndex++;pool.addAll(rows.take(100).map{PersonalCandidate(language(it),8)})}
@@ -202,7 +211,8 @@ internal class PersonalFeedSession(
                     try{
                         val result=api.browse(source.feed,source.query,source.page)
                         currentCoroutineContext().ensureActive()
-                        val novel=result.items.any{it.id !in seen&&pool.none{old->old.gallery.id==it.id}}
+                        val buffered=pool.mapTo(hashSetOf()){it.gallery.id}
+                        val novel=result.items.any{it.id !in seen&&it.id !in buffered&&it.id !in hiddenIds}
                         source.emptyPages=if(novel)0 else source.emptyPages+1
                         pool.addAll(result.items.take(100).map{PersonalCandidate(language(it),source.weight,source.discovery)})
                         val end=source.page>=result.numPages||result.items.isEmpty()||source.emptyPages>=2

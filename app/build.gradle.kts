@@ -32,8 +32,8 @@ android {
         applicationId = "no.mangareader.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 30
-        versionName = "0.27"
+        versionCode = 31
+        versionName = "0.28"
         buildConfigField("String", "UPDATE_REPOSITORY", "\"$updateRepository\"")
     }
     buildFeatures { compose = true; buildConfig = true }

@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -21,7 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -92,27 +95,16 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
 @Composable internal fun CounterControl(g:Gallery){
     val counter=LocalPrivateCounter.current
     val count=counter.rows.firstOrNull{it.id==g.id}?.count?:0
-    var undoVersion by remember(g.id){mutableIntStateOf(0)}
-    var undoVisible by remember(g.id){mutableStateOf(false)}
     var note by remember(g.id){mutableStateOf("")}
-    LaunchedEffect(undoVersion){if(undoVisible){delay(5000);undoVisible=false}}
-    Column(Modifier.fillMaxWidth().padding(top=5.dp)){
-        Row(Modifier.fillMaxWidth().clip(VELVET_RADIUS).background(PANEL).border(1.dp,LINE,VELVET_RADIUS).padding(start=10.dp,end=3.dp),
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
-            Icon(Icons.Outlined.BarChart,null,tint=ACCENT,modifier=Modifier.size(20.dp))
-            Text("Fap counter",color=INK,fontSize=13.sp,modifier=Modifier.weight(1f))
-            Text(count.toString(),color=ACCENT,fontWeight=FontWeight.SemiBold,fontSize=18.sp)
-            Box(Modifier.size(44.dp).clip(VELVET_RADIUS).clickable(role=Role.Button){
-                if(counter.add(g)){undoVisible=true;undoVersion++;note=""}else note="Counter storage limit reached."
-            },contentAlignment=Alignment.Center){
-                Box(Modifier.size(34.dp).clip(VELVET_RADIUS).background(ACTIVE),contentAlignment=Alignment.Center){
-                    Icon(Icons.Outlined.Add,"Increase counter",tint=ACCENT)
-                }
-            }
-        }
-        if(undoVisible)Row(Modifier.fillMaxWidth().padding(start=8.dp),verticalAlignment=Alignment.CenterVertically){
-            Text("Count added",fontSize=11.sp,color=MUTED,modifier=Modifier.weight(1f))
-            TextButton(onClick={counter.undo(g.id);undoVisible=false}){Text("Undo",color=ACCENT)}
+    val pulse=remember(g.id){Animatable(1f)}
+    LaunchedEffect(count){if(count>0){pulse.snapTo(1.14f);pulse.animateTo(1f,tween(180))}}
+    Column(Modifier.fillMaxWidth()){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
+            Text("Fap counter",color=MUTED,fontSize=13.sp)
+            if(count>0)IconButton(onClick={counter.undo(g.id);note=""},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Remove,"Decrease counter",tint=MUTED,modifier=Modifier.size(18.dp))}
+            else Spacer(Modifier.width(10.dp))
+            Text(count.toString(),color=ACCENT,fontWeight=FontWeight.SemiBold,fontSize=18.sp,modifier=Modifier.graphicsLayer{scaleX=pulse.value;scaleY=pulse.value})
+            IconButton(onClick={if(counter.add(g))note="" else note="Counter storage limit reached."},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Add,"Increase counter",tint=ACCENT)}
         }
         if(note.isNotBlank())Text(note,color=MUTED,fontSize=11.sp)
     }
@@ -149,7 +141,7 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
     }
     if(rows.isEmpty())Text("No counter entries yet.",color=MUTED,fontSize=12.sp,modifier=Modifier.padding(vertical=8.dp))
     (if(all)rows.take(shown) else rows.take(4)).forEachIndexed{index,entry->
-        val gallery=counterGallery(entry)
+        val gallery=if(LocalLibraryExtras.current.isHidden(entry.id))null else counterGallery(entry)
         Row(Modifier.fillMaxWidth().heightIn(min=58.dp).clip(VELVET_RADIUS)
             .then(if(gallery!=null&&onOpen!=null)Modifier.clickable(role=Role.Button){onOpen(gallery)}else Modifier).padding(4.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
@@ -157,7 +149,7 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
             if(gallery!=null)Cover(gallery,Modifier.size(40.dp,56.dp).clip(RoundedCornerShape(3.dp)),showTitle=false)
             else Box(Modifier.size(40.dp,56.dp).clip(VELVET_RADIUS).background(PANEL))
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                Text(gallery?.title?:"Hidden by blocked tags",color=if(gallery==null)MUTED else INK,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(gallery?.title?:"Hidden manga",color=if(gallery==null)MUTED else INK,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                 Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(LINE)){
                     Box(Modifier.fillMaxWidth(entry.count.toFloat()/(rows.firstOrNull()?.count?:1)).fillMaxHeight().background(ACCENT))
                 }

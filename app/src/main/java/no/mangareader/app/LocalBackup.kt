@@ -98,7 +98,8 @@ private fun exportBackup(context:Context):String{
     val livePositions=JSONObject()
     data.forEach{(k,v)->if(k.startsWith("position_")&&v is Int)livePositions.put(k.removePrefix("position_"),v)}
     live.put("positions",livePositions)
-    return JSONObject().put("format",BACKUP_FORMAT).put("version",1).put("settings",settings).put("demo",demo).put("live",live).toString()
+    val extras=parseExtras(JSONObject(pref(context,EXTRAS_PREF).getString(EXTRAS_KEY,extrasJson(ExtrasData()).toString())!!))
+    return JSONObject().put("format",BACKUP_FORMAT).put("version",1).put("settings",settings).put("demo",demo).put("live",live).put("extras",extrasJson(extras)).toString()
 }
 private fun validatedPositions(obj:JSONObject,live:Boolean):Map<String,Int>{
     require(obj.length()<=20000)
@@ -114,6 +115,7 @@ private fun restoreBackup(context:Context,text:String){
     // read or modify credential, app-lock, token or arbitrary preference namespaces.
     val booleans=appearanceBooleans.filter{settings.has(it)}.associateWith{k->val v=settings.get(k);require(v is Boolean);v}
     val columns=validInt(settings.get("columns"),4);require(columns>=2)
+    val incomingExtras=if(root.has("extras"))parseExtras(root.getJSONObject("extras"))else null
     val safeDemoSets=demoSets.associateWith{k->
         val a=demo.getJSONArray(k);require(a.length()<=10000)
         (0 until a.length()).map{validText(a.get(it),256)}.also{if(k=="favorites")require(it.all{id->validId(id,false)})}.toSet()
@@ -142,7 +144,7 @@ private fun restoreBackup(context:Context,text:String){
     livePrefs.all.keys.filter{it.startsWith("position_")}.forEach{le.remove(it)}
     safeLive.forEach{(k,v)->le.putString(k,if(k=="tag_favorites")cleanLiveFavorites else v)}
     lp.forEach{(k,v)->le.putInt("position_"+k,v)}
-    check(rp.commit()&&de.commit()&&le.commit()){"Storage write failed"}
+    check(rp.commit()&&de.commit()&&le.commit()&&(incomingExtras==null||pref(context,EXTRAS_PREF).edit().putString(EXTRAS_KEY,extrasJson(incomingExtras).toString()).commit())){"Storage write failed"}
 }
 
 @Composable internal fun BackupSettings(onBusyChange:(Boolean)->Unit={}){
@@ -182,14 +184,14 @@ private fun restoreBackup(context:Context,text:String){
             }
         }
     }
-    Text("Back up favorites, tags, history and display settings. The file contains private reading data; keep it somewhere trusted. API keys and app-lock settings are never exported.",color=MUTED,style=MaterialTheme.typography.bodySmall)
+    Text("Back up favorites, tags, bookmarks, hidden manga, history and display settings. The file contains private reading data; keep it somewhere trusted. API keys and app-lock settings are never exported.",color=MUTED,style=MaterialTheme.typography.bodySmall)
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
         VelvetAction("Export",{exportLauncher.launch("MangaReader-backup.json")},Modifier.weight(1f),enabled=!busy)
         VelvetAction("Import",{confirmImport=true},Modifier.weight(1f),enabled=!busy)
     }
     if(note.isNotBlank())Text(note,color=MUTED,style=MaterialTheme.typography.bodySmall)
     if(confirmImport)AlertDialog(onDismissRequest={confirmImport=false},containerColor=PANEL,shape=VELVET_RADIUS,title={Text("Import backup?")},
-        text={Text("This replaces your current favorites, tags, history and display settings. Your API key and lock settings are kept. Account sync is disabled until you enable it again. Export your current data first if you want to keep it.")},
+        text={Text("This replaces your current favorites, tags, history and display settings, including bookmarks and hidden manga if the backup contains them. Older backups leave bookmarks and hidden manga unchanged. Your API key and lock settings are kept. Account sync is disabled until you enable it again. Export your current data first if you want to keep it.")},
         confirmButton={VelvetAction("Choose file",{confirmImport=false;importLauncher.launch(arrayOf("application/json","text/plain","application/octet-stream"))},primary=true,compact=true)},
         dismissButton={VelvetAction("Cancel",{confirmImport=false},compact=true)})
 }

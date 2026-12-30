@@ -127,7 +127,7 @@ import org.json.JSONObject
                 }
                 Column(Modifier.weight(1f)){
                     Text("Connect your account",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                    Text("Use your personal API key from nhentai.net.",fontSize=12.sp,color=MUTED)
+                    Text("Connect your nhentai.net API key to sync favorites with your account. You can continue using nReader without connecting an account.",fontSize=12.sp,color=MUTED)
                 }
             }
             OutlinedTextField(key,{key=it.take(2048)},modifier=Modifier.fillMaxWidth(),label={Text("Paste API key")},colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=ACCENT,unfocusedBorderColor=VELVET_BORDER,focusedContainerColor=PANEL,unfocusedContainerColor=PANEL),shape=VELVET_RADIUS,singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
@@ -197,6 +197,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable private fun LiveReaderApp(api:LiveApi,disconnect:()->Unit,connect:()->Unit,offlineDemo:()->Unit,connectionNote:String,networkEnabled:Boolean) {
     val settings=LocalReaderSettings.current
+    val extras=LocalLibraryExtras.current
     val ctx=LocalContext.current
     val prefs=remember{ctx.getSharedPreferences("reader_live",Context.MODE_PRIVATE)}
     var tab by remember{mutableStateOf(Destination.HOME)}
@@ -232,9 +233,11 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     val scope=rememberCoroutineScope()
     val offline=remember(ctx.applicationContext){OfflineDownloads(ctx.applicationContext)}
     val downloadsGrid=rememberLazyGridState()
-    var showDownloads by remember{mutableStateOf(false)}
+    var librarySection by remember{mutableStateOf(LibrarySection.FAVORITES)}
+    val showDownloads=librarySection==LibrarySection.DOWNLOADS
     var offlineReady by remember{mutableStateOf(false)}
     var offlineScanned by remember{mutableStateOf(false)}
+    var scannedCompletion by remember{mutableLongStateOf(-1L)}
     var downloads by remember{mutableStateOf(listOf<OfflineEntry>())}
     val transferState by OfflineTransfer.state.collectAsState()
     val downloadProgress=transferState.progress
@@ -247,7 +250,8 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     // Backgrounding/locking the UI must not cancel a user-authorized foreground-service job.
     LaunchedEffect(networkEnabled,transferState.completion){
         if(!networkEnabled){confirmDownload=null;confirmDelete=null;return@LaunchedEffect}
-        try{downloads=offline.scan();offlineReady=true;offlineScanned=true}
+        if(offlineReady&&scannedCompletion==transferState.completion)return@LaunchedEffect
+        try{downloads=offline.scan();offlineReady=true;offlineScanned=true;scannedCompletion=transferState.completion}
         catch(e:CancellationException){throw e}
         catch(_:Exception){offlineReady=false;offlineScanned=true;offlineNote="Private download storage is unavailable."}
     }
@@ -300,6 +304,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     var blockedTags by remember{mutableStateOf(decodeRows(prefs.getString("blocked_tags","[]")!!).mapNotNull{runCatching{parseTag(it)}.getOrNull()})}
     val storedFavoriteTags=remember{decodeRows(prefs.getString("tag_favorites","[]")!!).mapNotNull{runCatching{parseTag(it)}.getOrNull()}}
     var favoriteTags by remember{mutableStateOf(cleanFavoriteTags(storedFavoriteTags,blockedTags){it.id})}
+    val blockedIds=remember(blockedTags){blockedTags.map{it.id}.toSet()}
     LaunchedEffect(Unit){if(storedFavoriteTags!=favoriteTags)prefs.edit().putString("tag_favorites",encodeRows(favoriteTags.map{tagJson(it)})).apply()}
     var saved by remember{mutableStateOf(decodeRows(prefs.getString("favorites","[]")!!))}
     var syncEnabled by remember{mutableStateOf(api.hasApiKey&&prefs.getBoolean("sync_enabled",false))}
@@ -350,13 +355,15 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     var detailError by remember{mutableStateOf("")}
     var reading by remember{mutableStateOf(false)}
     var pendingRead by remember{mutableStateOf(false)}
+    var pendingBookmark by remember{mutableStateOf<Int?>(null)}
+    var readerStart by remember{mutableIntStateOf(0)}
     var detailList by remember{mutableStateOf(LazyListState())}
     val detailReturns=remember{mutableStateListOf<DetailSearchReturn>()}
     var restoreSearchOnce by remember{mutableStateOf(false)}
     val relatedReturns=remember{mutableStateListOf<RelatedReturn>()}
     fun localDetail(id:String?)=downloads.firstOrNull{it.detail.gallery.id==id}?.detail
-    fun hiddenOffline(g:Gallery)=g.tagIds.any{id->blockedTags.any{it.id==id}}
-    fun clearDetail(){selectedId=null;detail=null;pendingRead=false;selectedThumbnail=null;previewGallery=null;detailError=""}
+    fun hiddenOffline(g:Gallery)=!galleryAllowed(g,extras.hiddenIds,blockedIds)
+    fun clearDetail(){selectedId=null;detail=null;pendingRead=false;pendingBookmark=null;selectedThumbnail=null;previewGallery=null;detailError=""}
     fun removeDownload(entry:OfflineEntry){
         if(deleting||downloadProgress!=null)return
         deleting=true
@@ -376,7 +383,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     fun closeDetail(){
         while(relatedReturns.isNotEmpty()){
             val previous=relatedReturns.removeAt(relatedReturns.lastIndex)
-            if(previous.detail.gallery.tagIds.any{id->blockedTags.any{it.id==id}})continue
+            if(hiddenOffline(previous.detail.gallery))continue
             detail=previous.detail;detailList=previous.scroll;selectedId=previous.detail.gallery.id
             previewGallery=previous.detail.gallery;selectedThumbnail=previous.detail.gallery.thumbnailUrl;pendingRead=false;detailError=""
             return
@@ -424,7 +431,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         keyboard?.hide();focusManager.clearFocus();tab=Destination.TAGS;scope.launch{tagsList.scrollToItem(0)}
     }
     fun cancelBuilder(){
-        builderSnapshot?.let{snap->included=snap.first.filter{t->blockedTags.none{it.id==t.id}};excluded=snap.second.filter{t->blockedTags.none{it.id==t.id}}}
+        builderSnapshot?.let{snap->included=snap.first.filter{t->t.id !in blockedIds};excluded=snap.second.filter{t->t.id !in blockedIds}}
         builderFiltersSnapshot?.let{filters=it};builderFiltersSnapshot=null;builderSnapshot=null;restoreTagView();tab=Destination.SEARCH
     }
     fun applySearch(){
@@ -439,11 +446,11 @@ private data class TagUse(val tag:ApiTag,val count:Int)
     fun submitUnified(){
         val id=galleryIdInput(query)
         if(id!=null){
-            randomJob?.cancel();keyboard?.hide();focusManager.clearFocus();pendingRead=false;detailList=LazyListState();selectedThumbnail=null;previewGallery=null;selectedId="net:$id"
+            randomJob?.cancel();keyboard?.hide();focusManager.clearFocus();pendingRead=false;pendingBookmark=null;detailList=LazyListState();selectedThumbnail=null;previewGallery=null;selectedId="net:$id"
         }else applySearch()
     }
     fun browseTag(t:ApiTag){
-        if(blockedTags.any{it.id==t.id})return
+        if(t.id in blockedIds)return
         query="";excluded=emptyList()
         if(t.type=="language"&&t.name.lowercase() in languageOptions.map{it.first}){
             included=emptyList();filters=filters.copy(languages=setOf(t.name.lowercase()))
@@ -451,12 +458,13 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         applySearch()
     }
     fun quick(t:ApiTag){
-        if(blockedTags.any{it.id==t.id})return
+        if(t.id in blockedIds)return
         if(included.any{it.id==t.id})included=included.filter{it.id!=t.id}
         else { if(included.none{it.id==t.id})included=included+t;excluded=excluded.filter{it.id!=t.id} }
         if(tab!=Destination.TAGS)applySearch()
     }
     fun activate(t:Destination){
+        if(t==Destination.HOME&&tab==Destination.HOME){scope.launch{if(personalOpen)personalGrid.scrollToItem(0)else homeGrid.scrollToItem(0)};return}
         randomJob?.cancel()
         if(t!=Destination.SEARCH){detailReturns.clear();relatedReturns.clear()}
         if(t==Destination.SEARCH){if(tab!=Destination.SEARCH)searchReturn=tab;tab=Destination.SEARCH;return}
@@ -474,7 +482,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
             searchLoadedKey=previous.sort to (listOf(previous.submitted)+blockedTags.map{"-"+it.term()}).filter{it.isNotBlank()}.joinToString(" ")
             restoreSearchOnce=tab==Destination.SEARCH;searchArmed=tab==Destination.SEARCH||searchArmed;searchLoadedPage=previous.page;refresh++;searchLoadedRefresh=refresh
             detailList=previous.detailList;detail=previous.detail;previewGallery=previous.detail.gallery;selectedId=previous.detail.gallery.id;pendingRead=false;relatedReturns.clear();relatedReturns.addAll(previous.related)
-            if(previous.detail.gallery.tagIds.any{id->blockedTags.any{it.id==id}})closeDetail()
+            if(hiddenOffline(previous.detail.gallery))closeDetail()
             scope.launch{searchGrid.scrollToItem(previous.firstIndex,previous.firstOffset)}
             return
         }
@@ -558,8 +566,9 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         }
     }
     fun savePosition(id:String,value:Int){if(settings.saveHistory&&positions[id]!=value){positions[id]=value;prefs.edit().putInt("position_"+id,value).apply()}}
-    fun showDetail(g:Gallery,read:Boolean=false){
-        randomJob?.cancel();pendingRead=read;detailList=LazyListState();selectedThumbnail=g.thumbnailUrl;previewGallery=g;selectedId=g.id
+    fun showDetail(g:Gallery,read:Boolean=false,bookmark:Int?=null){
+        if(extras.isHidden(g.id)||g.tagIds.any{it in blockedIds})return
+        randomJob?.cancel();pendingRead=read;pendingBookmark=bookmark;detailList=LazyListState();selectedThumbnail=g.thumbnailUrl;previewGallery=g;selectedId=g.id
         // Do not require a network round trip for a completed local copy.
         localDetail(g.id)?.let{if(hiddenOffline(it.gallery)){previewGallery=null;detail=null}else selectedThumbnail=it.gallery.thumbnailUrl}
     }
@@ -574,7 +583,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
             try {
                 val first=if(knownTotal==null)api.browse(chosenSort,q,1) else null
                 val total=(knownTotal?:first!!.numPages).coerceAtLeast(1)
-                fun eligible(result:ApiPage)=result.items.filter{g->g.tagIds.none{it in blocked}&&g.pages in activeFilters.min..activeFilters.max&&(!activeFilters.hideCompleted||!g.completed(positions))}
+                fun eligible(result:ApiPage)=result.items.filter{g->galleryAllowed(g,extras.hiddenIds,blocked)&&g.pages in activeFilters.min..activeFilters.max&&(!activeFilters.hideCompleted||!g.completed(positions))}
                 var matches=emptyList<Gallery>();val visited=mutableSetOf<Int>()
                 // A bounded, distinct sample; reuse known totals/cache and stop at the first eligible page.
                 repeat(minOf(3,total)){
@@ -585,12 +594,12 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                 }
                 val chosen=(if(matches.isEmpty()&&first!=null)eligible(first)else matches).randomOrNull()
                 if(chosen==null)error="No matching manga found in sampled pages. Refine filters or try again."
-                else if(tab==Destination.SEARCH){pendingRead=false;detailList=LazyListState();selectedThumbnail=chosen.thumbnailUrl;previewGallery=chosen;selectedId=chosen.id}
+                else if(tab==Destination.SEARCH){pendingRead=false;pendingBookmark=null;detailList=LazyListState();selectedThumbnail=chosen.thumbnailUrl;previewGallery=chosen;selectedId=chosen.id}
             }catch(e:CancellationException){throw e}catch(e:Exception){error=(e as? ApiException)?.message?:"Could not find a random manga."}
             finally{randomBusy=false}
         }
     }
-    fun begin(g:Gallery,restart:Boolean=false){if(g.pageUrls.isNotEmpty()){if(settings.saveHistory){val initial=if(restart)0 else g.resumePage(positions);history=(listOf(recordJson(g))+history.filter{it.optString("id")!=g.id}).take(100);prefs.edit().putString("history",encodeRows(history)).apply();savePosition(g.id,initial)};reading=true}}
+    fun begin(g:Gallery,restart:Boolean=false,bookmark:Int?=null){if(g.pageUrls.isNotEmpty()&&!hiddenOffline(g)){val initial=(bookmark?:if(restart||!settings.saveHistory)0 else g.resumePage(positions)).coerceIn(0,g.pages.coerceAtLeast(1)-1);readerStart=initial;if(settings.saveHistory){history=(listOf(recordJson(g))+history.filter{it.optString("id")!=g.id}).take(100);prefs.edit().putString("history",encodeRows(history)).apply();savePosition(g.id,initial)};reading=true}}
     fun mark(g:Gallery,done:Boolean){
         if(!settings.saveHistory||g.pages<=0)return
         if(done){savePosition(g.id,g.pages-1);history=(listOf(recordJson(g))+history.filter{it.optString("id")!=g.id}).take(100)}
@@ -613,7 +622,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                 val recentRows=if(settings.saveHistory)history.take(20).mapNotNull{runCatching{savedGallery(it,cdn,profile=true)}.getOrNull()} else emptyList()
                 val known=(homeGalleries+galleries).distinctBy{it.id}.take(240)
                 PersonalFeedSession(api,known,favoriteRows,recentRows,favoriteTags,blockedTags,personalLanguages,
-                    if(settings.saveHistory)positions.toMap()else emptyMap(),languageNames,previouslySuggested.toSet(),System.nanoTime()).also{personalSession=it}
+                    if(settings.saveHistory)positions.toMap()else emptyMap(),languageNames,previouslySuggested.toSet(),System.nanoTime(),hiddenIds=extras.hiddenIds).also{personalSession=it}
             }
             val result=session.next(initial=initial)
             currentCoroutineContext().ensureActive()
@@ -650,7 +659,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         if(requestedPage==1&&homeLoadedKey!=requestKey){homeGalleries=emptyList();homeTotalPages=1}
         try{
             val result=api.browse(requestedFeed,search,requestedPage)
-            val visible=result.items.filter{g->g.tagIds.none{id->blockedTags.any{it.id==id}}}
+            val visible=result.items.filter{g->galleryAllowed(g,emptySet(),blockedIds)}
             val resolvedCdn=api.cdnConfig()
             currentCoroutineContext().ensureActive()
             cdn=resolvedCdn;homeGalleries=if(requestedPage==1)visible else mergePagedRows(homeGalleries,visible){it.id}
@@ -671,7 +680,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         if(requestedPage==1&&searchLoadedKey!=requestKey){galleries=emptyList();totalPages=1}
         try{
             val result=api.browse(requestedSort,search,requestedPage)
-            val visible=result.items.filter{g->g.tagIds.none{id->blockedTags.any{it.id==id}}}
+            val visible=result.items.filter{g->galleryAllowed(g,emptySet(),blockedIds)}
             val resolvedCdn=api.cdnConfig()
             currentCoroutineContext().ensureActive()
             cdn=resolvedCdn;galleries=if(requestedPage==1)visible else mergePagedRows(galleries,visible){it.id}
@@ -706,28 +715,29 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         }catch(e:CancellationException){throw e}catch(e:Exception){tagsError=(e as? ApiException)?.message?: "Could not load tags."}
         finally{tagsLoading=false}
     }
-    LaunchedEffect(selectedId,detailRetry,networkEnabled,offlineScanned){
+    LaunchedEffect(selectedId,detailRetry,networkEnabled,offlineScanned,extras.hiddenIds){
         if(!networkEnabled||!offlineScanned)return@LaunchedEffect
         val id=selectedId
+        if(id!=null&&extras.isHidden(id)){detail=null;previewGallery=null;detailError="This manga is hidden.";pendingRead=false;pendingBookmark=null;return@LaunchedEffect}
         if(id!=null){
             val local=localDetail(id)
             if(local!=null){
                 detailError=""
                 if(hiddenOffline(local.gallery)){detail=null;previewGallery=null;detailError="This gallery is hidden by blocked tags.";pendingRead=false}
-                else{detail=local;if(pendingRead){begin(local.gallery);pendingRead=false}}
+                else{detail=local;if(pendingRead){begin(local.gallery,bookmark=pendingBookmark);pendingRead=false;pendingBookmark=null}}
                 return@LaunchedEffect
             }
         }
         if(id!=null&&detail?.gallery?.id==id)return@LaunchedEffect
         detail=null;detailError=""
         if(id!=null){
-            try{val response=api.detail(id);currentCoroutineContext().ensureActive();val result=if(selectedThumbnail!=null)response.copy(gallery=response.gallery.copy(thumbnailUrl=selectedThumbnail))else response;if(result.gallery.tagIds.any{tagId->blockedTags.any{it.id==tagId}}){detailError="This gallery is hidden by blocked tags.";pendingRead=false}else{detail=result;if(pendingRead){begin(result.gallery);pendingRead=false}}}catch(e:CancellationException){throw e}catch(e:Exception){detailError=(e as? ApiException)?.message?:"Could not load gallery."}
+            try{val response=api.detail(id);currentCoroutineContext().ensureActive();val result=if(selectedThumbnail!=null)response.copy(gallery=response.gallery.copy(thumbnailUrl=selectedThumbnail))else response;if(hiddenOffline(result.gallery)){detailError="This gallery is hidden by blocked tags.";pendingRead=false}else{detail=result;if(pendingRead){begin(result.gallery,bookmark=pendingBookmark);pendingRead=false;pendingBookmark=null}}}catch(e:CancellationException){throw e}catch(e:Exception){detailError=(e as? ApiException)?.message?:"Could not load gallery."}
         }
     }
     fun openSavedTagView(view:SavedTagView){savedTagView=view;browseAll=false;tagDraft="";tagLetter="All";tagInputReady=false;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     fun closeTagBrowser(){savedTagView=SavedTagView.NONE;browseAll=false;tagDraft="";tagLetter="All";tagPage=1;tagInputReady=false;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     BackHandler(enabled=reading||selectedId!=null||tab!=Destination.HOME||personalOpen){
-        if(reading)reading=false else if(selectedId!=null){closeDetail()}else if(tab==Destination.TAGS&&builderSnapshot!=null)cancelBuilder()else if(tab==Destination.TAGS&&(showTagList||savedTagView!=SavedTagView.NONE))closeTagBrowser()else if(tab==Destination.SEARCH)closeSearch()else if(tab==Destination.FAVORITES&&showDownloads)showDownloads=false else if(tab==Destination.HOME&&personalOpen)personalOpen=false else activate(Destination.HOME)
+        if(reading)reading=false else if(selectedId!=null){closeDetail()}else if(tab==Destination.TAGS&&builderSnapshot!=null)cancelBuilder()else if(tab==Destination.TAGS&&(showTagList||savedTagView!=SavedTagView.NONE))closeTagBrowser()else if(tab==Destination.SEARCH)closeSearch()else if(tab==Destination.FAVORITES&&librarySection!=LibrarySection.FAVORITES)librarySection=LibrarySection.FAVORITES else if(tab==Destination.HOME&&personalOpen)personalOpen=false else activate(Destination.HOME)
     }
     confirmDownload?.let{candidate->
         AlertDialog(onDismissRequest={confirmDownload=null},containerColor=PANEL,shape=RoundedCornerShape(10.dp),
@@ -749,16 +759,16 @@ private data class TagUse(val tag:ApiTag,val count:Int)
         },onConnectApi=connect,onOfflineDemo=offlineDemo,connectionNote=connectionNote,counterLive=true,
             counterGallery={entry->
                 val blocked=blockedTags.map{it.id}.toSet()
-                if(entry.tags.any{it in blocked}||(blocked.isNotEmpty()&&entry.tags.isEmpty())||
+                if(extras.isHidden(entry.id)||entry.tags.any{it in blocked}||(blocked.isNotEmpty()&&entry.tags.isEmpty())||
                     entry.names.any{name->blockedTags.any{it.name.equals(name,true)}})null
-                else localDetail(entry.id)?.gallery?:entry.gallery(cdn)
-            },onCounterOpen={g->showSettings=false;showDetail(g)});return
+                else (localDetail(entry.id)?.gallery?:entry.gallery(cdn)).takeUnless{hiddenOffline(it)}
+            },onCounterOpen={g->showSettings=false;showDetail(g)},readingStats=if(settings.saveHistory)readingSummary(history.mapNotNull{runCatching{savedGallery(it,null,true)}.getOrNull()},positions)else 0 to 0);return
     }
     val localSelected=localDetail(selectedId)?.takeUnless{hiddenOffline(it.gallery)}
     val d=localSelected?:detail?.takeIf{it.gallery.id==selectedId&&!hiddenOffline(it.gallery)}
     if(selectedId!=null){
         if(d==null) {
-            val preview=previewGallery?.takeIf{it.id==selectedId&&(blockedTags.isEmpty()||it.tagIds.isNotEmpty())&&it.tagIds.none{id->blockedTags.any{it.id==id}}&&detailError!="This gallery is hidden by blocked tags."}
+            val preview=previewGallery?.takeIf{it.id==selectedId&&!hiddenOffline(it)&&detailError!="This gallery is hidden by blocked tags."}
             if(preview!=null){
                 DetailScreen(preview.copy(coverUrl=null,pageUrls=emptyList()),preview.id in favIds,positions[preview.id]?:0,{closeDetail()},{},{},{},
                     metadata=emptyList(),listState=detailList,loading=detailError.isBlank(),failure=detailError,retry={detailRetry++},hasProgress=settings.saveHistory&&positions.containsKey(preview.id))
@@ -766,20 +776,20 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                 Column(Modifier.padding(insets).fillMaxSize().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                     if(detailError.isNotBlank()){
                         Text(detailError,color=ACCENT)
-                        if(detailError!="This gallery is hidden by blocked tags.")TextButton(onClick={detailRetry++}){Text("Retry")}
+                        if(detailError!="This gallery is hidden by blocked tags."&&detailError!="This manga is hidden.")TextButton(onClick={detailRetry++}){Text("Retry")}
                     }else CircularProgressIndicator()
                 }
             }
-        }else if(reading)ReaderScreen(d.gallery,if(settings.saveHistory) d.gallery.resumePage(positions) else 0,{savePosition(d.gallery.id,it)},{reading=false},d.gallery.id in favIds,{favorite(d.gallery)})
+        }else if(reading)ReaderScreen(d.gallery,readerStart,{savePosition(d.gallery.id,it)},{reading=false},d.gallery.id in favIds,{favorite(d.gallery)})
         else DetailScreen(d.gallery,d.gallery.id in favIds,if(settings.saveHistory)positions[d.gallery.id]?:0 else 0,
             {closeDetail()},{favorite(d.gallery)},{begin(d.gallery)},{t->
-                if(blockedTags.none{it.id==t.id}){
+                if(t.id !in blockedIds){
                     if(detailReturns.size>=12)detailReturns.removeAt(0)
                     detailReturns.add(DetailSearchReturn(d,detailList,tab,searchReturn,query,submitted,included,excluded,
                         filters,sort,galleries,page,totalPages,searchGrid.firstVisibleItemIndex,searchGrid.firstVisibleItemScrollOffset,error,relatedReturns.toList()))
                     filters=CatalogFilters();relatedReturns.clear();clearDetail();browseTag(t)
                 }
-            },completed=d.gallery.completed(positions),metadata=d.tags,listState=detailList,hasProgress=settings.saveHistory&&positions.containsKey(d.gallery.id),restart={begin(d.gallery,true)},
+            },completed=d.gallery.completed(positions),metadata=d.tags,listState=detailList,hasProgress=settings.saveHistory&&positions.containsKey(d.gallery.id),restart={begin(d.gallery,true)},onBookmarkRead={index->begin(d.gallery,bookmark=index)},onHide={if(extras.hide(d.gallery)){reading=false;closeDetail()}},
                 relatedContent={
                     LiveRelatedSection(d.gallery.id,detailList,networkEnabled,api,blockedTags.map{it.id}.toSet(),languageNames,favIds,positions,{next->
                         if(relatedReturns.size>=12)relatedReturns.removeAt(0)
@@ -820,8 +830,8 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                 if(randomBusy)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
                 }
             }
-        }else EditorialHeader(tab,if(api.hasApiKey)"API key saved" else "Guest mode",{focusSearch=true;activate(Destination.SEARCH)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&tab==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=if(savedTagView==SavedTagView.NONE)"Browse tags" else savedTagView.label)
-    },bottomBar={if(builderSnapshot==null)EditorialNavigation(tab){keyboard?.hide();focusManager.clearFocus();focusSearch=false;if(it==Destination.HOME&&tab==Destination.HOME)personalOpen=false;activate(it)}
+        }else EditorialHeader(tab,if(api.hasApiKey)"API key saved" else "API not connected",{focusSearch=true;activate(Destination.SEARCH)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&tab==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=if(savedTagView==SavedTagView.NONE)"Browse tags" else savedTagView.label)
+    },bottomBar={if(builderSnapshot==null)EditorialNavigation(tab){keyboard?.hide();focusManager.clearFocus();focusSearch=false;activate(it)}
     }){insets->
         Column(Modifier.padding(insets).fillMaxSize()){
             if(tab==Destination.HOME){
@@ -829,7 +839,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                 if(personalOpen)PersonalFeedBar(personalLanguages,personalBusy,{next->
                     if(personalLanguages!=next&&!personalBusy){personalLanguages=next;openPersonal(clear=true);scope.launch{personalGrid.scrollToItem(0)}}
                 },{if(!personalBusy){openPersonal();scope.launch{personalGrid.scrollToItem(0)}}})
-                else HomeFeedLabel(feed,false){openPersonal(clear=true);scope.launch{personalGrid.scrollToItem(0)}}
+                else HomeFeedLabel(feed){openPersonal(clear=true);scope.launch{personalGrid.scrollToItem(0)}}
             }
             val currentError=when(tab){Destination.HOME->if(personalOpen)personalNote else homeError;Destination.SEARCH->error;Destination.TAGS->if(showTagList)tagsError else "";else->""}
             if(currentError.isNotBlank()){
@@ -844,10 +854,9 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                 Destination.HOME,Destination.SEARCH-> {
                     val home=tab==Destination.HOME
                     if(home&&personalOpen){
-                        val blocked=blockedTags.map{it.id}.toSet()
-                        val visible=personalRows.map{it.withLanguage()}.filter{g->g.id !in favIds&&(!settings.saveHistory||!g.completed(positions))&&
-                            (blocked.isEmpty()||g.tagIds.isNotEmpty())&&g.tagIds.none{it in blocked}&&personalLanguageMatches(g,personalLanguages)}
-                        if(personalBusy&&visible.isEmpty())Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){CircularProgressIndicator()}
+                        val withLanguage=remember(personalRows,languageNames){personalRows.map{it.withLanguage()}}
+                        val visible by remember(withLanguage,favIds,blockedIds,extras.hiddenIds,personalLanguages,settings.saveHistory){derivedStateOf{withLanguage.filter{g->g.id !in favIds&&(!settings.saveHistory||!g.completed(positions))&&galleryAllowed(g,extras.hiddenIds,blockedIds)&&personalLanguageMatches(g,personalLanguages)}}}
+                        if(personalBusy&&visible.isEmpty())GallerySkeleton()
                         else GalleryGrid(visible,favIds,positions,{showDetail(it)},{favorite(it)},
                             "No new recommendations yet",footer={
                                 if(personalBusy)Box(Modifier.fillMaxWidth().padding(8.dp),contentAlignment=Alignment.Center){CircularProgressIndicator(Modifier.size(24.dp))}
@@ -859,13 +868,13 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                     val busy=if(home)homeLoading else loading
                     val currentPage=if(home)homePage else page
                     val lastPage=if(home)homeTotalPages else totalPages
-                    val visible by remember(home,items,filters){derivedStateOf{
-                        if(home)items else items.filter{g->g.pages in filters.min..filters.max&&(!filters.hideCompleted||!g.completed(positions))}
+                    val visible by remember(home,items,filters,blockedIds,extras.hiddenIds){derivedStateOf{
+                        items.filter{g->galleryAllowed(g,extras.hiddenIds,blockedIds)&&(home||(g.pages in filters.min..filters.max&&(!filters.hideCompleted||!g.completed(positions))))}
                     }}
                     val withFlags=remember(visible,languageNames){visible.map{it.withLanguage()}}
                     val more:()->Unit={if(home){if(!homeLoading){homeLoading=true;homePage++}}else if(!loading){loading=true;page++}}
                     if(!home&&!searchArmed)Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("Enter a search or choose filters",color=MUTED,fontSize=13.sp)}
-                    else if(busy&&items.isEmpty())Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){CircularProgressIndicator()}
+                    else if(busy&&items.isEmpty())GallerySkeleton()
                     else {
                         if(busy&&items.isNotEmpty()&&currentPage==1)LinearProgressIndicator(Modifier.fillMaxWidth())
                         GalleryGrid(withFlags,favIds,positions,{showDetail(it)},{favorite(it)},footer={
@@ -880,7 +889,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                 Destination.TAGS->{
                     val builder=builderSnapshot!=null
                     val localSaved=!builder&&savedTagView!=SavedTagView.NONE
-                    val availableFavorites=favoriteTags.filter{t->blockedTags.none{it.id==t.id}}
+                    val availableFavorites=favoriteTags.filter{t->t.id !in blockedIds}
                     val localTags=if(savedTagView==SavedTagView.FAVORITES)availableFavorites else blockedTags
                     val visibleTags=remember(tags,tagDraft,tagLetter,tagSubmitted,tagSort,localSaved,localTags){
                         if(localSaved)localTags.filter{it.name.contains(tagDraft.trim(),ignoreCase=true)}.distinctBy{it.id}.sortedBy{it.name.lowercase()}
@@ -936,8 +945,8 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                         }
                         if(showTagList&&(!tagInputReady||tagsLoading&&tags.isEmpty()))item{Text("Finding tags…",color=MUTED,modifier=Modifier.padding(12.dp))}
                         else if(showTagList||localSaved) {
-                            tagRegisterItems(visibleTags,if(localSaved)TagSort.NAME else tagSort,{it.name},{t->"tag-"+t.id}){t->
-                                val blocked=blockedTags.any{it.id==t.id}
+                            tagRegisterItems(visibleTags,if(localSaved)TagSort.POPULAR else tagSort,{it.name},{t->"tag-"+t.id}){t->
+                                val blocked=t.id in blockedIds
                                 val starred=favoriteTags.any{it.id==t.id}
                                 val isIncluded=included.any{it.id==t.id}
                                 val isExcluded=excluded.any{it.id==t.id}
@@ -946,7 +955,7 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                                         included=if(isIncluded)included.filter{it.id!=t.id}else included+t
                                         excluded=excluded.filter{it.id!=t.id}
                                     }else if(!builder)browseTag(t)
-                                },kind=t.type.takeUnless{it=="tag"},included=isIncluded,excluded=isExcluded){
+                                },kind=t.type.takeUnless{it=="tag"},included=isIncluded,excluded=isExcluded,compactSaved=localSaved){
                                     if(builder){
                                         TagSignButton(false,isExcluded,!blocked){
                                             excluded=if(isExcluded)excluded.filter{it.id!=t.id}else excluded+t
@@ -954,9 +963,9 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                                         }
                                         Box(Modifier.width(1.dp).height(24.dp).background(LINE))
                                     }
-                                    TagIconButton(if(starred)Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                    if(!localSaved||!blocked)TagIconButton(if(starred)Icons.Filled.Star else Icons.Outlined.StarBorder,
                                         if(blocked)"Blocked tag cannot be favorited" else if(starred)"Remove favorite tag "+t.name else "Favorite tag "+t.name,starred,GOLD,ACTIVE,enabled=!blocked){star(t)}
-                                    if(!builder)TagOptionsMenu(t.name,blocked){block(t)}
+                                    if(localSaved&&blocked)TextButton(onClick={block(t)}){Text("Unblock",fontSize=11.sp)} else if(!builder&&!localSaved)TagOptionsMenu(t.name,blocked){block(t)}
                                 }
                             }
                             if(visibleTags.isEmpty()&&(localSaved||!tagsLoading)) item{Text(if(localSaved&&tagDraft.isBlank())"No saved tags yet." else "No matching tags.",color=MUTED,modifier=Modifier.padding(16.dp))}
@@ -967,8 +976,10 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                     if(builder)TagBuilderActions(included.size+excluded.size,{included=emptyList();excluded=emptyList()},{applySearch()})
                 }
                 Destination.FAVORITES->{
-                    LibrarySections(showDownloads,downloads.size){showDownloads=it}
-                    if(showDownloads){
+                    LibrarySections(librarySection){librarySection=it}
+                    if(librarySection==LibrarySection.BOOKMARKS){
+                        BookmarkLibrary(true,{entry->(localDetail(entry.id)?.gallery?:entry.gallery(cdn)).takeUnless{hiddenOffline(it)}},{g,index->showDetail(g,true,index)})
+                    }else if(showDownloads){
                         val visible=downloads.filterNot{hiddenOffline(it.detail.gallery)}
                         val hidden=downloads.filter{hiddenOffline(it.detail.gallery)}
                         OfflineStorageTotal(downloads)
@@ -979,18 +990,18 @@ private data class TagUse(val tag:ApiTag,val count:Int)
                             onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=downloadsGrid,
                             onDeleteDownload={g->if(!deleting&&downloadProgress==null)confirmDelete=downloads.firstOrNull{it.detail.gallery.id==g.id}})
                     }else{
-                        val ordered=remember(saved,cdn,downloads,blockedTags){saved.mapNotNull{row->
+                        val ordered=remember(saved,cdn,downloads,blockedTags,extras.hiddenIds){saved.mapNotNull{row->
                             val local=localDetail(row.optString("id"))
-                            if(local!=null)local.gallery.takeUnless{hiddenOffline(it)} else runCatching{savedGallery(row,cdn)}.getOrNull()
+                            if(local!=null)local.gallery.takeUnless{hiddenOffline(it)} else runCatching{savedGallery(row,cdn,true)}.getOrNull()?.takeUnless{hiddenOffline(it)}
                         }}
                         FavoriteSortBar(favoriteSort,ordered.size){favoriteSort=it;prefs.edit().putString("favorite_sort",it.name).apply();scope.launch{favoritesGrid.scrollToItem(0)}}
                         val sorted=remember(ordered,favoriteSort,history){sortFavorites(ordered,favoriteSort,history.map{it.optString("id")})}
                         GalleryGrid(sorted,favIds,positions,{showDetail(it)},{favorite(it)},"No favorites yet",onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=favoritesGrid)
                     }
                 }
-                Destination.HISTORY->GalleryGrid(remember(history,cdn,downloads,blockedTags){history.mapNotNull{row->
+                Destination.HISTORY->GalleryGrid(remember(history,cdn,downloads,blockedTags,extras.hiddenIds){history.mapNotNull{row->
                     val local=localDetail(row.optString("id"))
-                    if(local!=null)local.gallery.takeUnless{hiddenOffline(it)} else runCatching{savedGallery(row,cdn)}.getOrNull()
+                    if(local!=null)local.gallery.takeUnless{hiddenOffline(it)} else runCatching{savedGallery(row,cdn,true)}.getOrNull()?.takeUnless{hiddenOffline(it)}
                 }},favIds,positions,{showDetail(it)},{favorite(it)},"No reading history yet",onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=historyGrid)
             }
         }

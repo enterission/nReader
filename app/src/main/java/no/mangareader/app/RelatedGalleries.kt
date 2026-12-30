@@ -40,9 +40,8 @@ internal fun parseRelatedResponse(raw:String,cdn:ApiCdn):List<Gallery>{
 }
 
 /** Preserve provider order; with blocked tags, never display an unclassified live recommendation. */
-internal fun eligibleRelated(rows:List<Gallery>,currentId:String,blocked:Set<Long>):List<Gallery> =
-    rows.asSequence().filter{it.id!=currentId&&it.pages>0&&
-        (blocked.isEmpty()||it.tagIds.isNotEmpty())&&it.tagIds.none{tag->tag in blocked}}
+internal fun eligibleRelated(rows:List<Gallery>,currentId:String,blocked:Set<Long>,hidden:Set<String> = emptySet()):List<Gallery> =
+    rows.asSequence().filter{it.id!=currentId&&it.pages>0&&galleryAllowed(it,hidden,blocked)}
         .distinctBy{it.id}.take(6).toList()
 
 /** Largest approved complete layout; retain at most six and never invent results. */
@@ -59,11 +58,13 @@ internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
 
 @Composable internal fun RelatedGalleryRows(galleries:List<Gallery>,favorites:Set<String>,positions:Map<String,Int>,
     onOpen:(Gallery)->Unit,onFavorite:(Gallery)->Unit){
-    if(galleries.isEmpty())return
-    val (count,columns)=relatedLayout(galleries.size,LocalReaderSettings.current.columns.coerceIn(2,4))
+    val extras=LocalLibraryExtras.current
+    val visible=galleries.filterNot{extras.isHidden(it.id)}
+    if(visible.isEmpty())return
+    val (count,columns)=relatedLayout(visible.size,LocalReaderSettings.current.columns.coerceIn(2,4))
     Column(Modifier.fillMaxWidth().padding(horizontal=2.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
         Text("Recommended manga",fontSize=15.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(start=4.dp))
-        galleries.take(count).chunked(columns).forEach{row->
+        visible.take(count).chunked(columns).forEach{row->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                 row.forEach{g->GalleryTile(g,favorites,positions,onOpen,onFavorite,modifier=Modifier.weight(1f),displayColumns=columns)}
                 repeat(columns-row.size){Spacer(Modifier.weight(1f))}
@@ -95,7 +96,8 @@ internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
             else if(enabled)CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp)
         }
     }else{
-        val visible=remember(rows,id,blocked,languageNames){eligibleRelated(rows,id,blocked).map{g->
+        val hidden=LocalLibraryExtras.current.hiddenIds
+        val visible=remember(rows,id,blocked,languageNames,hidden){eligibleRelated(rows,id,blocked,hidden).map{g->
             g.copy(language=g.tagIds.mapNotNull{languageNames[it]}.joinToString(", "))
         }}
         RelatedGalleryRows(visible,favorites,positions,onOpen,onFavorite)

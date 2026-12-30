@@ -1,8 +1,19 @@
-# nReader — v0.27
+# nReader — v0.28
 
-An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Guest mode is the default when no personal API key is stored; public access depends on the provider and the user's connection.
+An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Public browsing requires no saved personal API key when the provider permits it. Connect a key to opt into account favorite synchronization.
 
-## Current version — v0.27 (Android and offline preview)
+## Current version — v0.28 (Android and offline preview)
+
+- Compact Home and For you controls, explicit Refresh, separate language strip, active bottom-navigation marker, initial cover skeletons and subtle favorite/count animations.
+- Multiple local page bookmarks per title, accessible in the reader, details and Favorites → Bookmarks, with explicit page jumps independent of the history setting.
+- Hide manga from gallery menus or details; Settings → Privacy → Hidden manga restores visibility. Hidden IDs and blocked tags are independent filters, including recommendations and saved libraries. Hiding does not delete favorites, downloads, bookmarks or account data.
+- Saved tag registers stay alphabetically sorted without letter headings; the public A–Z register is unchanged. Clear compact counter +/-; the first four detail tags remain visible with optional expansion.
+- Reading statistics use retained local history. The lock signature pulses only while active, with reduced-motion support. No release offline-demo entry; account settings explain API favorite sync.
+- Smaller first recommendation request budget, background recommendation scoring, retained existing result rows and reuse of the completed-offline index. No extra network calls for bookmarks or hiding.
+- Optional v1 backup fields preserve bookmarks and hidden entries; older backups leave these entries unchanged. Counters remain independent and excluded from backups.
+- Android versionCode **31**, unchanged application ID, release key, nReader.apk and signing workflow. The source and fictional HTML preview are separate; actual Android compilation, signed update and real-device/provider verification remain release gates. See [RELEASE-v0.28.md](RELEASE-v0.28.md).
+
+## v0.27 (historical)
 
 - **For you:** append recommendations as you scroll (up to 1,200 per session; refresh for another session), independent All/English/Japanese/Chinese filtering, rotating popular/recent/related sources and a weighted mix of stronger, varied and discovery picks. Previously suggested titles are deprioritized; favorites, completed and blocked titles are excluded. Requests are bounded and reuse existing pacing/cache. Availability and variation depend on the provider's actual result sets.
 - **Offline reading:** one explicit per-gallery transfer at a time, with a generic, private Android foreground-service notification. Keep the existing Cancel action. Screen-off/background downloads are designed to continue; OS interruption preserves validated pages and the next explicit Download resumes when the same page links still apply. Cancelling deliberately removes the incomplete prefix. No automatic retries or speed increase. Existing completed downloads keep their format.

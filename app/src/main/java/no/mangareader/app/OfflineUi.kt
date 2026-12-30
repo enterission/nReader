@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,15 +53,15 @@ internal fun storageLabel(bytes:Long):String=when{
     if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp,modifier=Modifier.padding(top=5.dp,bottom=3.dp))
 }
 
-@Composable internal fun LibrarySections(downloads:Boolean,count:Int,onSelect:(Boolean)->Unit){
+@Composable internal fun LibrarySections(section:LibrarySection,onSelect:(LibrarySection)->Unit){
     Row(Modifier.fillMaxWidth().padding(horizontal=6.dp)){
-        listOf(false,true).forEach{entry->
-            val selected=entry==downloads
+        LibrarySection.entries.forEach{entry->
+            val selected=entry==section
             Box(Modifier.weight(1f).heightIn(min=44.dp).selectable(selected=selected,role=Role.Tab,onClick={onSelect(entry)}),
                 contentAlignment=Alignment.Center){
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    Icon(if(entry)Icons.Outlined.Download else Icons.Outlined.FavoriteBorder,null,tint=if(selected)ACCENT else MUTED,modifier=Modifier.size(17.dp))
-                    Text(if(entry)"Downloads" else "Favorites",color=if(selected)ACCENT else MUTED,fontSize=13.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
+                    Icon(when(entry){LibrarySection.DOWNLOADS->Icons.Outlined.Download;LibrarySection.BOOKMARKS->Icons.Outlined.BookmarkBorder;else->Icons.Outlined.FavoriteBorder},null,tint=if(selected)ACCENT else MUTED,modifier=Modifier.size(17.dp))
+                    Text(entry.label,color=if(selected)ACCENT else MUTED,fontSize=12.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
                 }
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if(selected)2.dp else 1.dp).background(if(selected)ACCENT else LINE))
             }
@@ -80,7 +81,7 @@ internal fun storageLabel(bytes:Long):String=when{
     if(hidden.isNotEmpty())Column(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
         hidden.forEach{entry->
             Row(Modifier.fillMaxWidth().clip(VELVET_RADIUS).background(PANEL).padding(start=9.dp),verticalAlignment=Alignment.CenterVertically){
-                Text("Hidden by blocked tags · ${storageLabel(entry.bytes)}",modifier=Modifier.weight(1f),color=MUTED,fontSize=12.sp)
+                Text("Hidden manga · ${storageLabel(entry.bytes)}",modifier=Modifier.weight(1f),color=MUTED,fontSize=12.sp)
                 IconButton(onClick={onRemove(entry)}){Icon(Icons.Outlined.Delete,"Delete hidden download",tint=MUTED)}
             }
         }

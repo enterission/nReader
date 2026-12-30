@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.28 — Bookmarks, private visibility and compact polish
+
+- Bookmarks at any page, grouped in Favorites → Bookmarks; jump to exact page independent of history. Local hide/unhide across discovery and existing libraries; saved data remains intact. Both new registers are included in manual backups.
+- Compact For you Refresh and language controls, new Home chevron, bottom navigation highlight, cover loading placeholders, saved tag list without alphabet headers, expandable tags and inline counter +/−.
+- Reading statistics from retained history, subtle lock glow/favorite/count animations, clear API sync information and debug-only offline demo.
+- Smaller initial recommendation batches, background scoring and reuse of download index. VersionCode 31; signing unchanged. Native CI/device verification pending.
+
 ## v0.27 — Personal feed, background downloads and polish
 
 - Personal feed: independent language filter, stable appended rows, rotating recommendation sources, weighted diversity and fresh refreshes; bounded request budget and deduplication.

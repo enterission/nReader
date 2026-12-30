@@ -1,6 +1,9 @@
 package no.mangareader.app
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +23,7 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.*
@@ -95,9 +98,9 @@ internal val INK = Color(0xFFF1EDF4)
                     val active=item==selected
                     val color=if(active)ACCENT else MUTED
                     Box(Modifier.weight(1f).fillMaxHeight().selectable(active,onClick={onSelect(item)},role=Role.Tab)) {
-                        if(active)Box(Modifier.align(Alignment.TopCenter).fillMaxWidth(0.40f).height(2.dp).background(ACCENT))
-                        Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            Icon(item.icon,null,tint=color,modifier=Modifier.size(22.dp))
+
+                        Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
+                            Box(Modifier.size(48.dp,30.dp).clip(VELVET_RADIUS).background(if(active)ACTIVE else Color.Transparent),contentAlignment=Alignment.Center){Icon(item.icon,null,tint=color,modifier=Modifier.size(22.dp))}
                             Text(item.label,color=color,fontSize=10.sp,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Medium,maxLines=1)
                         }
                     }
@@ -149,46 +152,49 @@ internal val INK = Color(0xFFF1EDF4)
 }
 
 
-@Composable internal fun HomeFeedLabel(feed:Feed,personal:Boolean,onPersonal:()->Unit){
+@Composable private fun EditorialChevron(){
+    Canvas(Modifier.size(17.dp)){
+        val start=Offset(size.width*.38f,size.height*.22f);val middle=Offset(size.width*.68f,size.height*.5f);val end=Offset(size.width*.38f,size.height*.78f)
+        drawLine(ACCENT,start,middle,strokeWidth=2.7.dp.toPx(),cap=StrokeCap.Round)
+        drawLine(ACCENT,middle,end,strokeWidth=2.7.dp.toPx(),cap=StrokeCap.Round)
+    }
+}
+@Composable internal fun HomeFeedLabel(feed:Feed,onPersonal:()->Unit){
     Row(Modifier.fillMaxWidth().padding(start=10.dp,end=8.dp),verticalAlignment=Alignment.CenterVertically){
-        Text(if(personal)"For you" else if(feed==Feed.LATEST)"Latest releases" else "Popular · "+feed.tabLabel,
-            color=if(personal)INK else MUTED,fontSize=11.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
+        Text(if(feed==Feed.LATEST)"Latest releases" else "Popular · "+feed.tabLabel,
+            color=MUTED,fontSize=11.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
         val interaction=remember{MutableInteractionSource()}
         val pressed by interaction.collectIsPressedAsState()
         Box(Modifier.heightIn(min=44.dp).clickable(interactionSource=interaction,indication=null,role=Role.Button,onClick=onPersonal),contentAlignment=Alignment.Center){
-            Row(Modifier.clip(VELVET_RADIUS).background(if(pressed||personal)ACTIVE else PANEL)
-                .border(1.dp,if(personal)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS).padding(horizontal=7.dp,vertical=3.dp),
-                horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.clip(VELVET_RADIUS).background(if(pressed)ACTIVE else PANEL)
+                .border(1.dp,LINE,VELVET_RADIUS).padding(horizontal=7.dp,vertical=3.dp),
+                horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
                 Icon(Icons.Outlined.AutoAwesome,null,tint=ACCENT,modifier=Modifier.size(12.dp))
-                Text(if(personal)"Refresh" else "For you",color=VELVET_LABEL,fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.Medium)
+                Text("For you",color=VELVET_LABEL,fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.Medium)
+                EditorialChevron()
             }
         }
     }
 }
-
-
-/** One compact row; independent single-language selection and a refresh action. */
 @Composable internal fun PersonalFeedBar(languages:Set<String>,busy:Boolean,onLanguage:(Set<String>)->Unit,onRefresh:()->Unit){
-    Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
-        Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-            Icon(Icons.Outlined.AutoAwesome,null,tint=ACCENT,modifier=Modifier.size(13.dp))
-            Text("For you",color=ACCENT,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-        }
-        listOf("all" to "All","english" to "English","japanese" to "Japanese","chinese" to "Chinese").forEach{(id,label)->
-            val selected=if(id=="all")languages.isEmpty()else id in languages
-            val interaction=remember{MutableInteractionSource()}
-            val pressed by interaction.collectIsPressedAsState()
-            Box(Modifier.width(44.dp).heightIn(min=44.dp).semantics{contentDescription=label}.selectable(selected=selected,enabled=!busy,
-                interactionSource=interaction,indication=null,role=Role.RadioButton,onClick={onLanguage(if(id=="all")emptySet()else setOf(id))}),
-                contentAlignment=Alignment.Center){
-                Box(Modifier.clip(VELVET_RADIUS).background(if(selected||pressed)ACTIVE else Color.Transparent)
-                    .padding(horizontal=7.dp,vertical=5.dp)){
-                    Text(languageFlag(id)?:label,color=if(selected)ACCENT else MUTED,fontSize=12.sp,maxLines=1)
+    Column(Modifier.fillMaxWidth().padding(horizontal=8.dp)){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Icon(Icons.Outlined.AutoAwesome,null,tint=ACCENT,modifier=Modifier.size(14.dp))
+            Spacer(Modifier.width(4.dp));Text("For you",color=ACCENT,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+            Box(Modifier.heightIn(min=44.dp).clip(VELVET_RADIUS).clickable(enabled=!busy,role=Role.Button,onClick=onRefresh),contentAlignment=Alignment.Center){
+                Row(Modifier.clip(VELVET_RADIUS).background(PANEL).border(1.dp,LINE,VELVET_RADIUS).padding(horizontal=8.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    Icon(Icons.Outlined.Sync,null,tint=if(busy)MUTED else ACCENT,modifier=Modifier.size(17.dp));Text("Refresh",color=if(busy)MUTED else ACCENT,fontSize=12.sp)
                 }
             }
         }
-        IconButton(onClick=onRefresh,enabled=!busy,modifier=Modifier.size(44.dp)){
-            Icon(Icons.Outlined.Refresh,"Refresh recommendations",tint=if(busy)MUTED else ACCENT,modifier=Modifier.size(18.dp))
+        Row(Modifier.fillMaxWidth()){
+            listOf(Triple("all","All","All"),Triple("english","🇬🇧 EN","English"),Triple("japanese","🇯🇵 JP","Japanese"),Triple("chinese","🇨🇳 CN","Chinese")).forEach{(id,label,description)->
+                val selected=if(id=="all")languages.isEmpty()else id in languages
+                Box(Modifier.weight(1f).heightIn(min=44.dp).semantics{contentDescription=description}.selectable(selected=selected,enabled=!busy,role=Role.RadioButton,onClick={onLanguage(if(id=="all")emptySet()else setOf(id))}),contentAlignment=Alignment.Center){
+                    Text(label,color=if(selected)ACCENT else MUTED,fontSize=12.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal,maxLines=1)
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(if(selected)ACCENT else LINE))
+                }
+            }
         }
     }
 }

@@ -1,5 +1,13 @@
 # nReader security review — v0.25
 
+## v0.28 local visibility and bookmarks
+
+The private reader_extras preference stores gallery IDs, minimal local display metadata and bookmark page indices. Hidden titles are excluded before showing artwork in catalog, search, recommendations, Favorites, History, Downloads, Bookmarks and counter ranking. If blocked tags are active, live entries without reliable tag IDs are conservatively hidden. Users can restore individual hidden titles; hiding does not alter upstream favorites or delete local files. Hidden IDs and bookmarks are not sent to the provider and do not grant access to unavailable content.
+
+Manual backups now support an optional validated extras object in the existing format. Importing an older backup preserves existing extras; an explicit v0.28 extras object replaces them. Backup files are sensitive and remain user-managed; credentials, signing secrets, downloaded images and the private counter remain excluded. CDN paths are resolved through the existing media validator; no new permission or endpoint was added. The native signing workflow, app lock and secure credential screen remain unchanged. Lock glow is decorative and suspended when inactive.
+
+
+
 ## v0.25 delta review
 
 - Shared tag-preference rules remove only favorite tags that conflict with blocked tags. Existing settings, gallery favorites, reading history, positions and credentials are not otherwise migrated. Backup restore retains existing validations and excludes credentials/lock settings; it normalizes the validated tag collections before writes.
