@@ -1,0 +1,118 @@
+name: nReader signing key test
+
+on:
+  workflow_dispatch:
+    inputs:
+      file_sha256:
+        description: "SHA-256 of local .p12 file (not certificate); optional"
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  test-signing-key:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: Release
+    timeout-minutes: 5
+    steps:
+      - name: Check existing signing credentials
+        shell: bash
+        env:
+          NREADER_KEYSTORE_BASE64: ${{ secrets.NREADER_KEYSTORE_BASE64 }}
+          MANGAREADER_STORE_PASSWORD: ${{ secrets.MANGAREADER_STORE_PASSWORD }}
+          MANGAREADER_KEY_ALIAS: ${{ secrets.MANGAREADER_KEY_ALIAS }}
+          MANGAREADER_KEY_PASSWORD: ${{ secrets.MANGAREADER_KEY_PASSWORD }}
+          NREADER_SIGNING_SHA256: ${{ vars.NREADER_SIGNING_SHA256 }}
+          EXPECTED_FILE_SHA256: ${{ inputs.file_sha256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in NREADER_KEYSTORE_BASE64 MANGAREADER_STORE_PASSWORD MANGAREADER_KEY_ALIAS MANGAREADER_KEY_PASSWORD NREADER_SIGNING_SHA256; do
+            [[ -n "${!name:-}" ]] || { echo "::error::Missing setting: $name"; exit 1; }
+          done
+          tmp="$(mktemp -d "$RUNNER_TEMP/nreader-key-test.XXXXXX")"
+          trap 'rm -rf -- "$tmp"' EXIT
+          keyfile="$tmp/signing.p12"
+          if ! printf '%s' "$NREADER_KEYSTORE_BASE64" | base64 --decode > "$keyfile"; then
+            echo "::error::Invalid Base64 in NREADER_KEYSTORE_BASE64"
+            exit 1
+          fi
+          unset NREADER_KEYSTORE_BASE64
+          [[ -s "$keyfile" ]] || { echo "::error::Keystore is empty"; exit 1; }
+          echo "PASS: Base64 decoded"
+
+          if [[ -n "${EXPECTED_FILE_SHA256:-}" ]]; then
+            expected="$(printf '%s' "$EXPECTED_FILE_SHA256" | tr '[:upper:]' '[:lower:]')"
+            [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Invalid input file SHA-256"; exit 1; }
+            actual="$(sha256sum "$keyfile" | cut -d ' ' -f1)"
+            [[ "$actual" == "$expected" ]] || { echo "::error::The GitHub keystore differs from the local file"; exit 1; }
+            echo "PASS: Keystore matches local file"
+          else
+            echo "SKIP: Local file hash not supplied"
+          fi
+
+          cat > "$tmp/SigningTest.java" <<'JAVA'
+          import java.nio.file.*;
+          import java.security.*;
+          import java.security.cert.Certificate;
+          import java.util.HexFormat;
+
+          class SigningTest {
+              static void fail(String message) {
+                  System.err.println("::error::" + message);
+                  System.exit(1);
+              }
+
+              public static void main(String[] args) throws Exception {
+                  KeyStore store = KeyStore.getInstance("PKCS12");
+                  try (var input = Files.newInputStream(Path.of(args[0]))) {
+                      store.load(input, System.getenv("MANGAREADER_STORE_PASSWORD").toCharArray());
+                  } catch (Exception e) {
+                      fail("Cannot open PKCS12 with MANGAREADER_STORE_PASSWORD");
+                  }
+                  System.out.println("PASS: Keystore password");
+
+                  String alias = System.getenv("MANGAREADER_KEY_ALIAS");
+                  if (!store.isKeyEntry(alias)) fail("Invalid key alias");
+                  System.out.println("PASS: Key alias");
+
+                  Certificate cert = store.getCertificate(alias);
+                  if (cert == null) fail("Certificate missing");
+                  String expected = System.getenv("NREADER_SIGNING_SHA256")
+                      .replaceFirst("^SHA256:", "").replaceAll("[:\\s]", "");
+                  String actual = HexFormat.of().formatHex(
+                      MessageDigest.getInstance("SHA-256").digest(cert.getEncoded()));
+                  if (!expected.matches("[0-9a-fA-F]{64}") || !actual.equalsIgnoreCase(expected))
+                      fail("Certificate fingerprint does not match NREADER_SIGNING_SHA256");
+                  System.out.println("PASS: Certificate fingerprint");
+
+                  Key key = null;
+                  try {
+                      key = store.getKey(alias, System.getenv("MANGAREADER_KEY_PASSWORD").toCharArray());
+                  } catch (Exception e) {
+                      fail("Cannot open private key with MANGAREADER_KEY_PASSWORD");
+                  }
+                  if (!(key instanceof PrivateKey)) fail("Private key missing");
+                  System.out.println("PASS: Private key password");
+
+                  byte[] sample = "nReader signing diagnostic".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                  Signature proof = Signature.getInstance("SHA256withRSA");
+                  proof.initSign((PrivateKey) key);
+                  proof.update(sample);
+                  byte[] signed = proof.sign();
+                  proof.initVerify(cert.getPublicKey());
+                  proof.update(sample);
+                  if (!proof.verify(signed)) fail("Test signature verification failed");
+                  System.out.println("PASS: Test signature verified");
+              }
+          }
+          JAVA
+          java_bin=java
+          if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then
+            java_bin="$JAVA_HOME/bin/java"
+          fi
+          "$java_bin" -version
+          "$java_bin" "$tmp/SigningTest.java" "$keyfile"
+          echo "Signing key checks passed. No APK was built or uploaded."
