@@ -5,7 +5,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 /** Local, bounded recommendations; no user profile is sent to a recommendation service. */
-internal data class PersonalCandidate(val gallery:Gallery,val affinity:Int=0)
+internal data class PersonalCandidate(val gallery:Gallery,val affinity:Int=0,val discovery:Boolean=false)
 internal data class PersonalProfile(
     val tags:Map<String,Int>,val tagIds:Map<Long,Int>,val languages:Map<String,Int>,
     val saved:Set<String>,val blockedNames:Set<String>,val blockedIds:Set<Long>
@@ -36,73 +36,188 @@ internal fun personalEligible(g:Gallery,profile:PersonalProfile,positions:Map<St
         g.tagIds.none{it in profile.blockedIds} &&
         (!g.live || profile.blockedIds.isEmpty() || g.tagIds.isNotEmpty())
 
-internal fun rankPersonal(candidates:List<PersonalCandidate>,profile:PersonalProfile,positions:Map<String,Int>,limit:Int=60):List<Gallery>{
-    // Deduplicate with the strongest source affinity; prefer classified metadata over unknown.
+private fun mergePersonal(candidates:List<PersonalCandidate>):List<PersonalCandidate>{
     val merged=linkedMapOf<String,PersonalCandidate>()
     candidates.forEach{c->
         val old=merged[c.gallery.id]
         if(old==null)merged[c.gallery.id]=c
         else {
             val g=if(old.gallery.tagIds.isEmpty()&&c.gallery.tagIds.isNotEmpty())c.gallery else old.gallery
-            merged[c.gallery.id]=PersonalCandidate(g.copy(tagIds=old.gallery.tagIds+c.gallery.tagIds,tags=(old.gallery.tags+c.gallery.tags).distinct()),maxOf(old.affinity,c.affinity))
+            merged[c.gallery.id]=PersonalCandidate(g.copy(tagIds=old.gallery.tagIds+c.gallery.tagIds,
+                tags=(old.gallery.tags+c.gallery.tags).distinct()),maxOf(old.affinity,c.affinity),old.discovery||c.discovery)
         }
     }
-    fun score(c:PersonalCandidate):Int {
-        val g=c.gallery
-        val tags=g.tags.map(::normalized).distinct().sumOf{profile.tags[it]?:0}
-        val ids=g.tagIds.sumOf{profile.tagIds[it]?:0}
-        val language=languageKeys(g.language).sumOf{profile.languages[it]?:0}
-        return c.affinity+maxOf(tags,ids)+language
+    return merged.values.toList()
+}
+private fun personalAffinity(c:PersonalCandidate,profile:PersonalProfile):Int {
+    val g=c.gallery
+    val tags=g.tags.map(::normalized).distinct().sumOf{profile.tags[it]?:0}
+    val ids=g.tagIds.sumOf{profile.tagIds[it]?:0}
+    return c.affinity+maxOf(tags,ids)
+}
+private fun personalScore(c:PersonalCandidate,profile:PersonalProfile):Int {
+    return personalAffinity(c,profile)+languageKeys(c.gallery.language).sumOf{profile.languages[it]?:0}
+}
+internal fun rankPersonal(candidates:List<PersonalCandidate>,profile:PersonalProfile,positions:Map<String,Int>,limit:Int=60):List<Gallery> =
+    mergePersonal(candidates).filter{personalEligible(it.gallery,profile,positions)}
+        .sortedByDescending{personalScore(it,profile)}.take(limit.coerceIn(0,60)).map{it.gallery}
+
+internal fun personalLanguageMatches(g:Gallery,languages:Set<String>) =
+    languages.isEmpty()||languageKeys(g.language).any{it in languages}
+
+/** Reproducible within one batch, diverse across refreshes. Every selected item is removed
+ * from the pool before choosing the next; prior rows and blocked metadata stay excluded. */
+internal fun diversePersonal(candidates:List<PersonalCandidate>,profile:PersonalProfile,positions:Map<String,Int>,
+    languages:Set<String>,already:Set<String>,recentlyShown:Set<String>,seed:Long,limit:Int=24):List<Gallery>{
+    val random=kotlin.random.Random(seed)
+    val pool=mergePersonal(candidates).filter{personalEligible(it.gallery,profile,positions)&&
+        personalLanguageMatches(it.gallery,languages)&&it.gallery.id !in already&&
+        (profile.tags.isEmpty()&&profile.tagIds.isEmpty()||personalAffinity(it,profile)>0)}.toMutableList()
+    val result=mutableListOf<Gallery>()
+    val exposure=mutableMapOf<String,Int>()
+    fun interests(c:PersonalCandidate):Set<String> =
+        c.gallery.tagIds.filter{it in profile.tagIds}.map{"id:"+it}.toSet().ifEmpty{
+            c.gallery.tags.map(::normalized).filter{it in profile.tags}.toSet()
+        }
+    fun score(c:PersonalCandidate)=personalScore(c,profile)
+    // 11 strongest, 6 diverse, 3 discovery slots out of every 20 (fallback if pool is small).
+    val schedule=listOf(0,1,0,2,0,1,0,0,1,0,2,0,1,0,0,1,0,2,0,1)
+    repeat(limit.coerceIn(0,60)){
+        if(pool.isEmpty())return result
+        val fresh=pool.filter{it.gallery.id !in recentlyShown}.ifEmpty{pool}
+        val relevant=fresh.filter{score(it)>0}.ifEmpty{fresh}
+        val bucket=schedule[it%schedule.size]
+        val choices=when(bucket){
+            2->relevant.filter{it.discovery}.ifEmpty{relevant}
+            0->{val strongest=relevant.maxOf{score(it)};relevant.filter{score(it)>=strongest*0.60}.ifEmpty{relevant}}
+            else->relevant
+        }
+        val weighted=choices.map{c->
+            val keys=interests(c)
+            val shown=keys.sumOf{key->exposure[key]?:0}
+            val raw=score(c).coerceAtLeast(1).toDouble()
+            val weight=when(bucket){
+                1->kotlin.math.sqrt(raw)/(1.0+shown*0.8)
+                2->kotlin.math.sqrt(raw)/(1.0+shown*0.15)
+                else->raw/(1.0+shown*0.14)
+            }
+            c to weight.coerceAtLeast(0.01)
+        }
+        var ticket=random.nextDouble()*weighted.sumOf{it.second}
+        val chosen=weighted.firstOrNull{(_,weight)->ticket-=weight;ticket<=0.0}?.first?:weighted.last().first
+        pool.remove(chosen);result+=chosen.gallery
+        interests(chosen).forEach{key->exposure[key]=(exposure[key]?:0)+1}
     }
-    return merged.values.filter{personalEligible(it.gallery,profile,positions)}
-        .sortedByDescending(::score).take(limit.coerceIn(0,60)).map{it.gallery}
+    return result
 }
 
-internal data class PersonalLoad(val rows:List<Gallery>,val note:String="")
-/** At most four catalog/related requests per explicit opening; never run in the background.
- * Existing API caches, cancellation, guest pacing and server backoff are reused. */
-internal suspend fun loadPersonal(
-    api:LiveApi,base:List<Gallery>,favorites:List<Gallery>,recent:List<Gallery>,
-    favoriteTags:List<ApiTag>,blockedTags:List<ApiTag>,preferredLanguages:Set<String>,positions:Map<String,Int>,
-    languageNames:Map<Long,String>
-):PersonalLoad {
-    var resolvedLanguages=languageNames
-    fun language(g:Gallery)=if(g.language.isNotBlank())g else g.copy(language=g.tagIds.mapNotNull{resolvedLanguages[it]}.joinToString(", "))
-    val known=base.associateBy{it.id}
-    fun enrich(g:Gallery)=language(if(g.tagIds.isEmpty())known[g.id]?.copy(language=g.language.ifBlank{known[g.id]?.language.orEmpty()})?:g else g)
-    val stars=favoriteTags.filter{t->blockedTags.none{it.id==t.id}}
-    val profile=personalProfile(emptySet(),stars.map{it.id}.toSet(),favorites.map(::enrich),recent.map(::enrich),
-        preferredLanguages,emptySet(),blockedTags.map{it.id}.toSet())
-    val candidates=base.map{PersonalCandidate(language(it))}.toMutableList()
-    var budget=4;var failed=false;var stop=false
-    suspend fun acquire(weight:Int,call:suspend ()->List<Gallery>){
-        if(budget<=0||stop)return
-        budget--
-        try{val rows=call();currentCoroutineContext().ensureActive();candidates.addAll(rows.take(100).map{PersonalCandidate(language(it),weight)})}
-        catch(e:CancellationException){throw e}
-        catch(e:Exception){failed=true
-            // A rate limit or access denial ends this batch; never bypass provider pacing.
-            val msg=e.message.orEmpty()
-            if(msg.contains("rate limit",true)||msg.contains("denied",true)||msg.contains("401")||msg.contains("403"))stop=true
+internal data class PersonalLoad(val rows:List<Gallery>,val note:String="",val hasMore:Boolean=false)
+
+/** Cursor belongs to one visible For you session. Only one caller loads it at a time.
+ * Initial batch <=4 catalog/related calls; subsequent batches <=2. No auto-retry,
+ * no background catalog calls. The existing LiveApi owns rate limiting and cache. */
+internal class PersonalFeedSession(
+    private val api:LiveApi,base:List<Gallery>,favorites:List<Gallery>,recent:List<Gallery>,
+    favoriteTags:List<ApiTag>,blockedTags:List<ApiTag>,private val languages:Set<String>,
+    private val positions:Map<String,Int>,languageNames:Map<Long,String>,
+    private val recentlyShown:Set<String>,private val seed:Long
+){
+    private data class Source(val feed:Feed,val query:String,val weight:Int,val discovery:Boolean,var page:Int=1,var end:Boolean=false,var emptyPages:Int=0,var triedFirst:Boolean=page==1)
+    private var resolvedLanguages=languageNames
+    private val random=kotlin.random.Random(seed)
+    private val known=base.associateBy{it.id}
+    private fun language(g:Gallery)=if(g.language.isNotBlank())g else g.copy(language=g.tagIds.mapNotNull{resolvedLanguages[it]}.joinToString(", "))
+    private fun enrich(g:Gallery)=language(if(g.tagIds.isEmpty())known[g.id]?.copy(language=g.language.ifBlank{known[g.id]?.language.orEmpty()})?:g else g)
+    private val stars=favoriteTags.filter{t->blockedTags.none{it.id==t.id}}.distinctBy{it.id}
+    private val profile=personalProfile(stars.map{it.name}.toSet(),stars.map{it.id}.toSet(),favorites.map(::enrich),recent.map(::enrich),
+        languages,blockedTags.map{it.name}.toSet(),blockedTags.map{it.id}.toSet())
+    private val pool=mutableListOf<PersonalCandidate>().apply{addAll(base.take(240).map{PersonalCandidate(language(it))})}
+    private val seen=linkedSetOf<String>()
+    private val sources=mutableListOf<Source>()
+    private val seeds=(favorites.shuffled(random).take(12)+recent.shuffled(random).take(8))
+        .distinctBy{it.id}.filter{it.tagIds.none{t->t in profile.blockedIds}&&it.tags.none{t->normalized(t) in profile.blockedNames}}.shuffled(random)
+    private var seedIndex=0
+    private var cursor=0
+    private var batch=0L
+    private var metadataAttempted=false
+    private var exhausted=false
+    init {
+        val blockedQuery=blockedTags.joinToString(" "){"-"+it.term()}
+        val langQuery=languages.singleOrNull()?.let{"language:"+it}.orEmpty()
+        // Rotate starred terms and add a recent query for each; do not always use the first two.
+        val terms=stars.shuffled(random).take(12).map{it.term()}.distinct()
+        val queries=if(terms.isEmpty())listOf("") else terms
+        fun query(term:String)=listOf(term,blockedQuery,langQuery).filter{it.isNotBlank()}.joinToString(" ")
+        queries.forEach{term->
+            sources+=Source(Feed.TODAY,query(term),if(term.isNotBlank())12 else 0,false,page=if(recentlyShown.isNotEmpty())2 else 1)
+            sources+=Source(Feed.LATEST,query(term),if(term.isNotBlank())10 else 0,true)
         }
     }
-    val blockedQuery=blockedTags.joinToString(" "){"-"+it.term()}
-    stars.distinctBy{it.id}.take(2).forEach{tag->
-        val query=listOf(tag.term(),blockedQuery).filter{it.isNotBlank()}.joinToString(" ")
-        acquire(12){api.browse(Feed.TODAY,query,1).items}
+    private fun takeRows():List<Gallery>{
+        val merged=mergePersonal(pool.map{it.copy(gallery=language(it.gallery))})
+        pool.clear();pool.addAll(merged.filter{personalEligible(it.gallery,profile,positions)&&
+            personalLanguageMatches(it.gallery,languages)&&
+            (profile.tags.isEmpty()&&profile.tagIds.isEmpty()||personalAffinity(it,profile)>0)}.take(1200))
+        val rows=diversePersonal(pool,profile,positions,languages,seen,recentlyShown,seed+batch*7919,24)
+        seen.addAll(rows.map{it.id})
+        // Retain duplicate metadata until selection, then discard rows already emitted.
+        pool.removeAll{it.gallery.id in seen}
+        return rows
     }
-    val seeds=buildList<Pair<Gallery,Int>> {
-        favorites.firstOrNull{it.tagIds.none{t->t in profile.blockedIds}}?.let{add(it to 8)}
-        recent.firstOrNull{r->none{it.first.id==r.id}&&r.tagIds.none{t->t in profile.blockedIds}}?.let{add(it to 5)}
-        if(size<2)favorites.firstOrNull{g->none{it.first.id==g.id}&&g.tagIds.none{t->t in profile.blockedIds}}?.let{add(it to 8)}
+    suspend fun next(initial:Boolean=false):PersonalLoad{
+        if(exhausted)return PersonalLoad(emptyList())
+        batch++
+        var budget=if(initial)4 else 2
+        var note=""
+        if(languages.isNotEmpty()&&resolvedLanguages.isEmpty()&&!metadataAttempted){
+            metadataAttempted=true;budget--
+            try{resolvedLanguages=api.languageTags()}catch(e:CancellationException){throw e}
+            catch(e:Exception){metadataAttempted=false;return PersonalLoad(emptyList(),(e as? ApiException)?.message?:"Could not load languages.",true)}
+        }
+        // A buffered batch costs no network; opening/refresh still obtains a small fresh mix.
+        if(!initial){
+            val ready=takeRows()
+            if(ready.isNotEmpty())return PersonalLoad(ready,hasMore=pool.isNotEmpty()||sources.any{!it.end}||seedIndex<seeds.size)
+        }
+        // Initial mix contains both popular and recent, then related. Later rotate sources.
+        while(budget>0){
+            currentCoroutineContext().ensureActive()
+            val related=seedIndex<seeds.size && ((initial&&budget<=1)||(!initial&&batch%3L==0L))
+            if(related){
+                val g=seeds[seedIndex]
+                try{val rows=api.related(g.id);currentCoroutineContext().ensureActive();seedIndex++;pool.addAll(rows.take(100).map{PersonalCandidate(language(it),8)})}
+                catch(e:CancellationException){throw e}
+                catch(e:Exception){note=(e as? ApiException)?.message?:"Could not load more recommendations.";break}
+            }else{
+                val available=sources.indices.filter{!sources[it].end}
+                if(available.isEmpty()){
+                    if(seedIndex>=seeds.size)break
+                    val g=seeds[seedIndex]
+                    try{val rows=api.related(g.id);currentCoroutineContext().ensureActive();seedIndex++;pool.addAll(rows.take(100).map{PersonalCandidate(language(it),8)})}
+                    catch(e:CancellationException){throw e}
+                    catch(e:Exception){note=(e as? ApiException)?.message?:"Could not load more recommendations.";break}
+                }else{
+                    val index=(0 until sources.size).map{(cursor+it)%sources.size}.first{it in available}
+                    val source=sources[index]
+                    try{
+                        val result=api.browse(source.feed,source.query,source.page)
+                        currentCoroutineContext().ensureActive()
+                        val novel=result.items.any{it.id !in seen&&pool.none{old->old.gallery.id==it.id}}
+                        source.emptyPages=if(novel)0 else source.emptyPages+1
+                        pool.addAll(result.items.take(100).map{PersonalCandidate(language(it),source.weight,source.discovery)})
+                        val end=source.page>=result.numPages||result.items.isEmpty()||source.emptyPages>=2
+                        if(end&&!source.triedFirst){source.page=1;source.triedFirst=true;source.emptyPages=0}
+                        else {source.end=end;source.page++}
+                        cursor=(index+1)%sources.size
+                    }catch(e:CancellationException){throw e}
+                    catch(e:Exception){note=(e as? ApiException)?.message?:"Could not load more recommendations.";break}
+                }
+            }
+            budget--
+        }
+        val rows=takeRows()
+        // Bound in-memory session while allowing new pages to append well beyond the old 60 limit.
+        exhausted=seen.size>=1200||(!sources.any{!it.end}&&seedIndex>=seeds.size&&rows.isEmpty())
+        return PersonalLoad(rows,note,!exhausted&&(pool.isNotEmpty()||sources.any{!it.end}||seedIndex<seeds.size))
     }
-    seeds.forEach{(g,weight)->acquire(weight){api.related(g.id)}}
-    if(rankPersonal(candidates,profile,positions).isEmpty()&&!stop&&budget>0)
-        acquire(0){api.browse(Feed.TODAY,blockedQuery,1).items}
-    if(!stop&&resolvedLanguages.isEmpty()&&(preferredLanguages.isNotEmpty()||profile.languages.isNotEmpty())&&candidates.any{it.gallery.language.isBlank()}){
-        try{resolvedLanguages=api.languageTags()}catch(e:CancellationException){throw e}catch(_:Exception){}
-    }
-    val finalProfile=personalProfile(emptySet(),stars.map{it.id}.toSet(),favorites.map(::enrich),recent.map(::enrich),preferredLanguages,emptySet(),blockedTags.map{it.id}.toSet())
-    val rows=rankPersonal(candidates.map{it.copy(gallery=language(it.gallery))},finalProfile,positions)
-    return PersonalLoad(rows,if(failed&&rows.isEmpty())"Could not load recommendations. Try again." else "")
 }

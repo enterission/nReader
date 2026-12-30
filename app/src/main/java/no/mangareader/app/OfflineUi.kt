@@ -3,6 +3,8 @@ package no.mangareader.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,9 +53,18 @@ internal fun storageLabel(bytes:Long):String=when{
 }
 
 @Composable internal fun LibrarySections(downloads:Boolean,count:Int,onSelect:(Boolean)->Unit){
-    Row(Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-        VelvetAction("Favorites",{onSelect(false)},Modifier.weight(1f),accent=!downloads,compact=true)
-        VelvetAction("Downloads · $count",{onSelect(true)},Modifier.weight(1f),icon=Icons.Outlined.Download,accent=downloads,compact=true)
+    Row(Modifier.fillMaxWidth().padding(horizontal=6.dp)){
+        listOf(false,true).forEach{entry->
+            val selected=entry==downloads
+            Box(Modifier.weight(1f).heightIn(min=44.dp).selectable(selected=selected,role=Role.Tab,onClick={onSelect(entry)}),
+                contentAlignment=Alignment.Center){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    Icon(if(entry)Icons.Outlined.Download else Icons.Outlined.FavoriteBorder,null,tint=if(selected)ACCENT else MUTED,modifier=Modifier.size(17.dp))
+                    Text(if(entry)"Downloads" else "Favorites",color=if(selected)ACCENT else MUTED,fontSize=13.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
+                }
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if(selected)2.dp else 1.dp).background(if(selected)ACCENT else LINE))
+            }
+        }
     }
 }
 

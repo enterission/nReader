@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.*
@@ -61,6 +62,7 @@ internal class ReaderSettings(context:Context) {
     var awake by mutableStateOf(prefs.getBoolean("awake",true))
     var autoHide by mutableStateOf(prefs.getBoolean("auto_hide",true))
     var autoUpdates by mutableStateOf(prefs.getBoolean("auto_updates",true))
+    var showCounter by mutableStateOf(prefs.getBoolean("show_counter",true))
     // New installs only: opt in by default if the exact Android authentication
     // mechanism is available. An upgrade never overwrites an existing choice.
     private val newInstall=prefs.all.isEmpty()&&listOf("reader_credentials","reader_library","reader_live","reader_updates").all{context.getSharedPreferences(it,Context.MODE_PRIVATE).all.isEmpty()}
@@ -70,7 +72,7 @@ internal class ReaderSettings(context:Context) {
     var lockDelay by mutableIntStateOf(validLockDelay(prefs.getInt("lock_delay",5)))
     fun save(){prefs.edit().putInt("columns",columns).putBoolean("titles",showTitles).putBoolean("pages",showPages)
         .putBoolean("history",saveHistory).putBoolean("rtl",rtl).putBoolean("vertical",vertical).putBoolean("immersive",immersive)
-        .putBoolean("awake",awake).putBoolean("auto_hide",autoHide).remove("protect").putBoolean("lock",deviceLock).putInt("lock_delay",lockDelay).putBoolean("auto_updates",autoUpdates).apply()}
+        .putBoolean("awake",awake).putBoolean("auto_hide",autoHide).remove("protect").putBoolean("lock",deviceLock).putInt("lock_delay",lockDelay).putBoolean("auto_updates",autoUpdates).putBoolean("show_counter",showCounter).apply()}
 }
 internal val LocalReaderSettings=staticCompositionLocalOf<ReaderSettings>{error("ReaderSettings missing")}
 private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -78,6 +80,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
 @Composable internal fun AppEntry(){
     val ctx=LocalContext.current
     val settings=remember{ReaderSettings(ctx)}
+    val privateCounter=remember{PrivateCounter(ctx)}
     val activity=ctx as? FragmentActivity
     val updateScope=rememberCoroutineScope()
     val updates=remember{AppUpdateController(ctx.applicationContext,updateScope)}
@@ -126,7 +129,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     LaunchedEffect(settings.autoUpdates,locked,settings.deviceLock,foregroundEntry,foreground){
         if(foreground&&settings.autoUpdates && (!locked || !settings.deviceLock)){delay(8000);updates.check(automatic=true)}
     }
-    CompositionLocalProvider(LocalReaderSettings provides settings, LocalAppUpdates provides updates){
+    CompositionLocalProvider(LocalReaderSettings provides settings, LocalAppUpdates provides updates,LocalPrivateCounter provides privateCounter){
         // Retain the active session in memory but remove the reader's visual/accessibility
         // content while the full-screen authentication dialog is active.
         val hideReader=locked && settings.deviceLock
@@ -175,7 +178,8 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun SettingsScreen(back:()->Unit,clearHistory:()->Unit,disconnect:(()->Unit)?=null,syncBusy:Boolean=false,accountSync:(@Composable ()->Unit)?=null,onConnectApi:(()->Unit)?=null,onOfflineDemo:(()->Unit)?=null,onReturnLive:(()->Unit)?=null,connectionNote:String=""){
+@Composable internal fun SettingsScreen(back:()->Unit,clearHistory:()->Unit,disconnect:(()->Unit)?=null,syncBusy:Boolean=false,accountSync:(@Composable ()->Unit)?=null,onConnectApi:(()->Unit)?=null,onOfflineDemo:(()->Unit)?=null,onReturnLive:(()->Unit)?=null,connectionNote:String="",counterLive:Boolean=false,
+    counterGallery:(CounterEntry)->Gallery?={it.gallery()},onCounterOpen:((Gallery)->Unit)?=null){
     val settings=LocalReaderSettings.current
     val ctx=LocalContext.current
     val covers=LocalCoverPreviews.current
@@ -183,11 +187,17 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     var note by remember{mutableStateOf("")}
     var clear by remember{mutableStateOf(false)}
     var forgetKey by remember{mutableStateOf(false)}
-    var expanded by rememberSaveable{mutableStateOf<String?>("Appearance")}
+    var expanded by rememberSaveable{mutableStateOf<String?>(null)}
+    val settingsScroll=rememberScrollState()
+    LaunchedEffect(expanded){settingsScroll.scrollTo(0)}
+    val counter=LocalPrivateCounter.current
+    val counterCount=counterTotal(counter.rows.filter{it.live==counterLive})
     var backupBusy by remember{mutableStateOf(false)}
     val updates=LocalAppUpdates.current
     val updateAvailable=updates.result is UpdateResult.Available
     fun toggle(name:String){if(!syncBusy&&!backupBusy)expanded=if(expanded==name)null else name}
+    fun goBack(){if(!syncBusy&&!backupBusy){if(expanded=="Most fapped")expanded="Fap counter" else if(expanded!=null)expanded=null else back()}}
+    fun visible(name:String)=expanded==null||expanded==name
     if(forgetKey && disconnect!=null)AlertDialog(
         onDismissRequest={forgetKey=false},containerColor=PANEL,shape=RoundedCornerShape(10.dp),
         title={Text("Disconnect API?")},
@@ -195,26 +205,26 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
         confirmButton={VelvetAction("Disconnect & forget",{forgetKey=false;disconnect()},destructive=true,compact=true)},
         dismissButton={VelvetAction("Cancel",{forgetKey=false},compact=true)}
     )
-    BackHandler { if(!syncBusy&&!backupBusy)back() }
+    BackHandler { goBack() }
     if(clear) AlertDialog(onDismissRequest={clear=false},containerColor=PANEL,shape=RoundedCornerShape(10.dp),title={Text("Clear reading history?")},text={Text("Saved reading positions are also removed. Your favorites are kept.")},confirmButton={VelvetAction("Clear",{clear=false;clearHistory();listOf("reader_library","reader_live").forEach{name->
             val historyPrefs=ctx.getSharedPreferences(name,Context.MODE_PRIVATE)
             val editor=historyPrefs.edit().remove("history")
             historyPrefs.all.keys.filter{it.startsWith("page_")||it.startsWith("position_")}.forEach{editor.remove(it)}
             editor.apply()
         };note="History cleared."},destructive=true,compact=true)},dismissButton={VelvetAction("Cancel",{clear=false},compact=true)})
-    Scaffold(containerColor=BG,topBar={CompactBackHeader("Settings",back,enabled=!syncBusy&&!backupBusy)}){p->
-        Column(Modifier.padding(p).fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+    Scaffold(containerColor=BG,topBar={CompactBackHeader(expanded?:"Settings",{goBack()},enabled=!syncBusy&&!backupBusy)}){p->
+        Column(Modifier.padding(p).fillMaxSize().verticalScroll(settingsScroll).padding(horizontal=10.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
             if(syncBusy){
                 SettingsGroup("Connection & sync",Icons.Outlined.Sync,"Synchronizing favorites",true,{},enabled=false){accountSync?.invoke()}
                 return@Column
             }
-            SettingsGroup("Appearance",Icons.Outlined.GridView,"Gallery layout, titles and page count",expanded=="Appearance",{toggle("Appearance")},enabled=!backupBusy){
+            SettingsGroup("Appearance",Icons.Outlined.GridView,"Gallery layout, titles and page count",expanded=="Appearance",{toggle("Appearance")},visible=visible("Appearance"),enabled=!backupBusy){
                 Text("Gallery layout",fontSize=12.sp,color=MUTED)
                 GalleryLayoutChoices(settings.columns){settings.columns=it;settings.save()}
                 VelvetSwitch("Show manga titles",settings.showTitles){settings.showTitles=it;settings.save()}
                 VelvetSwitch("Show page count",settings.showPages){settings.showPages=it;settings.save()}
             }
-            SettingsGroup("Reader",Icons.Outlined.MenuBook,"Reading mode and controls",expanded=="Reader",{toggle("Reader")},enabled=!backupBusy){
+            SettingsGroup("Reader",Icons.Outlined.MenuBook,"Reading mode and controls",expanded=="Reader",{toggle("Reader")},visible=visible("Reader"),enabled=!backupBusy){
                 VelvetSwitch("Start with controls hidden",settings.immersive){settings.immersive=it;settings.save()}
                 VelvetSwitch("Keep screen awake",settings.awake){settings.awake=it;settings.save()}
                 VelvetSwitch("Auto-hide reading controls",settings.autoHide){settings.autoHide=it;settings.save()}
@@ -225,7 +235,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                     SettingsChoices(listOf("← Swipe left","Swipe right →"),if(settings.rtl)1 else 0){settings.rtl=it==1;settings.save()}
                 }
             }
-            SettingsGroup("Privacy",Icons.Outlined.Security,"App lock and reading history",expanded=="Privacy",{toggle("Privacy")},enabled=!backupBusy){
+            SettingsGroup("Privacy",Icons.Outlined.Security,"App lock and reading history",expanded=="Privacy",{toggle("Privacy")},visible=visible("Privacy"),enabled=!backupBusy){
                 VelvetSwitch("Save reading history",settings.saveHistory){settings.saveHistory=it;settings.save()}
                 VelvetSwitch("Device PIN or biometric lock",settings.deviceLock){enabled->
                     if(!enabled||BiometricManager.from(ctx).canAuthenticate(authenticators)==BiometricManager.BIOMETRIC_SUCCESS){settings.deviceLock=enabled;settings.save();note=""}
@@ -241,7 +251,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 }},Modifier.fillMaxWidth(),Icons.Outlined.DeleteOutline)
                 if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
             }
-            if(disconnect!=null||onConnectApi!=null)SettingsGroup("Connection & sync",Icons.Outlined.Key,if(disconnect!=null)"API key saved" else if(onReturnLive!=null)"Offline demo" else "Guest mode",expanded=="Connection & sync",{toggle("Connection & sync")},enabled=!backupBusy){
+            if(disconnect!=null||onConnectApi!=null)SettingsGroup("Connection & sync",Icons.Outlined.Key,if(disconnect!=null)"API key saved" else if(onReturnLive!=null)"Offline demo" else "Guest mode",expanded=="Connection & sync",{toggle("Connection & sync")},visible=visible("Connection & sync"),enabled=!backupBusy){
                 if(disconnect!=null){
                     Text("Your API key is stored locally with encryption. It is used automatically when opened; account access depends on the provider.",color=MUTED,style=MaterialTheme.typography.bodySmall)
                     if(accountSync!=null){HorizontalDivider(color=LINE);accountSync();HorizontalDivider(color=LINE)}
@@ -254,8 +264,12 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 if(onReturnLive!=null)VelvetAction("Return to live browsing",onReturnLive,Modifier.fillMaxWidth())
                 if(onOfflineDemo!=null)VelvetAction("Offline demo",onOfflineDemo,Modifier.fillMaxWidth())
             }
-            SettingsGroup("Backup",Icons.Outlined.Save,"Export and import",expanded=="Backup",{toggle("Backup")},enabled=!backupBusy){BackupSettings{backupBusy=it}}
-            SettingsGroup("Updates",Icons.Outlined.Download,if(updateAvailable)"New version available" else "Version ${BuildConfig.VERSION_NAME}",expanded=="Updates",{toggle("Updates")},status=updateAvailable,enabled=!backupBusy){UpdateSettings()}
+            SettingsGroup("Fap counter",Icons.Outlined.BarChart,"$counterCount registered",expanded=="Fap counter",{toggle("Fap counter")},visible=visible("Fap counter"),enabled=!backupBusy){
+                CounterOverview(counterLive,counterGallery,onCounterOpen,false,{expanded="Most fapped"})
+            }
+            if(expanded=="Most fapped")CounterOverview(counterLive,counterGallery,onCounterOpen,true,{})
+            SettingsGroup("Backup",Icons.Outlined.Save,"Export and import",expanded=="Backup",{toggle("Backup")},visible=visible("Backup"),enabled=!backupBusy){BackupSettings{backupBusy=it}}
+            SettingsGroup("Updates",Icons.Outlined.Download,if(updateAvailable)"New version available" else "Version ${BuildConfig.VERSION_NAME}",expanded=="Updates",{toggle("Updates")},status=updateAvailable,visible=visible("Updates"),enabled=!backupBusy){UpdateSettings()}
         }
     }
 }
@@ -275,24 +289,24 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
         dismissButton={VelvetAction("Cancel",{confirm=false},compact=true)})
 }
 
-@Composable private fun SettingsGroup(title:String,icon:ImageVector,subtitle:String,expanded:Boolean,onToggle:()->Unit,status:Boolean=false,enabled:Boolean=true,content:@Composable ColumnScope.()->Unit){
-    Surface(color=PANEL,shape=VELVET_RADIUS,border=androidx.compose.foundation.BorderStroke(1.dp,if(expanded)VELVET_ACCENT_BORDER else LINE),modifier=Modifier.fillMaxWidth()){
-        Column{
-            Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(enabled=enabled,role=Role.Button,onClick=onToggle).padding(horizontal=12.dp,vertical=9.dp),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)){
-                Icon(icon,null,tint=ACCENT,modifier=Modifier.size(22.dp))
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                    Text(title,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
-                    Text(subtitle,fontSize=11.sp,color=if(status)VELVET_GREEN else MUTED)
-                }
-                if(status)Icon(Icons.Outlined.ArrowCircleDown,"New update available",tint=VELVET_GREEN,modifier=Modifier.size(20.dp))
-                Icon(if(expanded)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,null,tint=MUTED,modifier=Modifier.size(18.dp))
+@Composable private fun SettingsGroup(title:String,icon:ImageVector,subtitle:String,expanded:Boolean,onToggle:()->Unit,
+    status:Boolean=false,enabled:Boolean=true,visible:Boolean=true,content:@Composable ColumnScope.()->Unit){
+    if(!visible)return
+    if(expanded){
+        Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+    }else{
+        Row(Modifier.fillMaxWidth().heightIn(min=60.dp).clip(VELVET_RADIUS)
+            .clickable(enabled=enabled,role=Role.Button,onClick=onToggle).padding(horizontal=6.dp,vertical=9.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)){
+            Icon(icon,null,tint=ACCENT,modifier=Modifier.size(21.dp))
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text(title,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+                Text(subtitle,fontSize=11.sp,color=if(status)VELVET_GREEN else MUTED)
             }
-            if(expanded){
-                HorizontalDivider(color=LINE,modifier=Modifier.padding(horizontal=12.dp))
-                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp),content=content)
-            }
+            if(status)Icon(Icons.Outlined.ArrowCircleDown,"New update available",tint=VELVET_GREEN,modifier=Modifier.size(20.dp))
+            Icon(Icons.Outlined.ChevronRight,null,tint=MUTED,modifier=Modifier.size(20.dp))
         }
+        HorizontalDivider(color=LINE)
     }
 }
 
@@ -300,14 +314,17 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
         (2..4).forEach{n->
             val selected=n==value
-            Column(Modifier.weight(1f).heightIn(min=60.dp).clip(VELVET_RADIUS).background(if(selected)ACTIVE else BG)
+            Box(Modifier.weight(1f).heightIn(min=66.dp).clip(VELVET_RADIUS).background(if(selected)ACTIVE else BG)
                 .border(1.dp,if(selected)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS)
-                .selectable(selected,onClick={onChange(n)},role=Role.RadioButton).padding(5.dp),horizontalAlignment=Alignment.CenterHorizontally,
-                verticalArrangement=Arrangement.Center){
-                Row(horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                    repeat(n){Box(Modifier.size(11.dp,20.dp).clip(RoundedCornerShape(2.dp)).background(if(selected)ACCENT else MUTED))}
+                .selectable(selected,onClick={onChange(n)},role=Role.RadioButton).padding(6.dp),contentAlignment=Alignment.Center){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                    repeat(n){index->
+                        Box(Modifier.weight(1f).height(45.dp).clip(RoundedCornerShape(3.dp))
+                            .background(if(selected)Color(0xFF654055) else Color(0xFF352631)),contentAlignment=Alignment.Center){
+                            Text((index+1).toString(),fontSize=11.sp,color=INK,maxLines=1)
+                        }
+                    }
                 }
-                Spacer(Modifier.height(4.dp));Text(n.toString(),fontSize=12.sp,color=if(selected)ACCENT else MUTED)
             }
         }
     }

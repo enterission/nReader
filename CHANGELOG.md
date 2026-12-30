@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.27 — Personal feed, background downloads and polish
+
+- Personal feed: independent language filter, stable appended rows, rotating recommendation sources, weighted diversity and fresh refreshes; bounded request budget and deduplication.
+- Background downloads: non-exported foreground service, generic private notification, a bounded partial wake lock and validated resumable staging. Retain v0.26 completed format, rate limits and single download at a time.
+- Compact Home, For you chip press feedback, saved-tag hints, Favorites/Downloads tabs and Settings subpages with numbered gallery choices.
+- Reader: clearer single/edge arrows, compact slider and five-second Undo for edge jumps. Persist reading mode and page.
+- Local Fap counter, enabled by default; per-title count/Undo, totals, most-used list, optional hide and confirmed reset. No backup, recommendation or sync integration.
+- VersionCode 30; signing configuration and application ID unchanged. Native compilation, signed update, actual provider and device tests remain release gates.
+
 ## v0.26 — Offline reading
 
 - Explicit per-gallery private downloads, progress, cancellation and complete-only publication. Favorites includes a Downloads library with storage totals, delete actions and hidden blocked entries.

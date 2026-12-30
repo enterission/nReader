@@ -4,6 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -18,6 +20,9 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -46,7 +51,7 @@ internal val INK = Color(0xFFF1EDF4)
 @Composable internal fun EditorialHeader(destination:Destination,subtitle:String,onSearch:()->Unit,onCloseSearch:()->Unit,onSettings:()->Unit,builderOpen:Boolean=false,onBuilderBack:()->Unit={},tagBrowserOpen:Boolean=false,onTagBrowserBack:()->Unit={},tagBrowserTitle:String="Browse tags") {
     if(destination==Destination.SEARCH)return
     Surface(color=BG,modifier=Modifier.fillMaxWidth()) {
-        Row(Modifier.statusBarsPadding().height(48.dp).padding(start=10.dp,end=5.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.statusBarsPadding().height(if(destination==Destination.HOME)44.dp else 48.dp).padding(start=10.dp,end=5.dp),verticalAlignment=Alignment.CenterVertically) {
             if(tagBrowserOpen&&!builderOpen&&destination==Destination.TAGS)
                 IconButton(onClick=onTagBrowserBack,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.ArrowBack,"Back to Tags",tint=ACCENT)}
             if(destination==Destination.HOME) {
@@ -111,7 +116,7 @@ internal val INK = Color(0xFFF1EDF4)
                     val selected=!personal&&feed==option
                     Box(Modifier.width(tabWidth).fillMaxHeight().selectable(selected,onClick={onChange(option)},role=Role.Tab)) {
                         Text(option.tabLabel,color=if(selected)ACCENT else MUTED,fontSize=12.sp,
-                            fontWeight=if(selected)FontWeight.Bold else FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.align(Alignment.Center))
+                            fontWeight=if(selected)FontWeight.Bold else FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.align(Alignment.Center).offset(y=(-3).dp))
                         if(selected)Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(ACCENT))
                     }
                 }
@@ -148,13 +153,42 @@ internal val INK = Color(0xFFF1EDF4)
     Row(Modifier.fillMaxWidth().padding(start=10.dp,end=8.dp),verticalAlignment=Alignment.CenterVertically){
         Text(if(personal)"For you" else if(feed==Feed.LATEST)"Latest releases" else "Popular · "+feed.tabLabel,
             color=if(personal)INK else MUTED,fontSize=11.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
-        Box(Modifier.heightIn(min=44.dp).clickable(role=Role.Button,onClick=onPersonal),contentAlignment=Alignment.Center){
-            Row(Modifier.clip(VELVET_RADIUS).background(if(personal)ACTIVE else PANEL)
+        val interaction=remember{MutableInteractionSource()}
+        val pressed by interaction.collectIsPressedAsState()
+        Box(Modifier.heightIn(min=44.dp).clickable(interactionSource=interaction,indication=null,role=Role.Button,onClick=onPersonal),contentAlignment=Alignment.Center){
+            Row(Modifier.clip(VELVET_RADIUS).background(if(pressed||personal)ACTIVE else PANEL)
                 .border(1.dp,if(personal)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS).padding(horizontal=7.dp,vertical=3.dp),
                 horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically){
                 Icon(Icons.Outlined.AutoAwesome,null,tint=ACCENT,modifier=Modifier.size(12.dp))
                 Text(if(personal)"Refresh" else "For you",color=VELVET_LABEL,fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.Medium)
             }
+        }
+    }
+}
+
+
+/** One compact row; independent single-language selection and a refresh action. */
+@Composable internal fun PersonalFeedBar(languages:Set<String>,busy:Boolean,onLanguage:(Set<String>)->Unit,onRefresh:()->Unit){
+    Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+            Icon(Icons.Outlined.AutoAwesome,null,tint=ACCENT,modifier=Modifier.size(13.dp))
+            Text("For you",color=ACCENT,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+        listOf("all" to "All","english" to "English","japanese" to "Japanese","chinese" to "Chinese").forEach{(id,label)->
+            val selected=if(id=="all")languages.isEmpty()else id in languages
+            val interaction=remember{MutableInteractionSource()}
+            val pressed by interaction.collectIsPressedAsState()
+            Box(Modifier.width(44.dp).heightIn(min=44.dp).semantics{contentDescription=label}.selectable(selected=selected,enabled=!busy,
+                interactionSource=interaction,indication=null,role=Role.RadioButton,onClick={onLanguage(if(id=="all")emptySet()else setOf(id))}),
+                contentAlignment=Alignment.Center){
+                Box(Modifier.clip(VELVET_RADIUS).background(if(selected||pressed)ACTIVE else Color.Transparent)
+                    .padding(horizontal=7.dp,vertical=5.dp)){
+                    Text(languageFlag(id)?:label,color=if(selected)ACCENT else MUTED,fontSize=12.sp,maxLines=1)
+                }
+            }
+        }
+        IconButton(onClick=onRefresh,enabled=!busy,modifier=Modifier.size(44.dp)){
+            Icon(Icons.Outlined.Refresh,"Refresh recommendations",tint=if(busy)MUTED else ACCENT,modifier=Modifier.size(18.dp))
         }
     }
 }

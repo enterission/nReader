@@ -131,7 +131,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.26"));
+assert($("#app").innerHTML.includes("Installed version · v0.27"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -165,14 +165,14 @@ window.scrollY=370;click({detailKind:"artist",detailValue:"A. Mori"});assert.equ
 assert.equal(ids(filter(data,state.query,state.include,state.exclude,true)),"01,07");
 closeSearch();assert.equal(state.detail,"01");assert.equal(state.tab,"Home");assert.equal(window.scrollY,370);
 click({detailKind:"group",detailValue:"Lantern Studio"});assert.equal(ids(filter(data,state.query,state.include,state.exclude,true)),"01,04,07,10");closeSearch();
-state.settingsOpen=true;state.settingsSection="Connection & sync";render();assert(!syncSettingsMarkup().includes("Sync now"));click({previewAccount:""});settings.syncPreview=true;render();assert($("#app").innerHTML.includes("Connection & sync"));click({syncPreview:""});assert($("#app").innerHTML.includes("No account data was accessed"));
+state.settingsOpen=true;state.settingsSection="Connection & sync";render();assert(!syncSettingsMarkup().includes("Sync now"));click({previewAccount:""});settings.syncPreview=true;render();assert($("#app").innerHTML.includes("Connection &amp; sync")||$("#app").innerHTML.includes("Connection & sync"));click({syncPreview:""});assert($("#app").innerHTML.includes("No account data was accessed"));
 console.log("PASS: cover-first details, typed navigation, scroll restoration and offline sync preview");
 
 state.settingsOpen=false;state.detail=null;state.tab="Favorites";render();
 click({sortToggle:"favorite"});assert(favoriteSortMarkup().includes("data-sort-value"));click({sortKind:"favorite",sortValue:"pages"});assert.equal(state.favoriteSort,"pages");assert(!state.favoriteSortOpen);
 state.tab="Tags";state.browseAll=true;render();click({tagSort:"popular"});assert(tagBrowserMarkup().includes('data-tag-sort="popular"'));click({tagSort:"name"});assert.equal(state.tagSort,"name");assert(tagIndexMarkup().includes("Jump to letter"));assert(tagRowsMarkup().includes("tag-letter-section"));
 state.settingsOpen=true;state.settingsSection="Appearance";state.updateAvailable=false;render();assert(settingsMarkup().includes("mini-grid"));assert(!settingsMarkup().includes("green-dot"));assert(!settingsMarkup().includes("Auto-lock delay"));
-state.updateAvailable=true;assert(settingsMarkup().includes("green-dot"));click({settingsSection:"Connection & sync"});click({apiHelp:""});assert($("#app").innerHTML.includes("www.nhentai.net"));assert($("#app").innerHTML.includes("Create API Key"));assert($("#app").innerHTML.includes("<strong>Settings</strong> > <strong>Connection &amp; sync</strong> > <strong>Connect API key</strong>"));assert(!$("#app").innerHTML.includes('type="password"'));click({apiClose:""});
+state.updateAvailable=true;state.settingsSection="";assert(settingsMarkup().includes("green-dot"));click({settingsSection:"Connection & sync"});click({apiHelp:""});assert($("#app").innerHTML.includes("www.nhentai.net"));assert($("#app").innerHTML.includes("Create API Key"));assert($("#app").innerHTML.includes("<strong>Settings</strong> > <strong>Connection &amp; sync</strong> > <strong>Connect API key</strong>"));assert(!$("#app").innerHTML.includes('type="password"'));click({apiClose:""});
 assert(!settingsMarkup().includes("setup instructions included"));
 state.settingsOpen=false;state.tab="Tags";state.builderReturn=null;state.tagQuery="";state.browseAll=false;render();
 const overview=tagBrowserMarkup();assert(overview.indexOf("data-browse-tags")<overview.indexOf('data-saved-tag-menu="favorites"')&&overview.indexOf('data-saved-tag-menu="favorites"')<overview.indexOf('data-saved-tag-menu="blocked"'));assert(overview.includes("menu-count"));
@@ -337,4 +337,16 @@ click({mode:"scroll"});assert(settings.vertical);assert(load("settings",{}).vert
 click({back:""});click({back:""});state.blockedTags=[data[0].tags[0]];render();assert(downloadsMarkup().includes("Hidden by blocked tags"));assert(!downloadsMarkup().includes('data-open="01"'));
 const savedPage26=state.positions["01"];deleteDownload("01");assert(!state.downloads.includes("01"));assert.equal(state.favorites.includes("01"),!favoriteBefore);assert.equal(state.positions["01"],savedPage26);
 console.log("PASS: v0.26 simulated offline library, cancellation, persistence, blocked downloads, deletion, reader heart and mode");
+
+// v0.27 — independent personal filter, actual append simulation, counters and edge Undo.
+state.settingsOpen=false;state.reading=false;state.detail=null;state.tab="Home";state.personal=false;state.personalIds=[];state.personalSeen=[];state.personalLanguage="all";state.favoriteTags=[];state.blockedTags=[];state.favorites=[];state.history=[];state.positions={};state.languages=["japanese"];settings.history=true;
+click({personal:""});assert(state.personal);assert.equal(new Set(state.personalIds).size,state.personalIds.length);assert($("#app").innerHTML.includes('data-personal-language="english"'));
+const initialIds27=state.personalIds.slice();loadMore();assert.equal(state.limit,12);assert.deepEqual(state.personalIds,initialIds27);
+click({personalLanguage:"english"});assert.equal(state.personalLanguage,"english");assert.equal(state.languages.join(","),"japanese");assert(state.personalIds.every(id=>data.find(g=>g.id===id).language==="english"));
+click({personal:""});assert.equal(state.personalLanguage,"english");assert.equal(new Set(state.personalIds).size,state.personalIds.length);
+state.detail="01";state.counterRows={};settings.counter=true;render();click({counterAdd:"01"});click({counterAdd:"01"});assert.equal(counterTotal(),2);assert.equal(load("counterRows",{})["01"],2);click({counterUndo:""});assert.equal(counterTotal(),1);
+state.detail=null;state.settingsOpen=true;state.settingsSection="";render();assert(settingsMarkup().includes("Fap counter"));assert(!settingsMarkup().includes("Gallery layout</div>"));click({settingsSection:"Fap counter"});assert(settingsMarkup().includes("Most fapped"));click({settingsSection:"Most fapped"});assert(settingsMarkup().includes("The Last Lantern"));click({back:""});assert.equal(state.settingsSection,"Fap counter");click({back:""});assert.equal(state.settingsSection,"");click({back:""});assert(!state.settingsOpen);
+state.detail="01";settings.vertical=false;click({read:""});state.chrome=true;savePage(5);render();click({jump:String(data[0].pages-1),arrow:"last"});assert.equal(state.page,data[0].pages-1);assert($("#app").innerHTML.includes("data-undo-edge"));click({undoEdge:""});assert.equal(state.page,5);assert.equal(state.positions["01"],5);
+state.reading=false;state.detail=null;state.tab="Tags";state.savedTagView="favorites";assert(tagSearchMarkup().includes("Search favorite tags"));state.savedTagView="blocked";assert(tagSearchMarkup().includes("Search blocked tags"));
+console.log("PASS: v0.27 personal pagination and independent language, local counters, settings navigation, saved-tag hints and edge Undo");
 `,ctx)

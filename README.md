@@ -1,16 +1,20 @@
-# nReader — v0.26
+# nReader — v0.27
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Guest mode is the default when no personal API key is stored; public access depends on the provider and the user's connection.
 
-## Current version — v0.26 (Android and offline preview)
+## Current version — v0.27 (Android and offline preview)
 
-- **Offline reading:** Download one authorized gallery at a time from Details. The download button is between Read/Continue and Favorite. It shows progress, can cancel, and becomes a green check only when all pages and local metadata are present. Keep the app foregrounded and unlocked; interruption cancels the transfer.
-- **Favorites → Downloads:** Same gallery grid and local reading position, private storage totals, individual deletion (long press or completed check). Blocked downloaded entries stay on disk but hide their cover/title and remain deletable. Deleting a download does not delete its favorite or history.
-- **Privacy:** Downloads live in Android's application-private `noBackupFilesDir/offline_galleries_v1`, never MediaStore/external storage. They are independent from cache clearing and excluded from export/backup; uninstall or clearing app data removes them. Android sandbox and device security apply; this is not an additional encrypted vault.
-- Download guardrails: explicit consent, one title at a time, sequential requests with a 750 ms gap, no background service or notification, no credentials in media requests, no redirects, no untrusted local destinations, limited response size and image dimensions. Limits: 32 MiB per page, 1 GiB image data per gallery, 4 GiB total private download budget, 100 MiB free-space reserve. No automatic download retries. A failed attempt does not become an available gallery.
-- **Reader:** Favorite heart rightmost in both modes; Swipe/Scroll setting persists across titles and restarts. Advanced search gains a subtle outlined surface; compact layout retained.
-- Android versionCode **29**, same app ID, permanent release signing and `nReader.apk`. Use the signed release artifact for all update tests. The HTML preview simulates offline downloads with fictional metadata; native tests and a physical-device test are mandatory. See [RELEASE-v0.26.md](RELEASE-v0.26.md).
-- The provider's current rules for offline storage and public distribution could not be verified during this development pass. Download only if authorized; verify terms and content rights before any public distribution.
+- **For you:** append recommendations as you scroll (up to 1,200 per session; refresh for another session), independent All/English/Japanese/Chinese filtering, rotating popular/recent/related sources and a weighted mix of stronger, varied and discovery picks. Previously suggested titles are deprioritized; favorites, completed and blocked titles are excluded. Requests are bounded and reuse existing pacing/cache. Availability and variation depend on the provider's actual result sets.
+- **Offline reading:** one explicit per-gallery transfer at a time, with a generic, private Android foreground-service notification. Keep the existing Cancel action. Screen-off/background downloads are designed to continue; OS interruption preserves validated pages and the next explicit Download resumes when the same page links still apply. Cancelling deliberately removes the incomplete prefix. No automatic retries or speed increase. Existing completed downloads keep their format.
+- **Private storage:** downloads remain solely in `noBackupFilesDir/offline_galleries_v1`, not MediaStore, external storage, image cache or backups. One-title transfer, 750 ms pacing, guarded HTTPS media transport, 32 MiB/page, 1 GiB/gallery, 4 GiB total, 100 MiB free reserve. Android may stop the foreground service due to platform limits or user/system action. No title, cover or ID in notifications.
+- **Interface:** compact Home, independent language controls, Favorites/Downloads tabs, saved-tag search hints, Settings subpages and numbered gallery layout. Reader controls use clearer arrows, smaller slider and a five-second Undo after an explicit first/last jump. Preserve the current Swipe/Scroll choice and position on mode change.
+- **Fap counter:** optional, enabled by default, per-title local count with Undo, totals and Most fapped ranking in Settings; not used for recommendations, account sync or exports. Reset separately. Android sandbox/device security applies, not a separate encrypted vault.
+- Android versionCode **30**, unchanged application ID, permanent release signing and `nReader.apk`. Use signed release artifacts for update tests. HTML is an offline simulation with fictional data. Native build, signing, provider and physical-device checks must still pass. See [RELEASE-v0.27.md](RELEASE-v0.27.md).
+- Verify provider terms and content rights before making the project public; download only if authorized.
+
+## v0.26 — Offline reading (historical)
+
+Introduced private downloads, local offline library and reader favorite button. See [RELEASE-v0.26.md](RELEASE-v0.26.md) for the original version's notes.
 
 ## v0.25 (Android and offline preview)
 

@@ -141,6 +141,8 @@ class MainActivity : FragmentActivity() {
     val personalGrid=rememberLazyGridState()
     var personalOpen by remember{mutableStateOf(false)}
     var personalRows by remember{mutableStateOf(listOf<Gallery>())}
+    var personalLanguages by remember{mutableStateOf(emptySet<String>())}
+    var demoShown by remember{mutableStateOf(emptySet<String>())}
     val searchGrid=rememberLazyGridState()
     val favoritesGrid=rememberLazyGridState()
     val historyGrid=rememberLazyGridState()
@@ -256,8 +258,10 @@ class MainActivity : FragmentActivity() {
     fun openPersonal(){
         val profile=personalProfile(favoriteTags-blockedTags,emptySet(),catalog.filter{it.id in favorites},
             if(settings.saveHistory)history.mapNotNull{id->catalog.find{it.id==id}}else emptyList(),
-            filters.languages,blockedTags,emptySet())
-        personalRows=rankPersonal(catalog.ranked(Feed.TODAY).map{PersonalCandidate(it)},profile,if(settings.saveHistory)positions.toMap()else emptyMap())
+            personalLanguages,blockedTags,emptySet())
+        personalRows=diversePersonal(catalog.ranked(Feed.TODAY).map{PersonalCandidate(it,discovery=it.added>0)},profile,
+            if(settings.saveHistory)positions.toMap()else emptyMap(),personalLanguages,emptySet(),demoShown,System.nanoTime(),60)
+        demoShown=personalRows.map{it.id}.toSet()
         personalOpen=true;scope.launch{personalGrid.scrollToItem(0)}
     }
     fun openSavedTagView(view:SavedTagView){savedTagView=view;browseAll=false;tagDraft="";tagLetter="All";keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
@@ -273,7 +277,9 @@ class MainActivity : FragmentActivity() {
             else -> destination = Destination.HOME
         }
     }
-    if(showSettings){SettingsScreen({showSettings=false},{clearHistory()},onConnectApi=onConnectApi,onReturnLive=onReturnLive);return}
+    if(showSettings){SettingsScreen({showSettings=false},{clearHistory()},onConnectApi=onConnectApi,onReturnLive=onReturnLive,
+        counterGallery={entry->catalog.firstOrNull{it.id==entry.id&&it.tags.none{tag->tag in blockedTags}}},
+        onCounterOpen={g->showSettings=false;openDetail(g)});return}
     val selected = detail
     if (selected != null && reading) {
         ReaderScreen(selected, if(settings.saveHistory) selected.resumePage(positions) else 0,
@@ -320,7 +326,8 @@ class MainActivity : FragmentActivity() {
                 Destination.HOME -> {
                     if(onReturnLive!=null)ApiConnectionNotice(onReturnLive)
                     EditorialFeeds(feed,personalOpen){personalOpen=false;if(feed!=it){feed=it;scope.launch{homeGrid.scrollToItem(0)}}}
-                    HomeFeedLabel(feed,personalOpen){openPersonal()}
+                    if(personalOpen)PersonalFeedBar(personalLanguages,false,{next->personalLanguages=next;openPersonal()},{openPersonal()})
+                    else HomeFeedLabel(feed,false){openPersonal()}
                     val rows=if(personalOpen)personalRows.filter{g->g.tags.none{it in blockedTags}&&(!settings.saveHistory||!g.completed(positions))} else catalog.filtered("",emptySet(),blockedTags).ranked(feed)
                     GalleryGrid(rows, favorites, positions, onOpen = { openDetail(it) }, onFavorite = { toggleFavorite(it) },
                         empty=if(personalOpen)"No new recommendations yet" else "No matching titles",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=if(personalOpen)personalGrid else homeGrid)
@@ -340,7 +347,7 @@ class MainActivity : FragmentActivity() {
                             .associateWith{tagCounts[it]?:0}.entries.toList()
                     }else if(showTagList)sortDemoTags(tagCounts,tagDraft,tagLetter,tagSort) else emptyList()
                     // Keep search above the scrolling list, including in the tag builder.
-                    EditorialSearchField(tagDraft,{tagDraft=it;tagLetter="All";scope.launch{tagsList.scrollToItem(0)}},"Find tags…",{},
+                    EditorialSearchField(tagDraft,{tagDraft=it;tagLetter="All";scope.launch{tagsList.scrollToItem(0)}},when(savedTagView){SavedTagView.FAVORITES->"Search favorite tags…";SavedTagView.BLOCKED->"Search blocked tags…";else->"Find tags…"}, {},
                         autoFocus=focusTagSearch,onAutoFocusConsumed={focusTagSearch=false})
                     LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(start=10.dp,end=10.dp,bottom=8.dp)){
                         item(key="tag-tools"){
@@ -441,7 +448,7 @@ class MainActivity : FragmentActivity() {
 @Composable internal fun GalleryTile(g:Gallery,favorites:Set<String>,positions:Map<String,Int>,
     onOpen:(Gallery)->Unit,onFavorite:(Gallery)->Unit,modifier:Modifier=Modifier,onLongClick:(()->Unit)?=null,displayColumns:Int?=null){
     val settings=LocalReaderSettings.current
-    
+
     val tileColumns=displayColumns?:settings.columns
     Column(modifier.combinedClickable(onClick={onOpen(g)},onLongClick=onLongClick)) {
                 BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(0.70f).clip(RoundedCornerShape(if(tileColumns==4)2.dp else 3.dp))) {
@@ -567,6 +574,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
                         }
                     }
                     downloadStatus?.invoke()
+                    if(ready&&LocalReaderSettings.current.showCounter)CounterControl(g)
                 }
                 item {
                     Column(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
@@ -636,6 +644,8 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
     }
 }
 
+internal data class EdgeJump(val origin:Int,val target:Int)
+
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable internal fun ReaderScreen(g: Gallery, initial: Int, onPage:(Int)->Unit, back:()->Unit,favorite:Boolean=false,onFavorite:(()->Unit)?=null) {
     val settings=LocalReaderSettings.current
@@ -658,7 +668,9 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
     var page by remember{mutableIntStateOf(initial.coerceIn(0,pageCount-1))}
     var slide by remember{mutableFloatStateOf(page.toFloat())}
     var sliding by remember{mutableStateOf(false)}
-    LaunchedEffect(chrome,controlActivity,settings.autoHide,sliding){if(chrome&&settings.autoHide&&!sliding){delay(5000);chrome=false}}
+    var undoEdge by remember(g.id){mutableStateOf<EdgeJump?>(null)}
+    LaunchedEffect(undoEdge){val pending=undoEdge;if(pending!=null){delay(5000);if(undoEdge==pending)undoEdge=null}}
+    LaunchedEffect(chrome,controlActivity,settings.autoHide,sliding,undoEdge){if(chrome&&settings.autoHide&&!sliding&&undoEdge==null){delay(5000);chrome=false}}
     var zoom by remember{mutableFloatStateOf(1f)}
     var offset by remember{mutableStateOf(Offset.Zero)}
     var transformActive by remember{mutableStateOf(false)}
@@ -700,6 +712,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
     LaunchedEffect(page){zoom=1f;offset=Offset.Zero}
     fun changeMode(toVertical:Boolean){
         if(toVertical==mode.vertical)return
+        undoEdge=null
         jumpSequence++;jumpJob?.cancel()
         val target=page.coerceIn(0,pageCount-1)
         pendingAnchor=target
@@ -708,9 +721,10 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
         page=target;slide=target.toFloat();sliding=false;controlActivity++
         zoom=1f;offset=Offset.Zero
     }
-    fun jump(i:Int){
-        if(mode.generation!=viewportMode.generation)return
-        if(pendingAnchor!=null&&jumpJob?.isActive!=true){slide=page.toFloat();return}
+    fun jump(i:Int):Boolean{
+        if(mode.generation!=viewportMode.generation)return false
+        if(pendingAnchor!=null&&jumpJob?.isActive!=true){slide=page.toFloat();return false}
+        undoEdge=null
         val target=i.coerceIn(0,pageCount-1)
         val observed=mode
         jumpSequence++
@@ -723,6 +737,11 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
             try{if(observed.vertical)list.scrollToItem(target)else pager.scrollToPage(target)}
             finally{if(mode.generation==observed.generation&&jumpSequence==sequence&&pendingAnchor==target)pendingAnchor=null}
         }
+        return true
+    }
+    fun jumpEdge(target:Int){
+        val origin=page
+        if(origin!=target&&jump(target))undoEdge=EdgeJump(origin,target)
     }
     fun transform(factor:Float,centroid:Offset,pan:Offset,w:Float,h:Float){
         val ratio=if(!vertical)measuredRatios[page]?:g.pageRatios.getOrNull(page) else null
@@ -830,21 +849,37 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
                     }
                 }
             }
-            Surface(color=Color(0xEF211923),shape=RoundedCornerShape(9.dp),modifier=Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start=6.dp,end=6.dp,bottom=5.dp).fillMaxWidth()){
-                Column(Modifier.padding(horizontal=9.dp)){
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-                        ReaderArrow(Icons.Filled.SkipPrevious,"First page",page>0){controlActivity++;jump(0)}
-                        ReaderArrow(Icons.Filled.KeyboardArrowLeft,"Previous page",page>0){controlActivity++;jump(page-1)}
-                        Text("${(if(sliding)slide.toInt() else page)+1} / $pageCount",color=Color(0xFFE9D6E3),fontSize=13.sp,maxLines=1,modifier=Modifier.weight(1f),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                        ReaderArrow(Icons.Filled.KeyboardArrowRight,"Next page",page<pageCount-1){controlActivity++;jump(page+1)}
-                        ReaderArrow(Icons.Filled.SkipNext,"Last page",page<pageCount-1){controlActivity++;jump(pageCount-1)}
+            Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start=6.dp,end=6.dp,bottom=5.dp).fillMaxWidth(),
+                verticalArrangement=Arrangement.spacedBy(4.dp)){
+                undoEdge?.let{edge->
+                    Surface(color=Color(0xEF302330),shape=RoundedCornerShape(10.dp),
+                        border=androidx.compose.foundation.BorderStroke(1.dp,LINE),modifier=Modifier.fillMaxWidth()){
+                        Row(Modifier.padding(start=12.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically){
+                            Text(if(edge.target==0)"Jumped to first page" else "Jumped to last page",color=INK,fontSize=12.sp,modifier=Modifier.weight(1f))
+                            TextButton(onClick={controlActivity++;jump(edge.origin);undoEdge=null}){Text("Undo",color=ACCENT)}
+                        }
                     }
-                    Slider(value=slide,onValueChange={controlActivity++;sliding=true;slide=it},onValueChangeFinished={sliding=false;controlActivity++;jump(slide.toInt())},valueRange=0f..(pageCount-1).coerceAtLeast(1).toFloat(),enabled=pageCount>1,
-                        modifier=Modifier.fillMaxWidth().height(24.dp),
-                        thumb={Box(Modifier.size(8.dp).background(ACCENT,RoundedCornerShape(50)))},
-                        track={Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(Color(0xFF493842))){
-                            Box(Modifier.fillMaxWidth((slide/(pageCount-1).coerceAtLeast(1)).coerceIn(0f,1f)).fillMaxHeight().background(ACCENT))
-                        }})
+                }
+                Surface(color=Color(0xEF211923),shape=RoundedCornerShape(13.dp),border=androidx.compose.foundation.BorderStroke(1.dp,LINE),
+                    modifier=Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(horizontal=9.dp)){
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                            ReaderArrow(Icons.Filled.KeyboardDoubleArrowLeft,"First page",page>0,edge=true){controlActivity++;jumpEdge(0)}
+                            ReaderArrow(Icons.Filled.KeyboardArrowLeft,"Previous page",page>0){controlActivity++;jump(page-1)}
+                            Row(Modifier.weight(1f),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+                                Text("${(if(sliding)slide.toInt() else page)+1}",color=Color(0xFFF1D9E8),fontSize=16.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+                                Text(" / $pageCount",color=Color(0xFFAF8CA4),fontSize=12.sp,maxLines=1)
+                            }
+                            ReaderArrow(Icons.Filled.KeyboardArrowRight,"Next page",page<pageCount-1){controlActivity++;jump(page+1)}
+                            ReaderArrow(Icons.Filled.KeyboardDoubleArrowRight,"Last page",page<pageCount-1,edge=true){controlActivity++;jumpEdge(pageCount-1)}
+                        }
+                        Slider(value=slide,onValueChange={controlActivity++;undoEdge=null;sliding=true;slide=it},onValueChangeFinished={sliding=false;controlActivity++;jump(slide.toInt())},valueRange=0f..(pageCount-1).coerceAtLeast(1).toFloat(),enabled=pageCount>1,
+                            modifier=Modifier.fillMaxWidth().height(24.dp),
+                            thumb={Box(Modifier.size(8.dp).background(ACCENT,RoundedCornerShape(50)))},
+                            track={Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(Color(0xFF493842))){
+                                Box(Modifier.fillMaxWidth((slide/(pageCount-1).coerceAtLeast(1)).coerceIn(0f,1f)).fillMaxHeight().background(ACCENT))
+                            }})
+                    }
                 }
             }
         }
@@ -857,9 +892,9 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
         Text(label,color=if(selected)Color(0xFFF0B1D2) else MUTED,fontSize=12.sp,fontWeight=FontWeight.Medium)
     }
 }
-@Composable private fun ReaderArrow(icon:ImageVector,label:String,enabled:Boolean,onClick:()->Unit){
+@Composable private fun ReaderArrow(icon:ImageVector,label:String,enabled:Boolean,edge:Boolean=false,onClick:()->Unit){
     IconButton(onClick=onClick,enabled=enabled,modifier=Modifier.size(44.dp)){
-        Icon(icon,label,tint=if(enabled)ACCENT else MUTED.copy(alpha=.38f),modifier=Modifier.size(25.dp))
+        Icon(icon,label,tint=if(!enabled)MUTED.copy(alpha=.38f)else if(edge)Color(0xFFAF8CA4)else ACCENT,modifier=Modifier.size(if(edge)22.dp else 30.dp))
     }
 }
 

@@ -186,3 +186,12 @@ encryption or protection from root access. Existing app lock and backup policy
 are unchanged. Uninstall/clear app data removes downloads. No new third-party
 dependencies. Real-device tests, provider permission assessment, and review of
 the release dependency report remain outstanding before public distribution.
+
+
+## v0.27 — background transfers and private counters
+
+- A non-exported dataSync foreground service owns the one permitted, explicitly initiated download. Android notification access is requested on the first download where required. The notification only says nReader / Downloading, has SECRET lock-screen visibility, and carries no content ID, title or cover. It is removed on completion/cancellation. A bounded partial wake lock enables background screen-off transfers and is released at termination. Android/platform/OEM policies can still interrupt a job.
+- Verified page prefixes are retained in application-private staging across interruptions; a length-and-decode check plus an atomic checkpoint tied to the page-link fingerprint controls resumption. Changed links restart the prefix. Explicit cancel attempts to discard staging. Other expired partials are cleaned on subsequent downloads. Completed libraries preserve the previous manifest format and remain outside backups/public media. Partial data is not a separate encrypted vault.
+- Counter entries use a separate private preference file, bounded to 5,000 records / 8 MiB. They are excluded from system backup and the explicit JSON export and not shared with account sync, recommendation scoring or analytics. Blocked entries hide title and cover. Counters can be disabled in the interface or reset; disabling does not delete data.
+- For you uses local scoring over provider catalog and related result sets, with bounded cursor state and no new analytics or recommendation backend. Queries may contain selected tags/language and standard provider network metadata. No counter data is sent.
+- Native compilation/lint, foreground-service lifecycle and permission behavior, offline resume, signed updates, blocked data and storage/notification privacy need physical-device verification before release.

@@ -32,4 +32,22 @@ class ForYouTest {
         assertEquals(60,rankPersonal((1..100).map{PersonalCandidate(row(it.toString()))},profile,emptyMap()).size)
         assertTrue(rankPersonal(emptyList(),profile,emptyMap()).isEmpty())
     }
+
+    @Test fun diverseAppendLanguageAndBlocks(){
+        val profile=personalProfile(setOf("fantasy","space"),emptySet(),emptyList(),emptyList(),emptySet(),setOf("hidden"),emptySet())
+        val rows=(1..80).map{PersonalCandidate(row(it.toString(),listOf(if(it%3==0)"space" else "fantasy"),lang=if(it%2==0)"english" else "japanese"),discovery=it%4==0)}+
+            listOf(PersonalCandidate(row("blocked",listOf("fantasy","hidden"),lang="english"),99),
+                PersonalCandidate(row("unrelated",listOf("other"),lang="english")),
+                PersonalCandidate(row("2",listOf("fantasy"),lang="english")))
+        val first=diversePersonal(rows,profile,emptyMap(),setOf("english"),emptySet(),emptySet(),3L)
+        assertEquals(24,first.size)
+        assertEquals(first.size,first.map{it.id}.distinct().size)
+        assertTrue(first.all{it.language=="english"&&it.id!="blocked"&&it.id!="unrelated"})
+        assertTrue(first.any{"space" in it.tags})
+        val next=diversePersonal(rows,profile,emptyMap(),setOf("english"),first.map{it.id}.toSet(),emptySet(),4L)
+        assertTrue(next.isNotEmpty())
+        assertTrue(next.none{g->first.any{it.id==g.id}})
+        val refreshed=diversePersonal(rows,profile,emptyMap(),setOf("english"),emptySet(),first.map{it.id}.toSet(),5L,8)
+        assertTrue(refreshed.none{g->first.any{it.id==g.id}})
+    }
 }

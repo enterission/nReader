@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.SystemClock
+import android.util.AtomicFile
+import java.security.MessageDigest
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,7 +28,8 @@ internal data class OfflineProgress(val id:String,val completed:Int,val total:In
 internal class OfflineFailure(message:String):IOException(message)
 
 /** Explicit, one-title downloads. Never use external storage, MediaStore, a provider,
- * an export URI, a notification, or the disposable image cache. No credentials on disk. */
+ * an export URI, or the disposable image cache. No credentials on disk. The service
+ * notification contains no gallery information. */
 internal class OfflineDownloads(context:Context) {
     private val root=File(context.applicationContext.noBackupFilesDir,"offline_galleries_v1")
     private val client by lazy{newMediaClient().newBuilder().retryOnConnectionFailure(false).build()}
@@ -40,13 +43,74 @@ internal class OfflineDownloads(context:Context) {
         return File(root,numeric)
     }
 
-    suspend fun scan():List<OfflineEntry> = gate.withLock{
-        withContext(Dispatchers.IO){
-            if(!root.isDirectory&&!root.mkdirs())throw OfflineFailure("Private download storage is unavailable.")
-            // Interrupted downloads are not published and can safely be discarded here.
-            root.listFiles()?.filter{it.name.matches(Regex("[1-9][0-9]{0,18}-[0-9a-f-]{36}\\.partial"))}?.forEach{it.deleteRecursively()}
-            entries()
+    suspend fun scan():List<OfflineEntry> = withContext(Dispatchers.IO){
+        if(!root.isDirectory&&!root.mkdirs()&&!root.isDirectory)throw OfflineFailure("Private download storage is unavailable.")
+        // Only completed directories are visible. Legacy partials can never be opened.
+        root.listFiles()?.filter{it.name.matches(Regex("[1-9][0-9]{0,18}-[0-9a-f-]{36}\\.partial"))}?.forEach{it.deleteRecursively()}
+        entries()
+    }
+
+    private fun stageFor(id:String)=File(root,directory(id).name+".resume")
+
+    suspend fun discardPartial(id:String)=gate.withLock{
+        withContext(Dispatchers.IO){val stage=stageFor(id);if(stage.exists())stage.deleteRecursively()}
+    }
+
+    private fun fingerprint(urls:List<String?>):String{
+        val digest=MessageDigest.getInstance("SHA-256")
+        urls.forEach{url->digest.update(url.orEmpty().toByteArray(Charsets.UTF_8));digest.update(0.toByte())}
+        return digest.digest().joinToString(""){byte->"%02x".format(byte.toInt() and 255)}
+    }
+
+    private fun checkpoint(stage:File,signature:String,pages:JSONArray){
+        val data=JSONObject().put("version",1).put("signature",signature).put("pages",pages).toString().toByteArray(Charsets.UTF_8)
+        if(data.size>OFFLINE_MANIFEST_LIMIT)throw OfflineFailure("Download metadata exceeds the private storage limit.")
+        val atomic=AtomicFile(File(stage,"resume.json"))
+        val output=atomic.startWrite()
+        try{output.write(data);atomic.finishWrite(output)}
+        catch(e:Exception){atomic.failWrite(output);throw e}
+    }
+
+    private fun validatedRatio(file:File):Float{
+        val options=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+        BitmapFactory.decodeFile(file.absolutePath,options)
+        val w=options.outWidth;val h=options.outHeight
+        if(w !in 1..24000||h !in 1..24000||w.toLong()*h>120_000_000L)
+            throw OfflineFailure("A page could not be validated as an image.")
+        return pageAspectRatio(w.toFloat(),h.toFloat())?:.70f
+    }
+
+    private fun resumePages(stage:File,signature:String,count:Int):JSONArray{
+        val file=File(stage,"resume.json")
+        val saved=runCatching{
+            val atomic=AtomicFile(file)
+            val raw=atomic.readFully()
+            require(raw.size.toLong() in 1..OFFLINE_MANIFEST_LIMIT)
+            val obj=JSONObject(raw.toString(Charsets.UTF_8))
+            require(obj.getInt("version")==1&&obj.getString("signature")==signature)
+            obj.getJSONArray("pages").also{require(it.length()<=count)}
+        }.getOrNull()
+        val verified=JSONArray()
+        var total=0L
+        if(saved!=null){
+            for(i in 0 until saved.length()){
+                val image=File(stage,offlinePageName(i))
+                val row=runCatching{
+                    val expected=saved.getJSONObject(i).getLong("bytes")
+                    require(image.isFile&&image.canonicalFile.parentFile==stage.canonicalFile&&image.length()==expected&&expected in 1..MAX_MEDIA_BYTES)
+                    require(total+expected<=OFFLINE_GALLERY_LIMIT)
+                    JSONObject().put("bytes",expected).put("ratio",validatedRatio(image).toDouble())
+                }.getOrNull()?:break
+                total+=row.getLong("bytes");verified.put(row)
+            }
         }
+        // Delete only uncommitted bytes/orphan checkpoint files; retain validated prefix.
+        val keep=(0 until verified.length()).map(::offlinePageName).toSet()
+        stage.listFiles().orEmpty().filter{it.name !in keep&&it.name!="resume.json"}.forEach{
+            if(!it.deleteRecursively())throw OfflineFailure("Could not clean an interrupted download.")
+        }
+        checkpoint(stage,signature,verified)
+        return verified
     }
 
     private fun entries():List<OfflineEntry> = root.listFiles().orEmpty().mapNotNull{
@@ -69,60 +133,60 @@ internal class OfflineDownloads(context:Context) {
         if(detail.tags.size>2048)throw OfflineFailure("Gallery metadata exceeds the offline limit.")
         if(SystemClock.elapsedRealtime()<retryAt)throw OfflineFailure("The image server requested a wait. Try again later.")
         val dest=directory(g.id)
-        val stage=File(root,dest.name+"-"+java.util.UUID.randomUUID()+".partial")
-        var committed=false
-        try{
-            val used=withContext(Dispatchers.IO){
-                if(!root.isDirectory&&!root.mkdirs())throw OfflineFailure("Private download storage is unavailable.")
-                if(dest.exists()){
-                    if(runCatching{read(dest)}.isSuccess)throw OfflineFailure("This gallery is already downloaded.")
-                    // An explicit retry may replace a damaged, unreadable copy; not a valid one.
-                    if(!dest.deleteRecursively())throw OfflineFailure("Could not replace the damaged download.")
-                }
-                if(stage.exists()&&!stage.deleteRecursively())throw OfflineFailure("Could not clean the previous download.")
-                if(!stage.mkdir())throw OfflineFailure("Could not create private download storage.")
-                // Count every completed folder's actual usage, including invalid manifests.
-                root.listFiles().orEmpty().filter{it!=stage}.sumOf{folder->folder.walkTopDown().filter{it.isFile}.sumOf{it.length()}}
+        val stage=stageFor(g.id)
+        val signature=fingerprint(g.pageUrls)
+        val (used,pages)=withContext(Dispatchers.IO){
+            if(!root.isDirectory&&!root.mkdirs()&&!root.isDirectory)throw OfflineFailure("Private download storage is unavailable.")
+            if(dest.exists()){
+                if(runCatching{read(dest)}.isSuccess)throw OfflineFailure("This gallery is already downloaded.")
+                if(!dest.deleteRecursively())throw OfflineFailure("Could not replace the damaged download.")
             }
-            val pages=JSONArray()
-            var total=0L
-            for(index in 0 until count){
-                currentCoroutineContext().ensureActive()
-                val file=File(stage,offlinePageName(index))
+            // Expire incomplete downloads after 7 days; complete offline libraries are never touched.
+            val expiration=System.currentTimeMillis()-7L*24*60*60*1000
+            root.listFiles().orEmpty().filter{it!=stage&&it.name.matches(Regex("[1-9][0-9]{0,18}\\.resume"))&&it.lastModified()<expiration}
+                .forEach{it.deleteRecursively()}
+            if(stage.exists()&&!stage.isDirectory)throw OfflineFailure("Private download storage is unavailable.")
+            if(!stage.isDirectory&&!stage.mkdir())throw OfflineFailure("Could not create private download storage.")
+            val otherBytes=root.listFiles().orEmpty().filter{it!=stage}.sumOf{folder->folder.walkTopDown().filter{it.isFile}.sumOf{it.length()}}
+            otherBytes to resumePages(stage,signature,count)
+        }
+        var total=(0 until pages.length()).sumOf{pages.getJSONObject(it).getLong("bytes")}
+        onProgress(pages.length(),count)
+        for(index in pages.length() until count){
+            currentCoroutineContext().ensureActive()
+            val file=File(stage,offlinePageName(index))
+            val temp=File(stage,"page-"+java.util.UUID.randomUUID()+".tmp")
+            try{
                 val limit=withContext(Dispatchers.IO){minOf(MAX_MEDIA_BYTES,offlineBudget(total,used,root.usableSpace))}
                 if(limit<=0)throw OfflineFailure("Not enough private storage for this download.")
-                fetch(g.pageUrls[index]!!,file,limit)
+                fetch(g.pageUrls[index]!!,temp,limit)
                 val (size,ratio)=withContext(Dispatchers.IO){
-                    val options=BitmapFactory.Options().apply{inJustDecodeBounds=true}
-                    BitmapFactory.decodeFile(file.absolutePath,options)
-                    val w=options.outWidth;val h=options.outHeight
-                    if(w !in 1..24000||h !in 1..24000||w.toLong()*h>120_000_000L)
-                        throw OfflineFailure("A page could not be validated as an image.")
-                    file.length() to (pageAspectRatio(w.toFloat(),h.toFloat())?:.70f)
+                    val ratio=validatedRatio(temp)
+                    if(file.exists()&&!file.delete())throw OfflineFailure("Could not replace an incomplete page.")
+                    if(!temp.renameTo(file))throw OfflineFailure("Could not save a validated page.")
+                    file.length() to ratio
                 }
-                total+=size
-                pages.put(JSONObject().put("bytes",size).put("ratio",ratio.toDouble()))
+                total+=size;pages.put(JSONObject().put("bytes",size).put("ratio",ratio.toDouble()))
+                withContext(Dispatchers.IO){checkpoint(stage,signature,pages)}
                 onProgress(index+1,count)
-                if(index+1<count)delay(750)
-            }
+            }finally{withContext(NonCancellable+Dispatchers.IO){temp.delete()}}
+            if(index+1<count)delay(750)
+        }
+        currentCoroutineContext().ensureActive()
+        withContext(Dispatchers.IO){
+            val tags=JSONArray().apply{detail.tags.forEach{t->put(JSONObject().put("id",t.id).put("type",t.type).put("name",t.name).put("count",t.count))}}
+            val manifest=JSONObject().put("version",1).put("id",g.id).put("title",g.title)
+                .put("thumbnail",g.thumbnailPath).put("tags",tags).put("pages",pages)
+                .put("completed_at",System.currentTimeMillis()).toString().toByteArray(Charsets.UTF_8)
+            if(manifest.size>OFFLINE_MANIFEST_LIMIT||root.usableSpace-OFFLINE_FREE_RESERVE<manifest.size||used+total+manifest.size>OFFLINE_TOTAL_LIMIT)
+                throw OfflineFailure("Not enough private storage for metadata.")
+            FileOutputStream(File(stage,"manifest.json")).use{it.write(manifest);it.fd.sync()}
+            read(stage,g.id)
             currentCoroutineContext().ensureActive()
-            withContext(Dispatchers.IO){
-                val tags=JSONArray().apply{detail.tags.forEach{t->put(JSONObject().put("id",t.id).put("type",t.type).put("name",t.name).put("count",t.count))}}
-                val manifest=JSONObject().put("version",1).put("id",g.id).put("title",g.title)
-                    .put("thumbnail",g.thumbnailPath).put("tags",tags).put("pages",pages)
-                    .put("completed_at",System.currentTimeMillis()).toString().toByteArray(Charsets.UTF_8)
-                if(manifest.size>OFFLINE_MANIFEST_LIMIT||root.usableSpace-OFFLINE_FREE_RESERVE<manifest.size||used+total+manifest.size>OFFLINE_TOTAL_LIMIT)
-                    throw OfflineFailure("Not enough private storage for metadata.")
-                FileOutputStream(File(stage,"manifest.json")).use{it.write(manifest);it.fd.sync()}
-                // Same-filesystem rename; the final name appears only after all pages and metadata exist.
-                read(stage,g.id)
-                currentCoroutineContext().ensureActive()
-                if(dest.exists()||!stage.renameTo(dest))throw OfflineFailure("Could not finish the download.")
-                committed=true
-                read(dest)
-            }
-        }finally{
-            if(!committed)withContext(NonCancellable+Dispatchers.IO){stage.deleteRecursively()}
+            // Completion is published only by a same-filesystem rename. v0.26 format unchanged.
+            if(dest.exists()||!stage.renameTo(dest))throw OfflineFailure("Could not finish the download.")
+            AtomicFile(File(dest,"resume.json")).delete()
+            read(dest)
         }
     }
 
@@ -186,7 +250,7 @@ internal class OfflineDownloads(context:Context) {
                             retryAt=now+wait*1000
                             throw OfflineFailure("The image server requested a wait. Try again later.")
                         }
-                        if(!it.isSuccessful)throw OfflineFailure("The image server refused the download. No partial gallery kept.")
+                        if(!it.isSuccessful)throw OfflineFailure("The image server refused the download. Retry when permitted.")
                         val body=it.body?:throw OfflineFailure("An image response was empty.")
                         if(body.contentLength()>limit)throw OfflineFailure("Download size or storage limit reached.")
                         var length=0L
