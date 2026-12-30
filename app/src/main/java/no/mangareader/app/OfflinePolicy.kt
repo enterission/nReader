@@ -13,3 +13,7 @@ internal fun offlinePageName(index:Int):String{
 }
 internal fun offlineBudget(bytes:Long,alreadyDownloaded:Long,available:Long):Long =
     minOf(OFFLINE_GALLERY_LIMIT-bytes,OFFLINE_TOTAL_LIMIT-alreadyDownloaded-bytes,available-OFFLINE_FREE_RESERVE).coerceAtLeast(0)
+
+/** Only explicitly recognized staging directories are eligible for incomplete cleanup. */
+internal fun isOfflinePartialName(name:String):Boolean = name.matches(Regex("[1-9][0-9]{0,18}\\.resume")) ||
+    name.matches(Regex("[1-9][0-9]{0,18}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.partial"))

@@ -48,12 +48,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
-import coil.imageLoader
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalDensity
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 internal class ReaderSettings(context:Context) {
     private val prefs=context.getSharedPreferences("reader_settings",Context.MODE_PRIVATE)
@@ -154,7 +150,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                         Column(if(roomy)Modifier.fillMaxSize() else Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
                         if(roomy)Spacer(Modifier.weight(.9f)) else Spacer(Modifier.height(14.dp))
                         val appIcon=remember(ctx){
-                            ContextCompat.getDrawable(ctx,R.drawable.nreader_signature)?.let{drawable->
+                            ContextCompat.getDrawable(ctx,R.drawable.nreader_lock_signature)?.let{drawable->
                                 val bitmap=android.graphics.Bitmap.createBitmap(384,384,android.graphics.Bitmap.Config.ARGB_8888)
                                 drawable.setBounds(0,0,384,384)
                                 drawable.draw(android.graphics.Canvas(bitmap))
@@ -185,11 +181,9 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun SettingsScreen(back:()->Unit,clearHistory:()->Unit,disconnect:(()->Unit)?=null,syncBusy:Boolean=false,accountSync:(@Composable ()->Unit)?=null,onConnectApi:(()->Unit)?=null,onOfflineDemo:(()->Unit)?=null,onReturnLive:(()->Unit)?=null,connectionNote:String="",counterLive:Boolean=false,
-    counterGallery:(CounterEntry)->Gallery?={it.gallery()},onCounterOpen:((Gallery)->Unit)?=null,readingStats:Pair<Int,Int> = 0 to 0){
+    counterGallery:(CounterEntry)->Gallery?={it.gallery()},onCounterOpen:((Gallery)->Unit)?=null,readingStats:Pair<Int,Int> = 0 to 0,onManageDownloads:(()->Unit)?=null){
     val settings=LocalReaderSettings.current
     val ctx=LocalContext.current
-    val covers=LocalCoverPreviews.current
-    val scope=rememberCoroutineScope()
     var note by remember{mutableStateOf("")}
     var clear by remember{mutableStateOf(false)}
     var forgetKey by remember{mutableStateOf(false)}
@@ -204,7 +198,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     val updates=LocalAppUpdates.current
     val updateAvailable=updates.result is UpdateResult.Available
     fun toggle(name:String){if(!syncBusy&&!backupBusy)expanded=if(expanded==name)null else name}
-    fun goBack(){if(!syncBusy&&!backupBusy){if(expanded=="Most fapped")expanded="Fap counter" else if(expanded=="Hidden manga")expanded="Privacy" else if(expanded!=null)expanded=null else back()}}
+    fun goBack(){if(!syncBusy&&!backupBusy){if(expanded=="Most fapped")expanded="Fap counter" else if(expanded!=null)expanded=null else back()}}
     fun visible(name:String)=expanded==null||expanded==name
     if(forgetKey && disconnect!=null)AlertDialog(
         onDismissRequest={forgetKey=false},containerColor=PANEL,shape=RoundedCornerShape(10.dp),
@@ -253,14 +247,11 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                     Text("Auto-lock delay",fontSize=12.sp,color=MUTED)
                     SettingsChoices(listOf("5 s","15 s","30 s","1 min","5 min"),LOCK_DELAYS.indexOf(settings.lockDelay)){settings.lockDelay=LOCK_DELAYS[it];settings.save()}
                 }
-                VelvetAction("Hidden manga · "+hiddenCount,{expanded="Hidden manga"},Modifier.fillMaxWidth(),Icons.Outlined.VisibilityOff,trailing=Icons.Outlined.ChevronRight,leadingAlign=true)
                 VelvetAction("Clear reading history",{clear=true},Modifier.fillMaxWidth(),Icons.Outlined.History,destructive=true)
-                VelvetAction("Clear image cache",{scope.launch{
-                    note=try{covers.clear();ctx.imageLoader.memoryCache?.clear();withContext(Dispatchers.IO){ctx.imageLoader.diskCache?.clear()};"Image cache cleared."}catch(_:Exception){"Could not clear image cache."}
-                }},Modifier.fillMaxWidth(),Icons.Outlined.DeleteOutline)
                 if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
             }
-            if(expanded=="Hidden manga")HiddenGalleryList(counterLive)
+            SettingsGroup("Hidden manga",Icons.Outlined.VisibilityOff,"$hiddenCount hidden",expanded=="Hidden manga",{toggle("Hidden manga")},visible=visible("Hidden manga"),enabled=!backupBusy){HiddenGalleryList(counterLive)}
+            SettingsGroup("Storage & cache",Icons.Outlined.Storage,"Downloads and temporary images",expanded=="Storage & cache",{toggle("Storage & cache")},visible=visible("Storage & cache"),enabled=!backupBusy){StorageCachePanel(onManageDownloads)}
             SettingsGroup("Reading statistics",Icons.Outlined.BarChart,"Reading history",expanded=="Reading statistics",{toggle("Reading statistics")},visible=visible("Reading statistics"),enabled=!backupBusy){
                 Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.SpaceEvenly){
                     Column(horizontalAlignment=Alignment.CenterHorizontally){Text("Started",color=MUTED,fontSize=12.sp);Text(readingStats.first.toString(),color=ACCENT,fontSize=28.sp,fontWeight=FontWeight.Bold)}
@@ -365,15 +356,18 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
 
 
 @Composable private fun LockSignature(image:ImageBitmap,roomy:Boolean,foreground:Boolean){
-    val glow=remember{Animatable(.20f)}
+    val glow=remember{Animatable(.42f)}
     val context=LocalContext.current
     val animate=foreground&&runCatching{android.provider.Settings.Global.getFloat(context.contentResolver,android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0f}.getOrDefault(true)
     LaunchedEffect(animate){
-        if(animate){while(true){glow.animateTo(.36f,tween(2800,easing=FastOutSlowInEasing));glow.animateTo(.16f,tween(2800,easing=FastOutSlowInEasing))}}
-        else glow.snapTo(.20f)
+        if(animate){while(true){glow.animateTo(.58f,tween(2800,easing=FastOutSlowInEasing));glow.animateTo(.28f,tween(2800,easing=FastOutSlowInEasing))}}
+        else glow.snapTo(.42f)
     }
     Box(Modifier.size(if(roomy)170.dp else 132.dp),contentAlignment=Alignment.Center){
-        Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color(0xFF8D496E).copy(alpha=glow.value),Color.Transparent))))
-        Image(image,"nReader",modifier=Modifier.size(if(roomy)132.dp else 108.dp).clip(RoundedCornerShape(if(roomy)28.dp else 24.dp)))
+        androidx.compose.foundation.Canvas(Modifier.matchParentSize()){
+            val a=glow.value
+            drawCircle(brush=Brush.radialGradient(0f to Color(0xFF9B466D).copy(alpha=a),.34f to Color(0xFF843656).copy(alpha=a*.74f),.72f to Color(0xFF6C294B).copy(alpha=a*.18f),1f to Color.Transparent,center=center,radius=size.minDimension*.50f))
+        }
+        Image(image,"nReader",modifier=Modifier.size(if(roomy)148.dp else 116.dp))
     }
 }

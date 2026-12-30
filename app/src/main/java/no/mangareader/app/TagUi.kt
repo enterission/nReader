@@ -124,10 +124,10 @@ internal fun <T> LazyListScope.tagRegisterItems(values:List<T>,sort:TagSort,name
     BoxWithConstraints(Modifier.fillMaxWidth()){
         val narrow=builder&&(maxWidth<235.dp||LocalDensity.current.fontScale>1.45f)
         Column(Modifier.fillMaxWidth()){
-            Row(Modifier.fillMaxWidth().heightIn(min=if(narrow||compactSaved)48.dp else 56.dp).clip(VELVET_RADIUS)
+            Row(Modifier.fillMaxWidth().heightIn(min=if(narrow||compactSaved||builder)48.dp else 56.dp).clip(VELVET_RADIUS)
                 .background(if(builder&&included&&!blocked)INCLUDE_BG else if(builder&&excluded&&!blocked)EXCLUDE_BG else Color.Transparent),
                 verticalAlignment=Alignment.CenterVertically){
-                Row(Modifier.weight(1f).heightIn(min=if(narrow||compactSaved)48.dp else 56.dp)
+                Row(Modifier.weight(1f).heightIn(min=if(narrow||compactSaved||builder)48.dp else 56.dp)
                     .clip(VELVET_RADIUS)
                     .background(if(pressed||focused)ACTIVE else Color.Transparent)
                     .then(if(builder)Modifier.selectable(selected=included,enabled=!blocked,role=Role.Checkbox,onClick=onOpen)
@@ -184,7 +184,7 @@ private val EXCLUDE_BG=Color(0xFF40232F)
 }
 @Composable private fun TagAccordion(label:String,count:Int,icon:ImageVector,tint:Color,expanded:Boolean,onToggle:()->Unit){
     Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(onClick=onToggle,role=Role.Button)
-        .padding(horizontal=11.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+        .padding(horizontal=6.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
         Icon(icon,null,tint=tint,modifier=Modifier.size(20.dp))
         Text(label,color=INK,fontWeight=FontWeight.Medium,fontSize=14.sp,modifier=Modifier.weight(1f))
         Text(count.toString(),color=MUTED,fontSize=12.sp)
@@ -214,8 +214,16 @@ private val EXCLUDE_BG=Color(0xFF40232F)
         TagAccordion("Favorite tags",tags.size,Icons.Outlined.StarBorder,GOLD,expanded){expanded=!expanded}
         if(expanded){
             if(tags.isEmpty())Text("Star a tag to save it here.",color=MUTED,fontSize=11.sp,modifier=Modifier.padding(horizontal=12.dp,vertical=6.dp))
-            else FlowRow(Modifier.fillMaxWidth().padding(horizontal=10.dp).heightIn(max=180.dp).verticalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                tags.forEach{t->VelvetChip("★ "+label(t),{tap(t)},accent=selected(t),selected=selected(t))}
+            else Column(Modifier.fillMaxWidth().heightIn(max=180.dp).verticalScroll(rememberScrollState())){
+                tags.forEach{t->
+                    val active=selected(t)
+                    Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clip(VELVET_RADIUS).background(if(active)INCLUDE_BG else Color.Transparent)
+                        .selectable(active,onClick={tap(t)},role=Role.Checkbox).padding(horizontal=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Icon(if(active)Icons.Outlined.CheckCircle else Icons.Outlined.AddCircleOutline,null,tint=if(active)INCLUDE_COLOR else MUTED,modifier=Modifier.size(18.dp))
+                        Text(label(t),fontSize=13.sp,color=INK,modifier=Modifier.weight(1f))
+                        Icon(Icons.Outlined.StarBorder,null,tint=GOLD,modifier=Modifier.size(18.dp))
+                    }
+                }
             }
         }
     }
@@ -232,7 +240,7 @@ private val EXCLUDE_BG=Color(0xFF40232F)
                 Text("−${exc.size}",color=EXCLUDE_COLOR,fontSize=12.sp)
                 Icon(if(expanded)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,"Show selected tags",tint=MUTED,modifier=Modifier.size(15.dp))
             }
-            if(onEdit!=null)Row(Modifier.heightIn(min=30.dp).widthIn(min=52.dp).clip(VELVET_RADIUS).clickable(role=Role.Button,onClick=onEdit).padding(horizontal=3.dp),
+            if(onEdit!=null)Row(Modifier.heightIn(min=44.dp).widthIn(min=52.dp).clip(VELVET_RADIUS).clickable(role=Role.Button,onClick=onEdit).padding(horizontal=3.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 Icon(Icons.Outlined.Edit,"Edit active tags",tint=ACCENT,modifier=Modifier.size(15.dp))
                 Text("Edit",color=ACCENT,fontSize=12.sp)
@@ -248,24 +256,33 @@ private val EXCLUDE_BG=Color(0xFF40232F)
 @Composable internal fun <T> TagBuilderPanel(inc:List<T>,exc:List<T>,name:(T)->String,remove:(T,Boolean)->Unit,search:@Composable ()->Unit={}){
     var includeOpen by remember{mutableStateOf(false)}
     var excludeOpen by remember{mutableStateOf(false)}
-    Column(Modifier.fillMaxWidth()){
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(3.dp)){
         search()
-        Surface(color=PANEL,shape=VELVET_RADIUS,border=androidx.compose.foundation.BorderStroke(1.dp,LINE),modifier=Modifier.fillMaxWidth()){
-            Column(Modifier.padding(horizontal=12.dp,vertical=3.dp)){
-                listOf(true to inc,false to exc).forEach{(positive,values)->
-                    if(!positive)HorizontalDivider(color=LINE)
-                    val expanded=if(positive)includeOpen else excludeOpen
-                    Row(Modifier.fillMaxWidth().heightIn(min=38.dp).clickable{if(positive)includeOpen=!includeOpen else excludeOpen=!excludeOpen},verticalAlignment=Alignment.CenterVertically){
-                        Text(if(positive)"+ Include" else "− Exclude",color=if(positive)INCLUDE_COLOR else EXCLUDE_COLOR,fontSize=13.sp,modifier=Modifier.weight(1f))
-                        Text("${values.size} tags",color=MUTED,fontSize=11.sp)
-                        Icon(if(expanded)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,if(expanded)"Collapse" else "Expand",tint=MUTED,modifier=Modifier.size(16.dp))
-                    }
-                    if(expanded&&values.isNotEmpty())FlowRow(Modifier.fillMaxWidth().heightIn(max=100.dp).verticalScroll(rememberScrollState()).padding(bottom=6.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                        values.forEach{t->SelectionChip(name(t),positive){remove(t,positive)}}
-                    }
+        BoxWithConstraints(Modifier.fillMaxWidth()){
+            val stacked=maxWidth<260.dp||LocalDensity.current.fontScale>1.4f
+            val includeButton:@Composable (Modifier)->Unit={m->BuilderSelectionButton(true,inc.size,includeOpen,{includeOpen=!includeOpen},m)}
+            val excludeButton:@Composable (Modifier)->Unit={m->BuilderSelectionButton(false,exc.size,excludeOpen,{excludeOpen=!excludeOpen},m)}
+            if(stacked)Column(verticalArrangement=Arrangement.spacedBy(4.dp)){includeButton(Modifier.fillMaxWidth());excludeButton(Modifier.fillMaxWidth())}
+            else Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){includeButton(Modifier.weight(1f));excludeButton(Modifier.weight(1f))}
+        }
+        listOf(true to inc,false to exc).forEach{(positive,values)->
+            if(if(positive)includeOpen else excludeOpen){
+                if(values.isEmpty())Text(if(positive)"No included tags" else "No excluded tags",fontSize=11.sp,color=MUTED,modifier=Modifier.padding(horizontal=5.dp,vertical=3.dp))
+                else FlowRow(Modifier.fillMaxWidth().heightIn(max=100.dp).verticalScroll(rememberScrollState()).padding(vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                    values.forEach{t->SelectionChip(name(t),positive){remove(t,positive)}}
                 }
             }
         }
+    }
+}
+@Composable private fun BuilderSelectionButton(positive:Boolean,count:Int,expanded:Boolean,onToggle:()->Unit,modifier:Modifier){
+    val tint=if(positive)INCLUDE_COLOR else EXCLUDE_COLOR
+    Row(modifier.heightIn(min=44.dp).clip(VELVET_RADIUS).background(if(positive)INCLUDE_BG else EXCLUDE_BG)
+        .clickable(role=Role.Button,onClick=onToggle).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        Icon(if(positive)Icons.Outlined.Add else Icons.Outlined.Remove,null,tint=tint,modifier=Modifier.size(17.dp))
+        Text(if(positive)"Include" else "Exclude",color=tint,fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
+        Text(count.toString(),color=tint,fontSize=12.sp)
+        Icon(if(expanded)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,if(expanded)"Collapse" else "Expand",tint=tint,modifier=Modifier.size(17.dp))
     }
 }
 @Composable internal fun TagBuilderActions(count:Int,clear:()->Unit,apply:()->Unit){
@@ -276,29 +293,17 @@ private val EXCLUDE_BG=Color(0xFF40232F)
         }
     }
 }
-@Composable internal fun TagManagementGroup(content:@Composable ColumnScope.()->Unit){
-    Surface(color=PANEL,shape=RoundedCornerShape(9.dp),border=androidx.compose.foundation.BorderStroke(1.dp,LINE),modifier=Modifier.fillMaxWidth()){
-        Column(content=content)
-    }
-}
 @Composable internal fun BrowseAllTags(expanded:Boolean,onToggle:()->Unit){
-    Row(Modifier.fillMaxWidth().padding(vertical=5.dp).heightIn(min=76.dp).clip(RoundedCornerShape(9.dp))
-        .background(Color(0xFF2C1E30)).border(1.dp,VELVET_ACCENT_BORDER,RoundedCornerShape(9.dp))
-        .clickable(role=Role.Button,onClick=onToggle).padding(12.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-        Box(Modifier.size(46.dp).clip(VELVET_RADIUS).background(ACTIVE),contentAlignment=Alignment.Center){
-            Icon(Icons.Outlined.LocalOffer,null,tint=ACCENT,modifier=Modifier.size(24.dp))
-        }
-        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-            Text(if(expanded)"Back to tag overview" else "Browse all tags",color=VELVET_LABEL,fontSize=16.sp,fontWeight=FontWeight.SemiBold)
-            if(!expanded)Text("Popular · A–Z",color=MUTED,fontSize=12.sp)
-        }
-        Icon(if(expanded)Icons.Outlined.ExpandLess else Icons.Outlined.ChevronRight,null,tint=ACCENT,modifier=Modifier.size(20.dp))
+    Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clip(VELVET_RADIUS).clickable(role=Role.Button,onClick=onToggle).padding(horizontal=6.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+        Icon(Icons.Outlined.LocalOffer,null,tint=ACCENT,modifier=Modifier.size(20.dp))
+        Text(if(expanded)"Back to tag overview" else "Browse all tags",color=INK,fontWeight=FontWeight.Medium,fontSize=14.sp,modifier=Modifier.weight(1f))
+        Icon(if(expanded)Icons.Outlined.ExpandLess else Icons.Outlined.ChevronRight,null,tint=ACCENT,modifier=Modifier.size(21.dp))
     }
+    HorizontalDivider(color=LINE)
 }
 
-
-// Normal Tags overview only. Advanced search retains its existing selection controls.
+// Compact normal tag menus; builder uses the same visual hierarchy.
 @Composable internal fun TagOverviewMenus(favorites:Int,blocked:Int,onBrowse:()->Unit,onFavorites:()->Unit,onBlocked:()->Unit){
     Column(Modifier.fillMaxWidth().padding(top=6.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
         TagOverviewMenu("Browse all tags",Icons.Outlined.LocalOffer,ACCENT,null,true,onBrowse)
@@ -307,9 +312,8 @@ private val EXCLUDE_BG=Color(0xFF40232F)
     }
 }
 @Composable private fun TagOverviewMenu(label:String,icon:ImageVector,tint:Color,count:Int?,accent:Boolean,onOpen:()->Unit){
-    Row(Modifier.fillMaxWidth().heightIn(min=50.dp).clip(VELVET_RADIUS)
-        .background(if(accent)Color(0xFF302135) else PANEL)
-        .border(1.dp,if(accent)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS)
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(VELVET_RADIUS)
+        .background(if(accent)Color(0xFF241B28) else Color.Transparent)
         .clickable(role=Role.Button,onClick=onOpen).padding(horizontal=12.dp,vertical=9.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         Icon(icon,null,tint=tint,modifier=Modifier.size(21.dp))
@@ -318,6 +322,7 @@ private val EXCLUDE_BG=Color(0xFF40232F)
             if(accent)Text("Popular · A–Z",color=MUTED,fontSize=11.sp)
         }
         if(count!=null)Text(count.toString(),color=MUTED,fontSize=12.sp)
-        Icon(Icons.Outlined.ChevronRight,null,tint=tint,modifier=Modifier.size(22.dp))
+        TagNavigationArrow(true,heavier=true)
     }
+    HorizontalDivider(color=LINE.copy(alpha=.55f))
 }

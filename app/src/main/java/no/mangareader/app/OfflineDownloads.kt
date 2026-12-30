@@ -25,6 +25,7 @@ import kotlin.coroutines.resumeWithException
 
 internal data class OfflineEntry(val detail:ApiDetail,val bytes:Long,val completedAt:Long)
 internal data class OfflineProgress(val id:String,val completed:Int,val total:Int)
+internal data class OfflineUsage(val completeBytes:Long,val incompleteBytes:Long,val incompleteCount:Int)
 internal class OfflineFailure(message:String):IOException(message)
 
 /** Explicit, one-title downloads. Never use external storage, MediaStore, a provider,
@@ -45,9 +46,39 @@ internal class OfflineDownloads(context:Context) {
 
     suspend fun scan():List<OfflineEntry> = withContext(Dispatchers.IO){
         if(!root.isDirectory&&!root.mkdirs()&&!root.isDirectory)throw OfflineFailure("Private download storage is unavailable.")
-        // Only completed directories are visible. Legacy partials can never be opened.
-        root.listFiles()?.filter{it.name.matches(Regex("[1-9][0-9]{0,18}-[0-9a-f-]{36}\\.partial"))}?.forEach{it.deleteRecursively()}
+        // Scan only completed directories; interrupted stages are handled by explicit cleanup.
         entries()
+    }
+
+    /** Inspect only known app-private directory formats. Never traverse arbitrary paths or delete a completed gallery. */
+    private fun partialDirectory(file:File):Boolean = isOfflinePartialName(file.name)&&file.isDirectory&&
+        runCatching{file.canonicalFile.parentFile==root.canonicalFile&&file.canonicalFile.name==file.name}.getOrDefault(false)
+
+    suspend fun storageUsage():OfflineUsage=withContext(Dispatchers.IO){
+        var complete=0L;var incomplete=0L;var partialCount=0
+        root.listFiles().orEmpty().forEach{dir->
+            if(!dir.isDirectory||dir.canonicalFile.parentFile!=root.canonicalFile||dir.canonicalFile.name!=dir.name)return@forEach
+            val partial=partialDirectory(dir)
+            if(partial||offlineId("net:"+dir.name)!=null){
+                val bytes=dir.listFiles().orEmpty().filter{it.isFile&&it.canonicalFile.parentFile==dir.canonicalFile}.sumOf{it.length()}
+                if(partial){incomplete+=bytes;partialCount++}else complete+=bytes
+            }
+        }
+        OfflineUsage(complete,incomplete,partialCount)
+    }
+
+    /** An active download owns the gate. Cleanup never waits behind it and never touches completed files. */
+    suspend fun clearIncomplete():Boolean{
+        if(!gate.tryLock())return false
+        try{return withContext(Dispatchers.IO){
+            root.listFiles().orEmpty().filter(::partialDirectory).map{dir->
+                // Resume/legacy stages contain flat files only. Refuse unexpected nested directories
+                // and symlinks instead of following them or touching any other storage.
+                val children=dir.listFiles()?:return@map false
+                if(children.any{!it.isFile||it.canonicalFile.parentFile!=dir.canonicalFile||it.canonicalFile.name!=it.name})false
+                else children.map{it.delete()}.all{it}&&dir.delete()
+            }.all{it}
+        }}finally{gate.unlock()}
     }
 
     private fun stageFor(id:String)=File(root,directory(id).name+".resume")

@@ -146,6 +146,7 @@ internal class PersonalFeedSession(
     private var batch=0L
     private var metadataAttempted=false
     private var exhausted=false
+    private var mixNext=false
     init {
         val blockedQuery=blockedTags.joinToString(" "){"-"+it.term()}
         val langQuery=languages.singleOrNull()?.let{"language:"+it}.orEmpty()
@@ -160,10 +161,10 @@ internal class PersonalFeedSession(
     }
     private suspend fun takeRows(limit:Int=24):List<Gallery>{
         // Only immutable snapshots cross dispatchers; cursor/seen state changes on the owner thread.
-        val snapshot=pool.map{it.copy(gallery=language(it.gallery))}
+        val snapshot=pool.toList()
         val emitted=seen.toSet()
         val (eligible,rows)=withContext(Dispatchers.Default){
-            val merged=mergePersonal(snapshot).filter{personalEligible(it.gallery,profile,positions)&&
+            val merged=mergePersonal(snapshot.map{it.copy(gallery=language(it.gallery))}).filter{personalEligible(it.gallery,profile,positions)&&
                 personalLanguageMatches(it.gallery,languages)&&
                 (profile.tags.isEmpty()&&profile.tagIds.isEmpty()||personalAffinity(it,profile)>0)}.take(1200)
             merged to diversePersonal(merged,profile,positions,languages,emitted,recentlyShown,seed+batch*7919,limit)
@@ -184,10 +185,12 @@ internal class PersonalFeedSession(
             catch(e:Exception){metadataAttempted=false;return PersonalLoad(emptyList(),(e as? ApiException)?.message?:"Could not load languages.",true)}
         }
         // A buffered batch costs no network; opening/refresh still obtains a small fresh mix.
-        if(!initial||(recentlyShown.isEmpty()&&pool.isNotEmpty())){
+        if((!initial&&!mixNext)||(initial&&recentlyShown.isEmpty()&&pool.isNotEmpty())){
             val ready=takeRows(if(initial)12 else 24)
             if(ready.isNotEmpty())return PersonalLoad(ready,hasMore=pool.isNotEmpty()||sources.any{!it.end}||seedIndex<seeds.size)
         }
+        // If the first response was published early, mix the next source before draining the buffer.
+        if(mixNext){budget=minOf(budget,1);mixNext=false}
         // Initial mix contains both popular and recent, then related. Later rotate sources.
         while(budget>0){
             currentCoroutineContext().ensureActive()
@@ -224,6 +227,12 @@ internal class PersonalFeedSession(
                 }
             }
             budget--
+            // On initial entry/refresh, publish a useful first page without waiting for
+            // another serialized guest request. A small/duplicate-only pool still gets the second source.
+            if(initial&&pool.asSequence().filter{it.gallery.id !in recentlyShown&&personalEligible(it.gallery,profile,positions)&&personalLanguageMatches(it.gallery,languages)&&(profile.tags.isEmpty()&&profile.tagIds.isEmpty()||personalAffinity(it,profile)>0)}.map{it.gallery.id}.distinct().take(6).count()>=6){
+                val ready=takeRows(12)
+                if(ready.isNotEmpty()){mixNext=true;return PersonalLoad(ready,note,pool.isNotEmpty()||sources.any{!it.end}||seedIndex<seeds.size)}
+            }
         }
         val rows=takeRows()
         // Bound in-memory session while allowing new pages to append well beyond the old 60 limit.

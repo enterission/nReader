@@ -186,7 +186,7 @@ private fun restoreBackup(context:Context,text:String){
     }
     Text("Back up favorites, tags, bookmarks, hidden manga, history and display settings. The file contains private reading data; keep it somewhere trusted. API keys and app-lock settings are never exported.",color=MUTED,style=MaterialTheme.typography.bodySmall)
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        VelvetAction("Export",{exportLauncher.launch("MangaReader-backup.json")},Modifier.weight(1f),enabled=!busy)
+        VelvetAction("Export",{exportLauncher.launch("nReader-backup.json")},Modifier.weight(1f),enabled=!busy)
         VelvetAction("Import",{confirmImport=true},Modifier.weight(1f),enabled=!busy)
     }
     if(note.isNotBlank())Text(note,color=MUTED,style=MaterialTheme.typography.bodySmall)

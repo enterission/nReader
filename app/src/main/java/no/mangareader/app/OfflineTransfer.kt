@@ -69,15 +69,18 @@ class OfflineTransferService:Service(){
     private var wakeLock:PowerManager.WakeLock?=null
     override fun onBind(intent:Intent?):IBinder?=null
 
-    private fun notification():Notification{
+    private fun ensureChannel(){
         val manager=requireNotNull(getSystemService(NotificationManager::class.java))
         manager.createNotificationChannel(NotificationChannel("private_downloads","Background downloads",NotificationManager.IMPORTANCE_LOW).apply{
             description="Generic nReader download status";setShowBadge(false);lockscreenVisibility=Notification.VISIBILITY_SECRET
         })
+    }
+    private fun notification(done:Int=0,total:Int=0):Notification{
         val launch=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this,"private_downloads")
-            .setSmallIcon(R.drawable.ic_stat_download).setContentTitle("nReader").setContentText("Downloading…")
+            .setSmallIcon(R.drawable.ic_stat_download).setContentTitle("nReader").setContentText(if(total>0)"Downloading · ${done.coerceIn(0,total)}/$total" else "Downloading…")
+            .setProgress(total.coerceAtLeast(0),done.coerceIn(0,total.coerceAtLeast(0)),total<=0)
             .setVisibility(Notification.VISIBILITY_SECRET).setOngoing(true).setOnlyAlertOnce(true)
             .setContentIntent(launch).build()
     }
@@ -86,7 +89,8 @@ class OfflineTransferService:Service(){
         if(job?.isActive==true)return START_NOT_STICKY
         val request=OfflineTransfer.take()
         try{
-            val info=notification()
+            ensureChannel()
+            val info=notification(0,request?.detail?.gallery?.pages?:0)
             if(Build.VERSION.SDK_INT>=29)startForeground(408,info,ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             else startForeground(408,info)
         }catch(_:Exception){
@@ -104,7 +108,11 @@ class OfflineTransferService:Service(){
                 wakeLock=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"nReader:privateDownload").apply{
                     setReferenceCounted(false);acquire(6L*60*60*1000)
                 }
-                downloads.download(request.detail){done,total->OfflineTransfer.progress(request.token,done,total)}
+                downloads.download(request.detail){done,total->
+                    OfflineTransfer.progress(request.token,done,total)
+                    // Replace the same private, silent foreground notification; no title or ID.
+                    runCatching{getSystemService(NotificationManager::class.java)?.notify(408,notification(done,total))}
+                }
                 completed=true;note="Available offline."
             }catch(_:CancellationException){
                 if(OfflineTransfer.wasCancelled(request.token)){

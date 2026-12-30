@@ -1,5 +1,9 @@
 # nReader security review — v0.25
 
+## v0.29 storage and session review
+
+The new Storage & cache screen reads byte totals from private directories only. Clearing images uses the existing Coil cache and cover buffer, not downloaded galleries or preferences. Incomplete cleanup is confirmed, rejects unrecognized folder names and unexpected nested/nonlocal files, and uses the existing transfer mutex without waiting behind an active transfer. No completed directory is eligible for the action. Export filename changed, import validation and backup schema are unchanged. Numeric notification progress has no gallery identity and retains secret visibility/low-importance/one-alert settings. No new network endpoint, permission, credential format, signing workflow or backup inclusion. For you sessions reuse only matching local preference snapshots, and visible rows still enforce hidden, blocked, language, completed and favorites filters. Rate limits and transport validation unchanged. Native build, real-device storage and lock tests remain pending.
+
 ## v0.28 local visibility and bookmarks
 
 The private reader_extras preference stores gallery IDs, minimal local display metadata and bookmark page indices. Hidden titles are excluded before showing artwork in catalog, search, recommendations, Favorites, History, Downloads, Bookmarks and counter ranking. If blocked tags are active, live entries without reliable tag IDs are conservatively hidden. Users can restore individual hidden titles; hiding does not alter upstream favorites or delete local files. Hidden IDs and bookmarks are not sent to the provider and do not grant access to unavailable content.

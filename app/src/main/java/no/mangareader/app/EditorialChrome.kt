@@ -97,10 +97,12 @@ internal val INK = Color(0xFFF1EDF4)
                 Destination.entries.filter{it!=Destination.SEARCH}.forEach { item->
                     val active=item==selected
                     val color=if(active)ACCENT else MUTED
-                    Box(Modifier.weight(1f).fillMaxHeight().selectable(active,onClick={onSelect(item)},role=Role.Tab)) {
+                    val interaction=remember{MutableInteractionSource()}
+                    val pressed by interaction.collectIsPressedAsState()
+                    Box(Modifier.weight(1f).fillMaxHeight().selectable(active,interactionSource=interaction,indication=null,onClick={onSelect(item)},role=Role.Tab)) {
 
-                        Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
-                            Box(Modifier.size(48.dp,30.dp).clip(VELVET_RADIUS).background(if(active)ACTIVE else Color.Transparent),contentAlignment=Alignment.Center){Icon(item.icon,null,tint=color,modifier=Modifier.size(22.dp))}
+                        Column(Modifier.align(Alignment.Center).padding(top=3.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
+                            Box(Modifier.size(44.dp,28.dp).clip(VELVET_RADIUS).background(if(pressed)Color(0xFF51334A) else if(active)ACTIVE else Color.Transparent),contentAlignment=Alignment.Center){Icon(item.icon,null,tint=color,modifier=Modifier.size(22.dp))}
                             Text(item.label,color=color,fontSize=10.sp,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Medium,maxLines=1)
                         }
                     }
@@ -118,9 +120,9 @@ internal val INK = Color(0xFFF1EDF4)
                 listOf(Feed.LATEST,Feed.TODAY,Feed.WEEKLY,Feed.MONTHLY,Feed.ALL_TIME).forEach{option->
                     val selected=!personal&&feed==option
                     Box(Modifier.width(tabWidth).fillMaxHeight().selectable(selected,onClick={onChange(option)},role=Role.Tab)) {
-                        Text(option.tabLabel,color=if(selected)ACCENT else MUTED,fontSize=12.sp,
+                        Text(option.tabLabel,color=if(selected)ACCENT else MUTED,fontSize=13.sp,
                             fontWeight=if(selected)FontWeight.Bold else FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.align(Alignment.Center).offset(y=(-3).dp))
-                        if(selected)Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(ACCENT))
+                        if(selected)Box(Modifier.align(Alignment.BottomCenter).padding(bottom=5.dp).fillMaxWidth(.68f).height(2.dp).clip(RoundedCornerShape(1.dp)).background(ACCENT))
                     }
                 }
             }
@@ -162,15 +164,15 @@ internal val INK = Color(0xFFF1EDF4)
 @Composable internal fun HomeFeedLabel(feed:Feed,onPersonal:()->Unit){
     Row(Modifier.fillMaxWidth().padding(start=10.dp,end=8.dp),verticalAlignment=Alignment.CenterVertically){
         Text(if(feed==Feed.LATEST)"Latest releases" else "Popular · "+feed.tabLabel,
-            color=MUTED,fontSize=11.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
+            color=Color(0xFFBCB0C0),fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
         val interaction=remember{MutableInteractionSource()}
         val pressed by interaction.collectIsPressedAsState()
         Box(Modifier.heightIn(min=44.dp).clickable(interactionSource=interaction,indication=null,role=Role.Button,onClick=onPersonal),contentAlignment=Alignment.Center){
-            Row(Modifier.clip(VELVET_RADIUS).background(if(pressed)ACTIVE else PANEL)
-                .border(1.dp,LINE,VELVET_RADIUS).padding(horizontal=7.dp,vertical=3.dp),
+            Row(Modifier.heightIn(min=34.dp).clip(RoundedCornerShape(7.dp)).background(if(pressed)ACTIVE else PANEL)
+                .border(1.dp,LINE,RoundedCornerShape(7.dp)).padding(horizontal=9.dp,vertical=3.dp),
                 horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
                 Icon(Icons.Outlined.AutoAwesome,null,tint=ACCENT,modifier=Modifier.size(12.dp))
-                Text("For you",color=VELVET_LABEL,fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.Medium)
+                Text("For you",color=VELVET_LABEL,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium)
                 EditorialChevron()
             }
         }

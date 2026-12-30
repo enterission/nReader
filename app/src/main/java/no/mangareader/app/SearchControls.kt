@@ -49,21 +49,21 @@ import androidx.compose.ui.unit.sp
     FlatLanguageChoices(selected,false,toggleActive=false,onSelect=onSelect)
 }
 
-@Composable private fun FlatLanguageChoices(selected:Set<String>,multiple:Boolean,toggleActive:Boolean=true,onSelect:(Set<String>)->Unit){
+@Composable private fun FlatLanguageChoices(selected:Set<String>,multiple:Boolean,toggleActive:Boolean=true,segmented:Boolean=false,onSelect:(Set<String>)->Unit){
     BoxWithConstraints(Modifier.fillMaxWidth()){
-        val short=maxWidth<330.dp || LocalDensity.current.fontScale>1.15f
+        val short=segmented||maxWidth<330.dp || LocalDensity.current.fontScale>1.15f
         val wrap=maxWidth<275.dp || LocalDensity.current.fontScale>1.45f
         Column{
             languageOptions.chunked(if(wrap)2 else 4).forEach{row->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                Row(Modifier.fillMaxWidth().then(if(segmented)Modifier.clip(VELVET_RADIUS).background(Color(0xFF1B161F)).padding(3.dp)else Modifier),horizontalArrangement=Arrangement.spacedBy(2.dp)){
                     row.forEach{(id,name)->
                         val active=if(id=="all")selected.isEmpty() else id in selected
                         val label=if(short)when(id){"english"->"EN";"japanese"->"JP";"chinese"->"CN";else->name}else name
-                        Box(Modifier.weight(if(id=="all"&&!wrap).72f else 1f).heightIn(min=44.dp)
+                        Box(Modifier.weight(if(id=="all"&&!wrap&&!segmented).72f else 1f).heightIn(min=44.dp).clip(VELVET_RADIUS).background(if(segmented&&active)ACTIVE else Color.Transparent)
                             .selectable(selected=active,role=if(multiple)Role.Checkbox else Role.RadioButton,onClick={if(toggleActive||!active)onSelect(toggleLanguage(selected,id,multiple)) else onSelect(selected)})
                             .semantics{contentDescription=name},contentAlignment=Alignment.Center){
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                                if(active)Box(Modifier.size(5.dp).clip(RoundedCornerShape(50)).background(ACCENT))
+                                if(active&&!segmented)Box(Modifier.size(5.dp).clip(RoundedCornerShape(50)).background(ACCENT))
                                 Text(listOfNotNull(languageFlag(id),label).joinToString(" "),color=if(active)ACCENT else MUTED,fontSize=11.sp,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Normal,maxLines=1,overflow=TextOverflow.Ellipsis)
                             }
                         }
@@ -107,18 +107,18 @@ import androidx.compose.ui.unit.sp
                     if(onBuildTags!=null)FlatFilterAction(if(tagCount>0)"Advanced search ($tagCount tags)" else "Advanced search",Icons.Outlined.PlaylistAdd,{if(valid)onBuildTags(draft())},valid)
                     HorizontalDivider(color=LINE)
                     Text("Language",color=MUTED,fontSize=12.sp)
-                    FlatLanguageChoices(languages,multiLanguage){languages=it}
+                    FlatLanguageChoices(languages,multiLanguage,segmented=true){languages=it}
                     HorizontalDivider(color=LINE)
                     Text("Page count",color=MUTED,fontSize=12.sp,modifier=Modifier.padding(top=3.dp))
                     BoxWithConstraints(Modifier.fillMaxWidth()){
                         val count=if(maxWidth<260.dp||LocalDensity.current.fontScale>1.45f)2 else 4
                         Column{
                             pagePresets.chunked(count).forEach{row->
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                                Row(Modifier.fillMaxWidth().clip(VELVET_RADIUS).background(Color(0xFF1B161F)).padding(3.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)){
                                     row.forEach{(lo,hi,label)->
                                         val selected=a==lo&&b==hi
                                         Box(Modifier.weight(1f).heightIn(min=44.dp).clip(VELVET_RADIUS)
-                                            .background(if(selected)ACTIVE else BG).selectable(selected,role=Role.RadioButton,onClick={min=lo.toString();max=hi.toString();customOpen=false}),contentAlignment=Alignment.Center){
+                                            .background(if(selected)ACTIVE else Color.Transparent).selectable(selected,role=Role.RadioButton,onClick={min=lo.toString();max=hi.toString();customOpen=false}),contentAlignment=Alignment.Center){
                                             Text(label,fontSize=12.sp,color=if(selected)ACCENT else MUTED,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal,maxLines=1)
                                         }
                                     }
@@ -168,8 +168,7 @@ import androidx.compose.ui.unit.sp
 }
 @Composable private fun CompactFilterAction(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,onClick:()->Unit,
     modifier:Modifier,enabled:Boolean=true,active:Boolean=false,trailing:androidx.compose.ui.graphics.vector.ImageVector?=null){
-    Row(modifier.heightIn(min=44.dp).clip(VELVET_RADIUS).background(if(active)ACTIVE else PANEL)
-        .border(1.dp,if(active)ACCENT else VELVET_BORDER,VELVET_RADIUS)
+    Row(modifier.heightIn(min=44.dp).clip(VELVET_RADIUS).background(if(active)ACTIVE else Color.Transparent)
         .clickable(enabled=enabled,role=Role.Button,onClick=onClick).padding(horizontal=6.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
         Icon(icon,null,tint=if(enabled)ACCENT else MUTED,modifier=Modifier.size(16.dp))
@@ -179,7 +178,7 @@ import androidx.compose.ui.unit.sp
     }
 }
 @Composable private fun FlatFilterAction(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,onClick:()->Unit,enabled:Boolean=true){
-    Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clip(VELVET_RADIUS).background(Color(0xFF161219)).border(1.dp,if(enabled)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS).clickable(enabled=enabled,role=Role.Button,onClick=onClick).padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+    Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clip(VELVET_RADIUS).background(Color(0xFF231923)).clickable(enabled=enabled,role=Role.Button,onClick=onClick).padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Icon(icon,null,tint=if(enabled)ACCENT else MUTED,modifier=Modifier.size(20.dp))
         Text(label,color=if(enabled)ACCENT else MUTED,fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
         Icon(Icons.Outlined.ChevronRight,null,tint=MUTED,modifier=Modifier.size(19.dp))

@@ -16,6 +16,11 @@ class OfflinePolicyTest {
         assertTrue(runCatching{offlinePageName(-1)}.isFailure)
         assertTrue(runCatching{offlinePageName(10000)}.isFailure)
     }
+    @Test fun incompleteCleanupNamesDoNotMatchCompletedOrUnrelatedStorage(){
+        assertTrue(isOfflinePartialName("123.resume"))
+        assertTrue(isOfflinePartialName("123-12345678-1234-1234-1234-123456789abc.partial"))
+        listOf("123","0.resume","01.resume","../123.resume","123.resume/manifest.json","image_cache","reader_live","123.partial","nReader-backup.json").forEach{assertFalse(it,isOfflinePartialName(it))}
+    }
     @Test fun quotasAndFreeSpace(){
         assertEquals(OFFLINE_GALLERY_LIMIT,offlineBudget(0,0,OFFLINE_TOTAL_LIMIT))
         assertEquals(0L,offlineBudget(OFFLINE_GALLERY_LIMIT,0,OFFLINE_TOTAL_LIMIT))

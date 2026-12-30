@@ -159,6 +159,7 @@ class MainActivity : FragmentActivity() {
     var sort by remember { mutableStateOf(Feed.LATEST) }
     var include by remember { mutableStateOf(setOf<String>()) }
     var exclude by remember { mutableStateOf(setOf<String>()) }
+    var advancedSearch by remember{mutableStateOf(false)}
     var builderSnapshot by remember{mutableStateOf<Pair<Set<String>,Set<String>>?>(null)}
     var builderFiltersSnapshot by remember{mutableStateOf<CatalogFilters?>(null)}
     var builderTagView by remember{mutableStateOf<TagBrowserView?>(null)}
@@ -185,7 +186,7 @@ class MainActivity : FragmentActivity() {
         detail=null
     }
     data class DemoReturn(val gallery:Gallery,val scroll:LazyListState,val destination:Destination,val searchReturn:Destination,
-        val query:String,val include:Set<String>,val exclude:Set<String>,val filters:CatalogFilters,val sort:Feed,val index:Int,val offset:Int,val related:List<Pair<Gallery,LazyListState>>)
+        val query:String,val include:Set<String>,val exclude:Set<String>,val filters:CatalogFilters,val sort:Feed,val index:Int,val offset:Int,val related:List<Pair<Gallery,LazyListState>>,val advanced:Boolean)
     val detailReturns=remember{mutableStateListOf<DemoReturn>()}
     fun openDetail(g:Gallery){if(galleryAllowed(g,extras.hiddenIds,blockedNames=blockedTags)){detailList=LazyListState();detail=g}}
     var reading by remember { mutableStateOf(false) }
@@ -208,14 +209,14 @@ class MainActivity : FragmentActivity() {
     }
     fun enterSearch(focus:Boolean=false){
         if(!focus){keyboard?.hide();focusManager.clearFocus()}
-        if(builderSnapshot!=null){builderFiltersSnapshot=null;builderSnapshot=null;restoreTagView()}else if(destination!=Destination.SEARCH)searchReturn=destination
+        if(builderSnapshot!=null){advancedSearch=true;builderFiltersSnapshot=null;builderSnapshot=null;restoreTagView()}else if(destination!=Destination.SEARCH)searchReturn=destination
         focusSearch=focus;destination=Destination.SEARCH;scope.launch{searchGrid.scrollToItem(0)}
     }
     fun closeSearch(){
         keyboard?.hide();focusManager.clearFocus();focusSearch=false
         if(detailReturns.isNotEmpty()){
             val previous=detailReturns.removeAt(detailReturns.lastIndex)
-            destination=previous.destination;searchReturn=previous.searchReturn;query=previous.query
+            destination=previous.destination;searchReturn=previous.searchReturn;query=previous.query;advancedSearch=previous.advanced
             include=previous.include;exclude=previous.exclude;filters=previous.filters;sort=previous.sort
             detailList=previous.scroll;detail=previous.gallery;relatedReturns.clear();relatedReturns.addAll(previous.related)
             if(previous.gallery.tags.any{it in blockedTags})closeDemoDetail()
@@ -297,8 +298,8 @@ class MainActivity : FragmentActivity() {
             { tag ->
                 if(tag.type!="tag"||tag.name !in blockedTags){
                     if(detailReturns.size>=12)detailReturns.removeAt(0)
-                    detailReturns.add(DemoReturn(selected,detailList,destination,searchReturn,query,include,exclude,filters,sort,searchGrid.firstVisibleItemIndex,searchGrid.firstVisibleItemScrollOffset,relatedReturns.toList()))
-                    relatedReturns.clear();detail=null;query=if(tag.type=="tag"||tag.type=="language")"" else tag.term();include=if(tag.type=="tag")setOf(tag.name)else emptySet();exclude=emptySet();filters=if(tag.type=="language")CatalogFilters(languages=setOf(tag.name.lowercase()))else CatalogFilters();enterSearch()
+                    detailReturns.add(DemoReturn(selected,detailList,destination,searchReturn,query,include,exclude,filters,sort,searchGrid.firstVisibleItemIndex,searchGrid.firstVisibleItemScrollOffset,relatedReturns.toList(),advancedSearch))
+                    advancedSearch=false;relatedReturns.clear();detail=null;query=if(tag.type=="tag"||tag.type=="language")"" else tag.term();include=if(tag.type=="tag")setOf(tag.name)else emptySet();exclude=emptySet();filters=if(tag.type=="language")CatalogFilters(languages=setOf(tag.name.lowercase()))else CatalogFilters();enterSearch()
                 }
             },completed=selected.completed(positions),listState=detailList,hasProgress=settings.saveHistory&&positions.containsKey(selected.id),restart={startReading(selected,true)},onBookmarkRead={index->startReading(selected,bookmark=index)},onHide={if(extras.hide(selected))closeDemoDetail()},
                 relatedContent={
@@ -321,10 +322,10 @@ class MainActivity : FragmentActivity() {
                         SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={draft->openBuilder(draft)},onRandom={draft->keyboard?.hide();catalog.unifiedSearch(query,draft,positions,include,exclude+blockedTags).randomOrNull()?.let{openDetail(it)}},randomEnabled=true){filters=it;scope.launch{searchGrid.scrollToItem(0)}}
                     }
                     SearchResultsControls(sort,filters.languages,{sort=it;scope.launch{searchGrid.scrollToItem(0)}},{filters=filters.copy(languages=it);scope.launch{searchGrid.scrollToItem(0)}})
-                    SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t},onEdit={openBuilder()})
+                    SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t},onEdit=if(advancedSearch)({openBuilder()})else null)
                 }
             }else EditorialHeader(destination,"Offline preview",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=if(savedTagView==SavedTagView.NONE)"Browse tags" else savedTagView.label)},
-        bottomBar = {if(builderSnapshot==null)EditorialNavigation(destination){keyboard?.hide();focusManager.clearFocus();focusSearch=false;if(it==Destination.HOME&&destination==Destination.HOME){scope.launch{if(personalOpen)personalGrid.scrollToItem(0)else homeGrid.scrollToItem(0)}};destination=it;if(it!=Destination.SEARCH)detailReturns.clear()}}
+        bottomBar = {if(builderSnapshot==null)EditorialNavigation(destination){keyboard?.hide();focusManager.clearFocus();focusSearch=false;if(it==Destination.HOME){if(personalOpen)personalOpen=false else if(destination==Destination.HOME)scope.launch{homeGrid.scrollToItem(0)}};destination=it;if(it!=Destination.SEARCH)detailReturns.clear()}}
     ) { insets ->
         Column(Modifier.padding(insets).fillMaxSize()) {
             when(destination) {
@@ -361,7 +362,7 @@ class MainActivity : FragmentActivity() {
                                 if(!showTagList&&!localSaved){
                                     if(builder){
                                         BrowseAllTags(false){browseAll=true;scope.launch{tagsList.scrollToItem(0)}}
-                                        TagManagementGroup{FavoriteTagWrap((favoriteTags-blockedTags).sorted(),{it},{it in include}){applyQuick(it)}}
+                                        FavoriteTagWrap((favoriteTags-blockedTags).sorted(),{it},{it in include}){applyQuick(it)}
                                     }else TagOverviewMenus((favoriteTags-blockedTags).size,blockedTags.size,
                                         {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},
                                         {openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)})
@@ -380,7 +381,7 @@ class MainActivity : FragmentActivity() {
                             val blocked=tag in blockedTags
                             TagRegisterRow(tag,entry.value,blocked,builder,{
                                 if(builder&&!blocked){include=if(tag in include)include-tag else include+tag;exclude=exclude-tag}
-                                else if(!builder&&!blocked){query="";include=setOf(tag);exclude=emptySet();enterSearch()}
+                                else if(!builder&&!blocked){advancedSearch=false;query="";include=setOf(tag);exclude=emptySet();enterSearch()}
                             },included=tag in include,excluded=tag in exclude,compactSaved=localSaved){
                                 if(builder){
                                     TagSignButton(false,tag in exclude,!blocked){exclude=if(tag in exclude)exclude-tag else exclude+tag;include=include-tag}
@@ -399,7 +400,7 @@ class MainActivity : FragmentActivity() {
                 Destination.FAVORITES -> {
                     if(demoLibrary==LibrarySection.BOOKMARKS){TextButton(onClick={demoLibrary=LibrarySection.FAVORITES}){Text("Favorites")};BookmarkLibrary(false,{entry->catalog.firstOrNull{it.id==entry.id&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags)}},{g,index->openDetail(g);startReading(g,bookmark=index)})}else{
                     TextButton(onClick={demoLibrary=LibrarySection.BOOKMARKS}){Text("Bookmarks")}
-                    val ordered=(favoriteOrder.asReversed()+favorites.filter{it !in favoriteOrder}.sorted()).distinct().mapNotNull{id->catalog.find{it.id==id&&id in favorites&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags)}}
+                    val ordered=remember(favoriteOrder,favorites,extras.hiddenIds,blockedTags){(favoriteOrder.asReversed()+favorites.filter{it !in favoriteOrder}.sorted()).distinct().mapNotNull{id->catalog.find{it.id==id&&id in favorites&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags)}}}
                     FavoriteSortBar(favoriteSort,ordered.size){favoriteSort=it;prefs.edit().putString("favorite_sort",it.name).apply();scope.launch{favoritesGrid.scrollToItem(0)}}
                     GalleryGrid(sortFavorites(ordered,favoriteSort,history),favorites,positions,{openDetail(it)},{toggleFavorite(it)},"No favorites yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=favoritesGrid)}
                 }
@@ -932,7 +933,7 @@ internal data class EdgeJump(val origin:Int,val target:Int)
     val mediaActive=LocalMediaActive.current
     var preloadReady by remember(url){mutableStateOf(false)}
     LaunchedEffect(url,mediaActive,priority){
-        if(mediaActive&&!priority&&!preloadReady){delay(180);preloadReady=true}
+        if(mediaActive&&!priority&&!preloadReady){delay(120);preloadReady=true}
     }
     var retry by remember(g.id,index,url){mutableIntStateOf(0)}
     key(retry){

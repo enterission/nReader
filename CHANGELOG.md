@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.29 — Consistent Velvet Noir and responsive navigation
+
+- Compact Home, new bottom-nav touch feedback, flattened Tags/Advanced search and grouped filter controls; direct browse vs advanced Edit distinction.
+- Home exits For you; retain matching recommendation session and show first useful fresh batch earlier. Profile JSON parsing off main thread; bounded Home snapshots and centralized automatic update checks.
+- Transparent, feathered lock mark with unchanged launcher icon; numeric-only download progress notification.
+- Dedicated Hidden manga and Storage & cache settings; isolated image-cache cleanup and guarded incomplete-stage cleanup; `nReader-backup.json` export name with unchanged backup format.
+- VersionCode 32; signing, app ID, user data and transfer pacing unchanged. Native/mobile testing is a release gate.
+
 ## v0.28 — Bookmarks, private visibility and compact polish
 
 - Bookmarks at any page, grouped in Favorites → Bookmarks; jump to exact page independent of history. Local hide/unhide across discovery and existing libraries; saved data remains intact. Both new registers are included in manual backups.

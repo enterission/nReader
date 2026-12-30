@@ -1,8 +1,18 @@
-# nReader — v0.28
+# nReader — v0.29
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Public browsing requires no saved personal API key when the provider permits it. Connect a key to opt into account favorite synchronization.
 
-## Current version — v0.28 (Android and offline preview)
+## Current version — v0.29 (Android and offline preview)
+
+- Compact Home typography and For you affordance; ripple feedback is confined to the active navigation icon. Home explicitly exits For you. A normal tag browse no longer shows Edit; actual advanced selections retain it.
+- Consistent flat tag menus, side-by-side Include/Exclude summaries, grouped filter segments and collapsed custom range. No change to selection, language or page-range rules.
+- Transparent lock-only signature with feathered burgundy pulse; launcher icon and biometric/PIN logic unchanged. Reduced motion and background lifecycle are respected.
+- Foreground download notification updates with numeric pages only and a progress bar, no title, cover, ID or tag. No new notification channel or external data.
+- Settings → Hidden manga and Storage & cache. Manage downloads, see private byte totals, clear Coil and cover caches independently, or confirm cleanup of recognized incomplete stages when the transfer gate is free. Completed files and preferences remain separate. New backup export defaults to `nReader-backup.json`; older backup format and import compatibility stay unchanged.
+- For you retains a valid in-memory session and renders a useful fresh first batch earlier; local profile parsing runs off the UI thread. Existing language metadata cache and pacing remain. Home uses a bounded first-page snapshot; one automatic update scheduler. Adjacent swipe preloading stays bounded. No speed guarantees without device benchmarks.
+- VersionCode **32**, existing application ID and signing workflow unchanged. See [RELEASE-v0.29.md](RELEASE-v0.29.md) for verification and known limits.
+
+## v0.28 (historical)
 
 - Compact Home and For you controls, explicit Refresh, separate language strip, active bottom-navigation marker, initial cover skeletons and subtle favorite/count animations.
 - Multiple local page bookmarks per title, accessible in the reader, details and Favorites → Bookmarks, with explicit page jumps independent of the history setting.

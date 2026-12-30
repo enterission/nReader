@@ -131,7 +131,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.28"));
+assert($("#app").innerHTML.includes("Installed version · v0.29"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -365,4 +365,18 @@ click({unhide:"01"});assert(allowed(data[0]));assert(bookmarksMarkup().includes(
 state.detail="01";state.expandedTags=false;assert(detailSection("tag","Tags",["one","two","three","four","five"]).includes("Show 1 more"));assert(!detailSection("tag","Tags",["one","two","three","four","five"]).includes('data-detail-value="five"'));
 assert(personalBar().includes("Refresh"));assert(personalBar().includes("🇬🇧 EN"));
 console.log("PASS: v0.28 saved tag layout, independent bookmark restore, hidden manga and retained user data, compact For you");
+// v0.29: explicit Home exit, reuse a matching feed, direct tag vs advanced origin,
+// separate storage menu and non-destructive simulated cache action.
+state.tab="Home";state.settingsOpen=false;state.detail=null;state.reading=false;state.personal=false;state.personalIds=[];state.personalLanguage="all";state.personalProfileKey=null;
+state.favoriteTags=["fantasy"];state.blockedTags=[];state.hiddenIds=[];state.history=[];state.favorites=[];state.positions={};
+click({personal:""});assert(state.personal);const cached29=state.personalIds.slice();
+click({tab:"Home"});assert(!state.personal);assert($("#app").innerHTML.includes("Popular · "));assert(!$("#app").innerHTML.includes("Refresh recommendations"));
+click({personal:""});assert.deepEqual(state.personalIds,cached29);assert(state.personal);
+click({tab:"Tags"});click({filter:"fantasy"});assert.equal(state.tab,"Search");assert(!activeTags().includes("data-edit-tags"));
+click({addTags:""});assert(builderMarkup().includes("builder-pair"));click({showResults:""});assert(activeTags().includes("data-edit-tags"));
+state.settingsOpen=true;state.settingsSection="";render();assert(settingsMarkup().includes('data-settings-section="Hidden manga"'));assert(settingsMarkup().includes('data-settings-section="Storage & cache"'));
+state.settingsSection="Storage & cache";state.downloads=["01"];state.favorites=["01"];state.bookmarks={"01":[3]};render();click({clearCache:""});assert.deepEqual(state.downloads,["01"]);assert.deepEqual(state.favorites,["01"]);assert.deepEqual(state.bookmarks["01"],[3]);
+assert(lockMarkup().includes(lockIcon));assert.notEqual(lockIcon,approvedIcon);
+click({manageDownloads:""});assert.equal(state.tab,"Favorites");assert(state.downloadsOpen);
+console.log("PASS: v0.29 Home/For you reuse, simple vs advanced Edit, flat builder, dedicated storage, simulated cache isolation and transparent lock mark");
 `,ctx)
