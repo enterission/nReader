@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.sp
 
 /** Same language state as the full filter sheet; single choice matches the live API semantics. */
 @Composable internal fun SearchLanguageBar(selected:Set<String>,onSelect:(Set<String>)->Unit){
-    HomeLanguageBar(selected,onLanguage=onSelect)
+    FlatLanguageChoices(selected,false,toggleActive=false,onSelect=onSelect)
 }
 
 @Composable private fun FlatLanguageChoices(selected:Set<String>,multiple:Boolean,toggleActive:Boolean=true,segmented:Boolean=false,onSelect:(Set<String>)->Unit){

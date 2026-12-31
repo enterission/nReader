@@ -410,6 +410,7 @@ private data class DetailSearchReturn(
     var homeTotalPages by remember{mutableIntStateOf(1)}
     var homeRefresh by remember{mutableIntStateOf(0)}
     var homeLoading by remember{mutableStateOf(false)}
+    var firstHomeResolved by remember{mutableStateOf(false)}
     var homeAutoMore by remember{mutableStateOf(true)}
     var searchAutoMore by remember{mutableStateOf(true)}
     var homeError by remember{mutableStateOf("")}
@@ -812,8 +813,8 @@ private data class DetailSearchReturn(
             cdn=resolvedCdn;homeGalleries=merged;homeAutoMore=requestedPage==1||revalidate||merged.size>before.size
             if(fetchPage==1)homePreviewCache.put(requestKey,ApiPage(visible,result.numPages))
             homeLoadedKey=requestKey;homeLoadedPage=requestedPage;homeLoadedRefresh=homeRefresh
-            homeTotalPages=result.numPages
-        }catch(e:CancellationException){throw e}catch(e:Exception){homeError=(e as? ApiException)?.message?: "Could not load catalog. Check your connection."}
+            homeTotalPages=result.numPages;firstHomeResolved=true
+        }catch(e:CancellationException){throw e}catch(e:Exception){homeError=(e as? ApiException)?.message?: "Could not load catalog. Check your connection.";firstHomeResolved=true}
         finally{homeLoading=false}
     }
     LaunchedEffect(foregroundSearch,searchArmed,sort,submitted,page,refresh,blockedTags){
@@ -927,6 +928,12 @@ private data class DetailSearchReturn(
                 else (localDetail(entry.id)?.gallery?:entry.gallery(cdn)).takeUnless{hiddenOffline(it)}
             },onCounterOpen={g->showSettings=false;showDetail(g)},onManageDownloads={showSettings=false;librarySection=LibrarySection.DOWNLOADS;activate(Destination.FAVORITES)},readingStats=if(settings.saveHistory)readingSummary(history.map{it.gallery},positions)else 0 to 0);return
     }
+    // Existing initial catalogue request runs while the signature is visible.
+    // Cancellation on lock/background is not a completed load; success, empty or error is.
+    if(!firstHomeResolved&&tab==Destination.HOME&&selectedId==null&&!showSettings){
+        StartupSignature(LocalMediaActive.current)
+        return
+    }
     val localSelected=localDetail(selectedId)?.takeUnless{hiddenOffline(it.gallery)}
     val remoteOrVerified=detail?.takeIf{it.gallery.id==selectedId&&!hiddenOffline(it.gallery)}
     val d=if(reading)remoteOrVerified?:localSelected else localSelected?:remoteOrVerified
@@ -936,8 +943,9 @@ private data class DetailSearchReturn(
             if(preview!=null){
                 DetailScreen(preview.copy(coverUrl=null,pageUrls=emptyList()),preview.id in favIds,positions[preview.id]?:0,{closeDetail()},{},{},{},
                     metadata=emptyList(),listState=detailList,loading=detailError.isBlank(),failure=detailError,retry={detailRetry++},hasProgress=settings.saveHistory&&positions.containsKey(preview.id))
-            }else Scaffold(containerColor=BG,topBar={CompactBackHeader("Details",{closeDetail()})}) { insets ->
-                Column(Modifier.padding(insets).fillMaxSize().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+            }else Column(Modifier.fillMaxSize().background(BG)) {
+                CompactBackHeader("Details",{closeDetail()})
+                Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                     if(detailError.isNotBlank()){
                         Text(detailError,color=ACCENT)
                         if(detailError!="This gallery is hidden by blocked tags."&&detailError!="This manga is hidden.")TextButton(onClick={detailRetry++}){Text("Retry")}
@@ -980,7 +988,7 @@ private data class DetailSearchReturn(
             Surface(color=BG,modifier=Modifier.fillMaxWidth().statusBarsPadding()){
                 Column(Modifier.fillMaxWidth()){
                 Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
-                    IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Filled.ArrowBack,"Back from search")}
+                    IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close search")}
                     EditorialSearchField(query,{query=it;randomJob?.cancel()},UNIFIED_SEARCH_HINT,{submitUnified()},autoFocus=focusSearch,showSubmit=true,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f),onClear={query="";applySearch()})
                     SearchFilterButton(filters,false,tagCount=included.size+excluded.size,onBuildTags={draft,reset->openBuilder(draft,reset)},onRandom={draft,reset->randomManga(draft,reset)},randomEnabled=!randomBusy&&!loading){next,reset->
                         if(reset){included=emptyList();excluded=emptyList();advancedSearch=false}

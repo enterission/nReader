@@ -132,7 +132,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.34"));
+assert($("#app").innerHTML.includes("Installed version · v0.35"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -296,7 +296,7 @@ state.blockedTags=["mystery"];assert(tagRowMarkup("mystery").includes("disabled"
 click({showResults:""});assert.equal(state.tab,"Search");assert.equal(state.max,50);assert(state.hideCompleted);assert(activeTags().includes("data-edit-tags"));
 click({editTags:""});assert.equal(state.tab,"Tags");click({clear:""});click({builderBack:""});assert(state.include.includes("adventure"));assert.equal(state.max,50);
 click({filters:""});draftLanguages=["english"];$("#min-pages").value="0";$("#max-pages").value="100";$("#hide-completed").checked=false;click({addTags:""});assert.equal(state.max,100);click({builderBack:""});assert.equal(state.max,50);assert.equal(state.languages[0],"japanese");assert(state.hideCompleted);
-assert.equal(relatedLayout(5,2).count,4);assert.equal(relatedLayout(6,2).count,6);assert.equal(relatedLayout(5,3).columns,2);assert.equal(relatedLayout(6,4).count,4);
+assert.equal(relatedLayout(5,2).count,5);assert.equal(relatedLayout(6,2).count,6);assert.equal(relatedLayout(5,3).columns,3);assert.equal(relatedLayout(6,4).count,6);
 state.settingsOpen=false;state.detail=null;state.tab="Home";state.feed="today";state.blockedTags=[];state.limit=6;render();assert(grid(data).includes("data-more"));loadMore();assert(state.limit>6);
 settings.vertical=true;state.settingsSection="Reader";assert(!settingsMarkup().includes("Reading direction"));settings.vertical=false;assert(settingsMarkup().includes("Reading direction"));
 console.log("PASS: v0.22 compact Advanced search, row toggles, filter transaction, related layouts, Today preview and Swipe-only direction");
@@ -345,7 +345,7 @@ click({personal:""});assert(state.personal);assert.equal(new Set(state.personalI
 const initialIds27=state.personalIds.slice();loadMore();assert.equal(state.limit,12);assert.deepEqual(state.personalIds,initialIds27);
 click({personalLanguage:"english"});assert.equal(state.personalLanguage,"english");assert.equal(state.languages.join(","),"japanese");assert(state.personalIds.every(id=>data.find(g=>g.id===id).language==="english"));
 click({personal:""});assert.equal(state.personalLanguage,"english");assert.equal(new Set(state.personalIds).size,state.personalIds.length);
-state.detail="01";state.counterRows={};settings.counter=true;render();click({counterAdd:"01"});click({counterAdd:"01"});assert.equal(counterTotal(),2);assert.equal(load("counterRows",{})["01"],2);click({counterMinus:"01"});assert.equal(counterTotal(),1);
+state.detail="01";state.counterRows={};settings.counter=true;render();click({counterAdd:"01"});click({counterAdd:"01"});assert.equal(counterTotal(),2);assert.equal(load("counterRows",{})["01"],2);assert(!counterDetail(data[0]).includes("data-counter-minus"));click({counterMinus:"01"});assert.equal(counterTotal(),2);
 state.detail=null;state.settingsOpen=true;state.settingsSection="";render();assert(settingsMarkup().includes("Fap counter"));assert(!settingsMarkup().includes("Gallery layout</div>"));click({settingsSection:"Fap counter"});assert(settingsMarkup().includes("Most fapped"));click({settingsSection:"Most fapped"});assert(settingsMarkup().includes("The Last Lantern"));click({back:""});assert.equal(state.settingsSection,"Fap counter");click({back:""});assert.equal(state.settingsSection,"");click({back:""});assert(!state.settingsOpen);
 state.detail="01";settings.vertical=false;click({read:""});state.chrome=true;savePage(5);render();click({jump:String(data[0].pages-1),arrow:"last"});assert.equal(state.page,data[0].pages-1);assert($("#app").innerHTML.includes("data-undo-edge"));click({undoEdge:""});assert.equal(state.page,5);assert.equal(state.positions["01"],5);
 state.reading=false;state.detail=null;state.tab="Tags";state.savedTagView="favorites";assert(tagSearchMarkup().includes("Search favorite tags"));state.savedTagView="blocked";assert(tagSearchMarkup().includes("Search blocked tags"));
@@ -444,4 +444,16 @@ settings.rtl=true;assert.equal(tapAction(.1),"NEXT");assert.equal(tapAction(.9),
 state.zoom=true;assert.equal(tapAction(.9),"CONTROLS");state.zoom=false;settings.tapZones=false;assert.equal(tapAction(.1),"CONTROLS");
 console.log("PASS: v0.34 history removal with cancellation, protected saved data, tap zones, trim preview, volume preference");
 
+
+// v0.35: global column cycle, reset surviving failed Random, increment-only counter.
+state.settingsOpen=false;state.reading=false;state.detail=null;state.tab="Search";state.filtersOpen=false;state.query="impossible match";state.include=["fantasy"];state.exclude=["drama"];state.advancedSearch=true;
+click({filters:""});click({resetFilters:""});click({random:""});assert(state.filtersOpen);assert(draftResetTags);assert.equal(state.include.length,1);click({applyFilters:""});assert.equal(state.include.length,0);assert.equal(state.exclude.length,0);assert(!state.advancedSearch);
+state.tab="Home";state.query="";state.personal=false;state.limit=6;settings.columns=1;render();
+for(const expected of [2,3,4,1]){click({galleryCycle:""});assert.equal(settings.columns,expected);assert.equal(state.limit,6);assert.equal(load("settings",{}).columns,expected);assert.equal(relatedLayout(6,expected).columns,expected)}
+assert(galleryCycleMarkup(1).match(/<rect /g).length===1);assert(galleryCycleMarkup(4).match(/<rect /g).length===4);
+state.detail="01";state.counterRows={};settings.counter=true;render();assert(counterDetail(data[0]).includes("counter-spray"));assert.equal((counterDetail(data[0]).match(/class="spray-dot"/g)||[]).length,3);
+click({counterAdd:"01"});assert.equal(counterTotal(),1);click({counterMinus:"01"});assert.equal(counterTotal(),1);
+state.detail=null;state.settingsOpen=true;state.settingsSection="Fap counter";render();assert(settingsMarkup().includes("counter-stats-icon"));click({counterReset:""});click({confirmAccept:""});assert.equal(counterTotal(),0);
+assert(searchTop().includes("Close search"));
+console.log("PASS: v0.35 failed Random reset, global gallery cycle, B icon, increment-only counter and confirmed reset");
 `,ctx)

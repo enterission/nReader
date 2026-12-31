@@ -347,7 +347,7 @@ class MainActivity : FragmentActivity() {
             if(destination==Destination.SEARCH)Surface(color=BG,modifier=Modifier.fillMaxWidth().statusBarsPadding()){
                 Column(Modifier.fillMaxWidth()){
                     Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
-                        IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Filled.ArrowBack,"Back from search")}
+                        IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close search")}
                         EditorialSearchField(query,{query=it},UNIFIED_SEARCH_HINT,{galleryIdInput(query)?.let{id->catalog.firstOrNull{it.id.trimStart('0')==id && it.tags.none{tag->tag in blockedTags}}?.let{openDetail(it)}}},autoFocus=focusSearch,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f))
                         SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={draft,reset->openBuilder(draft,reset)},onRandom={draft,reset->keyboard?.hide();catalog.unifiedSearch(query,draft,positions,if(reset)emptySet()else include,(if(reset)emptySet()else exclude)+blockedTags).randomOrNull()?.let{openDetail(it)}},randomEnabled=true){next,reset->if(reset){include=emptySet();exclude=emptySet();advancedSearch=false};filters=next;scope.launch{searchGrid.scrollToItem(0)}}
                     }
@@ -460,14 +460,14 @@ class MainActivity : FragmentActivity() {
     val settings=LocalReaderSettings.current
     val extras=LocalLibraryExtras.current
     val visibleGalleries=remember(galleries,extras.hiddenIds){galleries.filterNot{extras.isHidden(it.id)}}
-    if(visibleGalleries.isEmpty() && footer==null) {
-        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) { Text(empty,color=MUTED) }
-        return
+    var layoutSwitchPending by remember(gridState){mutableStateOf(false)}
+    LaunchedEffect(gridState){
+        snapshotFlow{gridState.isScrollInProgress}.collect{if(it)layoutSwitchPending=false}
     }
     val currentNearEnd by rememberUpdatedState(onNearEnd)
     LaunchedEffect(gridState,visibleGalleries.size,onNearEnd!=null){
         if(onNearEnd!=null && visibleGalleries.isNotEmpty())snapshotFlow{
-            (gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1)>=visibleGalleries.size-1-settings.columns*2
+            !layoutSwitchPending&&(gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1)>=visibleGalleries.size-1-settings.columns*2
         }.collect{near->if(near)currentNearEnd?.invoke()}
     }
     var menu by remember{mutableStateOf<Gallery?>(null)}
@@ -481,7 +481,13 @@ class MainActivity : FragmentActivity() {
             onRemoveHistory=onRemoveHistory?.let{remove->{remove(chosen)}},
             reason=recommendationReason?.invoke(chosen),onDeleteDownload=onDeleteDownload?.let{remove->{remove(chosen)}})
     }
-    LazyVerticalGrid(state=gridState,columns=GridCells.Fixed(settings.columns),modifier=Modifier.fillMaxSize(),
+    Column(Modifier.fillMaxSize()){
+    Row(Modifier.fillMaxWidth().padding(end=6.dp),horizontalArrangement=Arrangement.End){
+        GalleryCycleButton{layoutSwitchPending=true}
+    }
+    if(visibleGalleries.isEmpty()&&footer==null){
+        Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text(empty,color=MUTED)}
+    }else LazyVerticalGrid(state=gridState,columns=GridCells.Fixed(settings.columns),modifier=Modifier.weight(1f).fillMaxWidth(),
         contentPadding=PaddingValues(start=6.dp,end=6.dp,bottom=12.dp),
         horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
         items(visibleGalleries,key={it.id}) { g ->
@@ -489,6 +495,7 @@ class MainActivity : FragmentActivity() {
         }
         if(visibleGalleries.isEmpty())item(span={GridItemSpan(maxLineSpan)}){Text(empty,color=MUTED,modifier=Modifier.padding(20.dp))}
         if(footer != null) item(span={ GridItemSpan(maxLineSpan) }) { footer() }
+    }
     }
 }
 
@@ -1141,8 +1148,11 @@ internal data class EdgeJump(val origin:Int,val target:Int)
 @Composable internal fun GallerySkeleton(){
     val columns=LocalReaderSettings.current.columns
     val pulse=rememberCoverShimmer()
-    LazyVerticalGrid(columns=GridCells.Fixed(columns),modifier=Modifier.fillMaxSize(),contentPadding=PaddingValues(6.dp),
+    Column(Modifier.fillMaxSize()){
+    Row(Modifier.fillMaxWidth().padding(end=6.dp),horizontalArrangement=Arrangement.End){GalleryCycleButton()}
+    LazyVerticalGrid(columns=GridCells.Fixed(columns),modifier=Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(6.dp),
         horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
         items(columns*4){LoadingCover(Modifier.fillMaxWidth().aspectRatio(.70f),pulse)}
+    }
     }
 }

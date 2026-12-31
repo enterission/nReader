@@ -46,14 +46,9 @@ internal fun eligibleRelated(rows:List<Gallery>,currentId:String,blocked:Set<Lon
 
 /** Largest approved complete layout; retain at most six and never invent results. */
 internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
-    val count=when{
-        available>=6&&preferredColumns!=4->6
-        available>=4->4
-        available>=2->2
-        else->available.coerceIn(0,1)
-    }
-    val columns=if(count==6&&preferredColumns==3)3 else if(count==4&&preferredColumns==4)4 else 2
-    return count to columns
+    val columns=preferredColumns.coerceIn(1,4)
+    // Keep the same recommendation titles when the layout cycles; use a partial final row.
+    return available.coerceIn(0,6) to columns
 }
 
 @Composable internal fun RelatedGalleryRows(galleries:List<Gallery>,favorites:Set<String>,positions:Map<String,Int>,
@@ -65,9 +60,12 @@ internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
     if(mediaActive)collectionTarget?.takeUnless{extras.isHidden(it.id)}?.let{g->AddToCollectionDialog(g){collectionTarget=null}}
     val visible=galleries.filterNot{extras.isHidden(it.id)}
     if(visible.isEmpty())return
-    val (count,columns)=relatedLayout(visible.size,LocalReaderSettings.current.columns.coerceIn(2,4))
+    val (count,columns)=relatedLayout(visible.size,LocalReaderSettings.current.columns.coerceIn(1,4))
     Column(Modifier.fillMaxWidth().padding(horizontal=2.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-        Text("Recommended manga",fontSize=15.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(start=4.dp))
+        Row(Modifier.fillMaxWidth().padding(start=4.dp),verticalAlignment=Alignment.CenterVertically){
+            Text("Recommended manga",fontSize=15.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+            GalleryCycleButton()
+        }
         visible.take(count).chunked(columns).forEach{row->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                 row.forEach{g->GalleryTile(g,g.id in favorites,positions[g.id],onOpen,onFavorite,modifier=Modifier.weight(1f),onLongClick={collectionTarget=g},displayColumns=columns)}
@@ -103,7 +101,7 @@ internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
         }
         if(enabled&&!failed){
             val pulse=rememberCoverShimmer()
-            val columns=LocalReaderSettings.current.columns.coerceIn(2,4)
+            val columns=LocalReaderSettings.current.columns.coerceIn(1,4)
             Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                 repeat(columns){LoadingCover(Modifier.weight(1f).aspectRatio(.70f),pulse)}
             }

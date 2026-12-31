@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,11 +56,12 @@ import androidx.compose.ui.platform.LocalDensity
 
 internal class ReaderSettings(context:Context) {
     private val prefs=context.getSharedPreferences("reader_settings",Context.MODE_PRIVATE)
+    private val newInstall=prefs.all.isEmpty()&&listOf("reader_credentials","reader_library","reader_live","reader_updates").all{context.getSharedPreferences(it,Context.MODE_PRIVATE).all.isEmpty()}
     var columns by mutableIntStateOf(prefs.getInt("columns",2).coerceIn(1,4))
     var showTitles by mutableStateOf(prefs.getBoolean("titles",true))
     var showPages by mutableStateOf(prefs.getBoolean("pages",true))
     var saveHistory by mutableStateOf(prefs.getBoolean("history",true))
-    var rtl by mutableStateOf(prefs.getBoolean("rtl",false))
+    var rtl by mutableStateOf(prefs.getBoolean("rtl",newInstall))
     var vertical by mutableStateOf(prefs.getBoolean("vertical",false))
     var immersive by mutableStateOf(prefs.getBoolean("immersive",true))
     var awake by mutableStateOf(prefs.getBoolean("awake",true))
@@ -73,10 +75,14 @@ internal class ReaderSettings(context:Context) {
     var showCounter by mutableStateOf(prefs.getBoolean("show_counter",true))
     // New installs only: opt in by default if the exact Android authentication
     // mechanism is available. An upgrade never overwrites an existing choice.
-    private val newInstall=prefs.all.isEmpty()&&listOf("reader_credentials","reader_library","reader_live","reader_updates").all{context.getSharedPreferences(it,Context.MODE_PRIVATE).all.isEmpty()}
     private val canLock=runCatching{BiometricManager.from(context).canAuthenticate(authenticators)==BiometricManager.BIOMETRIC_SUCCESS}.getOrDefault(false)
     var deviceLock by mutableStateOf(prefs.getBoolean("lock",newInstall&&canLock))
-    init { if(!prefs.contains("lock"))prefs.edit().putBoolean("lock",deviceLock).apply() }
+    init {
+        if(!prefs.contains("lock")||!prefs.contains("rtl"))prefs.edit().apply{
+            if(!prefs.contains("lock"))putBoolean("lock",deviceLock)
+            if(!prefs.contains("rtl"))putBoolean("rtl",rtl)
+        }.apply()
+    }
     var lockDelay by mutableIntStateOf(validLockDelay(prefs.getInt("lock_delay",5)))
     fun save(){prefs.edit().putInt("columns",columns).putBoolean("titles",showTitles).putBoolean("pages",showPages)
         .putBoolean("history",saveHistory).putBoolean("rtl",rtl).putBoolean("vertical",vertical).putBoolean("immersive",immersive)
@@ -210,7 +216,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     val hiddenCount=extras.data.hidden.count{(offlineId(it.id)!=null)==counterLive}
     var backupBusy by remember{mutableStateOf(false)}
     val updates=LocalAppUpdates.current
-    val updateAvailable=updates.result is UpdateResult.Available
+    val updateAvailable=updates.available!=null
     fun toggle(name:String){if(!syncBusy&&!backupBusy)expanded=if(expanded==name)null else name}
     fun goBack(){if(!syncBusy&&!backupBusy){if(expanded=="Most fapped")expanded="Fap counter" else if(expanded!=null)expanded=null else back()}}
     fun visible(name:String)=expanded==null||expanded==name
@@ -317,7 +323,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 if(onReturnLive!=null)SettingsAction("Return to live browsing",onReturnLive,Modifier.fillMaxWidth())
                 if(BuildConfig.DEBUG&&onOfflineDemo!=null)SettingsAction("Offline demo",onOfflineDemo,Modifier.fillMaxWidth())
             }
-            SettingsGroup("Fap counter",Icons.Outlined.BarChart,"$counterCount registered",expanded=="Fap counter",{toggle("Fap counter")},visible=visible("Fap counter"),enabled=!backupBusy){
+            SettingsGroup("Fap counter",ImageVector.vectorResource(R.drawable.ic_counter_stats),"$counterCount registered",expanded=="Fap counter",{toggle("Fap counter")},visible=visible("Fap counter"),enabled=!backupBusy){
                 CounterOverview(counterLive,counterGallery,onCounterOpen,false,{expanded="Most fapped"})
             }
             if(expanded=="Most fapped")CounterOverview(counterLive,counterGallery,onCounterOpen,true,{})
@@ -391,28 +397,29 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
 }
 
 @Composable private fun GalleryLayoutChoices(value:Int,onChange:(Int)->Unit){
-    Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+    Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         (1..4).chunked(2).forEach{row->
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-        row.forEach{n->
-            val selected=n==value
-            Box(Modifier.weight(1f).heightIn(min=66.dp).clip(VELVET_RADIUS).background(if(selected)ACTIVE else BG)
-                .border(1.dp,if(selected)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS)
-                .selectable(selected,onClick={onChange(n)},role=Role.RadioButton).padding(6.dp),contentAlignment=Alignment.Center){
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                    repeat(n){index->
-                        Box(Modifier.weight(1f).height(45.dp).clip(RoundedCornerShape(3.dp))
-                            .background(if(selected)Color(0xFF654055) else Color(0xFF352631)),contentAlignment=Alignment.Center){
-                            Text((index+1).toString(),fontSize=11.sp,color=INK,maxLines=1)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                row.forEach{n->
+                    val selected=n==value
+                    Column(Modifier.weight(1f).heightIn(min=136.dp).clip(VELVET_RADIUS).background(if(selected)ACTIVE else BG)
+                        .border(1.dp,if(selected)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS)
+                        .selectable(selected,onClick={onChange(n)},role=Role.RadioButton).padding(10.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(7.dp)){
+                        repeat(2){
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                repeat(n){Box(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(3.dp))
+                                    .background(if(selected)Color(0xFF654055) else Color(0xFF352631)))}
+                            }
                         }
+                        Text("$n ${if(n==1)"column" else "columns"}",fontSize=12.sp,color=if(selected)ACCENT else INK,fontWeight=FontWeight.Medium)
                     }
                 }
             }
         }
-        }
-        }
     }
 }
+
 @Composable private fun SettingsChoices(labels:List<String>,selected:Int,onClick:(Int)->Unit){
     BoxWithConstraints(Modifier.fillMaxWidth()){
         val count=if(labels.size>3&&(maxWidth<310.dp||LocalDensity.current.fontScale>1.2f))3 else labels.size

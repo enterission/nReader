@@ -42,4 +42,12 @@ class ReleasePolicyTest {
     @Test(expected = IOException::class) fun responseOverLimitIsRejected() {
         ByteArrayInputStream("oversize".toByteArray()).readBoundedUtf8(4)
     }
+    @Test fun confirmedNoticeSurvivesFailedOrCheckingRefresh(){
+        val release=AppRelease("v0.36","Notes","https://github.com/owner/repo/releases/tag/v0.36",true)
+        assertEquals(release,retainedRelease(null,UpdateResult.Available(release)))
+        assertEquals(release,retainedRelease(release,UpdateResult.Checking))
+        assertEquals(release,retainedRelease(release,UpdateResult.Failed("Offline")))
+        assertNull(retainedRelease(release,UpdateResult.Latest))
+        assertNull(retainedRelease(release,UpdateResult.Unconfigured))
+    }
 }

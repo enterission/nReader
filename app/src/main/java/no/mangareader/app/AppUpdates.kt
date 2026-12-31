@@ -33,6 +33,13 @@ internal sealed interface UpdateResult {
     data class Failed(val message: String) : UpdateResult
 }
 
+/** A failed refresh never invalidates an already validated release notice. */
+internal fun retainedRelease(previous:AppRelease?,checked:UpdateResult):AppRelease?=when(checked){
+    is UpdateResult.Available->checked.release
+    UpdateResult.Latest,UpdateResult.Unconfigured->null
+    else->previous
+}
+
 /** Independent, unauthenticated GitHub client. No gallery/search/session data is read or forwarded. */
 internal object GitHubUpdates {
     suspend fun check(repo: String, installed: String): UpdateResult = withContext(Dispatchers.IO) {
@@ -89,6 +96,8 @@ internal class AppUpdateController(context: Context, private val scope: Coroutin
     }
     var result by mutableStateOf<UpdateResult>(cachedResult())
         private set
+    var available by mutableStateOf((result as? UpdateResult.Available)?.release)
+        private set
     var showDialog by mutableStateOf(false)
     fun check(automatic: Boolean = false) {
         if (!configured || result == UpdateResult.Checking) return
@@ -107,6 +116,7 @@ internal class AppUpdateController(context: Context, private val scope: Coroutin
                 UpdateResult.Failed("Could not check for updates. Try again later.")
             }
             val checked=result
+            available=retainedRelease(available,checked)
             when(checked){
                 is UpdateResult.Available->{
                     prefs.edit().putString("cached_repo",BuildConfig.UPDATE_REPOSITORY)
@@ -114,7 +124,7 @@ internal class AppUpdateController(context: Context, private val scope: Coroutin
                         .putBoolean("cached_apk",checked.release.hasApk).apply()
                     showDialog=true
                 }
-                UpdateResult.Latest->prefs.edit().remove("cached_repo").remove("cached_tag").remove("cached_changes").remove("cached_apk").apply()
+                UpdateResult.Latest->{showDialog=false;prefs.edit().remove("cached_repo").remove("cached_tag").remove("cached_changes").remove("cached_apk").apply()}
                 else->Unit
             }
         }
@@ -137,9 +147,9 @@ internal val LocalAppUpdates = staticCompositionLocalOf<AppUpdateController> { e
     SettingsHero(icon,"v"+BuildConfig.VERSION_NAME,status,tint)
     VelvetAction("Check for updates",{updates.check()},Modifier.fillMaxWidth(),icon=Icons.Outlined.Sync,primary=true,
         enabled=updates.configured&&result!=UpdateResult.Checking)
-    if(result is UpdateResult.Available){
+    updates.available?.let{release->
+        if(result !is UpdateResult.Available)Text("Version ${release.tag.removePrefix("v")} available · last confirmed",color=VELVET_GREEN,style=MaterialTheme.typography.bodySmall)
         SettingsAction("What's new",{updates.showDialog=true},Modifier.fillMaxWidth(),Icons.Outlined.Info)
-        SettingsAction(if(result.release.hasApk)"Download update" else "View release",{updates.showDialog=true},Modifier.fillMaxWidth(),Icons.Outlined.Download)
     }
     HorizontalDivider(color=LINE)
     VelvetSwitch("Check automatically",settings.autoUpdates,enabled=updates.configured){settings.autoUpdates=it;settings.save()}
@@ -147,10 +157,9 @@ internal val LocalAppUpdates = staticCompositionLocalOf<AppUpdateController> { e
 }
 
 @Composable internal fun UpdateAvailableDialog(controller: AppUpdateController) {
-    val result = controller.result as? UpdateResult.Available ?: return
+    val release = controller.available ?: return
     if (!controller.showDialog) return
     val ctx = LocalContext.current
-    val release = result.release
     var openError by remember(release.url) { mutableStateOf(false) }
     VelvetConfirmation(
         onDismissRequest = { controller.showDialog = false },

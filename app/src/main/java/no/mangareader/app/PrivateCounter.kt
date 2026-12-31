@@ -1,19 +1,23 @@
 package no.mangareader.app
 
 import android.content.Context
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.*
@@ -95,10 +99,6 @@ internal class PrivateCounter(context:Context){
             (old?.count?:0)+1,g.palette.coerceIn(0,5))
         return write(listOf(entry)+rows.filterNot{it.id==g.id})
     }
-    fun undo(id:String){
-        val entry=rows.firstOrNull{it.id==id}?:return
-        write(rows.mapNotNull{if(it.id!=id)it else if(entry.count>1)entry.copy(count=entry.count-1)else null})
-    }
     fun reset(live:Boolean){write(rows.filter{it.live!=live})}
 }
 internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error("Counter store missing")}
@@ -109,17 +109,39 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
     if(!counter.storageReadable){Text("Counter data could not be read. Existing data was kept.",color=MUTED,fontSize=12.sp);return}
     val count=counter.rows.firstOrNull{it.id==g.id}?.count?:0
     var note by remember(g.id){mutableStateOf("")}
-    val pulse=remember(g.id){Animatable(1f)}
-    LaunchedEffect(count){if(count>0){pulse.snapTo(1.14f);pulse.animateTo(1f,tween(180))}}
+    var press by remember(g.id){mutableIntStateOf(0)}
+    val progress=remember(g.id){Animatable(1f)}
+    val context=LocalContext.current
+    val mediaActive=LocalMediaActive.current
+    LaunchedEffect(press,mediaActive){
+        val animate=mediaActive&&runCatching{android.provider.Settings.Global.getFloat(context.contentResolver,android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0f}.getOrDefault(true)
+        if(press>0&&animate){progress.snapTo(0f);progress.animateTo(1f,tween(320,easing=LinearEasing))}
+        else {progress.snapTo(1f);if(!mediaActive)press=0}
+    }
     Column(Modifier.fillMaxWidth()){
         Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
-            Icon(Icons.Outlined.LocalFireDepartment,null,tint=ACCENT,modifier=Modifier.size(22.dp))
-            Spacer(Modifier.width(7.dp))
             Text("Fap counter",color=INK,fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
-            if(count>0)IconButton(onClick={counter.undo(g.id);note=""},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Remove,"Decrease counter",tint=MUTED,modifier=Modifier.size(18.dp))}
-            else Spacer(Modifier.width(10.dp))
-            Text(count.toString(),color=ACCENT,fontWeight=FontWeight.SemiBold,fontSize=18.sp,modifier=Modifier.graphicsLayer{scaleX=pulse.value;scaleY=pulse.value})
-            IconButton(onClick={if(counter.add(g))note="" else note="Counter storage limit reached."},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Add,"Increase counter",tint=ACCENT)}
+            Text(count.toString(),color=INK,fontWeight=FontWeight.SemiBold,fontSize=18.sp)
+            Spacer(Modifier.width(8.dp))
+            IconButton(onClick={if(counter.add(g)){note="";press++}else note="Counter storage limit reached."},modifier=Modifier.size(64.dp,44.dp).clip(VELVET_RADIUS).background(ACTIVE)){
+                Box(Modifier.size(56.dp,41.dp),contentAlignment=Alignment.Center){
+                    Icon(ImageVector.vectorResource(R.drawable.ic_counter_spray),"Increase counter",tint=Color.Unspecified,
+                        modifier=Modifier.matchParentSize().graphicsLayer{
+                            val scale=1f+.2f*kotlin.math.sin(Math.PI*progress.value).toFloat()
+                            scaleX=scale;scaleY=scale;transformOrigin=TransformOrigin(40f/105f,38f/77f)
+                        })
+                    Canvas(Modifier.matchParentSize()){
+                        val t=progress.value
+                        if(t<1f){
+                            val x=size.width/105f;val y=size.height/77f
+                            fun dot(cx:Float,cy:Float,r:Float){drawCircle(Color.White.copy(alpha=1f-t),r*minOf(x,y),Offset(cx*x,(cy+6f)*y))}
+                            dot(83f+10f*t,5f-5f*t,3.2f)
+                            dot(81f+17f*t,23f+3f*t,2.1f)
+                            dot(77f+7f*t,47f+13f*t,2.7f)
+                        }
+                    }
+                }
+            }
         }
         if(note.isNotBlank())Text(note,color=MUTED,fontSize=11.sp)
     }
@@ -140,7 +162,7 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
         dismissButton={TextButton(onClick={confirmReset=false}){Text("Cancel")}})
     if(!all){
         Column(Modifier.fillMaxWidth().padding(top=10.dp,bottom=4.dp),horizontalAlignment=Alignment.CenterHorizontally){
-            Icon(Icons.Outlined.LocalFireDepartment,null,tint=ACCENT,modifier=Modifier.size(32.dp))
+            Icon(ImageVector.vectorResource(R.drawable.ic_counter_stats),null,tint=ACCENT,modifier=Modifier.size(42.dp))
         }
         Row(Modifier.fillMaxWidth().padding(vertical=12.dp),
             verticalAlignment=Alignment.CenterVertically){

@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.35 — Gallery controls and counter polish
+
+- Restore compact Search language choices and X close button; keep All, JP, CN, EN.
+- Enlarge the 2×2 Appearance cards; cycle the single shared gallery setting directly from galleries, including the recommended section.
+- Keep the cold-start signature until the first catalogue result (including empty or error); avoid replay on short unlock.
+- RTL by default only on new installs; retain existing saved directions. Compact Details fallback.
+- Keep validated update notice on check failure; a single What's new entry opens the release dialog.
+- New increment-only local counter artwork and animation; remove per-title decrement, keep confirmed reset in Settings.
+- Fix preview Reset after unsuccessful Random. History removal already clears reading position without deleting saved items.
+- VersionCode 38; no public release, Obtainium, FapWrap or automatic backup.
+
 ## v0.34 — Private UI and update-readiness test
 
 - Center top-level Tags and Appearance without scaling controls; preserve scroll fallback.
