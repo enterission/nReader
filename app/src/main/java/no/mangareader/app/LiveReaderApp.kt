@@ -119,14 +119,13 @@ import org.json.JSONObject
     else if(!showCredentialForm && api!=null) {
         androidx.compose.runtime.key(api){
             val prefs=remember{context.getSharedPreferences("reader_live",Context.MODE_PRIVATE)}
-var initial by remember(prefs){
-    mutableStateOf<Result<LiveStoredRows>?>(null)
-}
-LaunchedEffect(prefs){
-    initial=withContext(Dispatchers.IO){
-        runCatching{readLiveStoredRows(prefs)}
-    }
-}
+            var initial by remember(prefs){
+                mutableStateOf<Result<LiveStoredRows>?>(null)
+            }
+            LaunchedEffect(prefs){
+                initial=withContext(Dispatchers.IO){
+                    runCatching{readLiveStoredRows(prefs)}
+                }
             }
             val loaded=initial
             if(loaded==null){
