@@ -69,6 +69,15 @@ jobs:
           name: nreader-release-dependency-review
           path: ${{ runner.temp }}/nreader-audit/
           if-no-files-found: ignore
+      - name: Upload release lint diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nreader-release-lint-report
+          path: |
+            app/build/reports/lint-results-release.*
+            app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
+          if-no-files-found: ignore
   sign:
     needs: build
     if: github.ref == 'refs/heads/main'

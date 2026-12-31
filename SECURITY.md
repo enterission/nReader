@@ -1,4 +1,12 @@
-# nReader security review — v0.32
+# nReader security review — v0.33
+
+## v0.33 focused delta
+
+The optional app-private `reader_cdn_cache_v1` register stores only validated HTTPS CDN configuration and a timestamp, for at most five minutes of cold-start reuse. No identifiers, credentials, gallery history or recommendation data are stored there. Invalid or expired configuration is ignored; the existing validated media transport still checks DNS, scheme, redirects, headers and response limits. Configuration changes during that short reuse interval require the next eligible refresh; this must be tested on the actual provider. No new endpoint or permission.
+
+Saved favorite/history rows retain the existing JSON representation, including unknown fields; the extras register still checks the original count and size constraints. Write ordering and account sync reconciliation are preserved; intentionally do not replace them with a delayed asynchronous writer. Counter data that cannot be parsed is not overwritten. Completed download reuse is only for a fully validated service result in the current process; a fresh process or missed completion still performs a full validation. No change to private storage, transfer timing, resumable checkpoints or notification privacy.
+
+Both v0.32 CI corrections are included. Debug CI exposes release lint failures and uploads reports when available; the isolated signing job and registered fingerprint check are unchanged. No dependency cache or default R8 shrinker is enabled without a verified dependency baseline and physical-device validation. No live provider or Android native test has been run here.
 
 ## v0.32 focused delta
 

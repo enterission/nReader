@@ -40,10 +40,17 @@ internal fun validCollectionName(name:String)=name.isNotBlank()&&name.length<=80
 internal fun applyMembership(rows:List<MangaCollection>,g:CollectionGallery,selected:Set<String>):List<MangaCollection> =
     rows.map{row->
         if(row.live!=(offlineId(g.id)!=null))row
-        else row.copy(entries=if(row.id in selected){
-            if(row.entries.any{it.id==g.id})row.entries.map{if(it.id==g.id)g else it}else listOf(g)+row.entries
-        }else row.entries.filterNot{it.id==g.id})
+        else{
+            val existing=row.entries.firstOrNull{it.id==g.id}
+            when{
+                row.id in selected&&existing==null->row.copy(entries=listOf(g)+row.entries)
+                row.id in selected&&existing!=g->row.copy(entries=row.entries.map{if(it.id==g.id)g else it})
+                row.id !in selected&&existing!=null->row.copy(entries=row.entries.filterNot{it.id==g.id})
+                else->row
+            }
+        }
     }
+
 internal fun collectionsJson(rows:List<MangaCollection>)=JSONArray().apply{
     rows.forEach{row->put(JSONObject().put("id",row.id).put("name",row.name).put("live",row.live).put("entries",JSONArray().apply{
         row.entries.forEach{e->put(JSONObject().put("id",e.id).put("title",e.title).put("path",e.path).put("pages",e.pages)
@@ -89,7 +96,7 @@ internal fun parseCollections(array:JSONArray):List<MangaCollection>{
 
 @Composable internal fun AddToCollectionDialog(g:Gallery,onDismiss:()->Unit){
     val extras=LocalLibraryExtras.current
-	val mediaActive=LocalMediaActive.current
+    val mediaActive=LocalMediaActive.current
     val rows=extras.data.collections.filter{it.live==g.live}
     var selected by remember(g.id){mutableStateOf(rows.filter{r->r.entries.any{it.id==g.id}}.map{it.id}.toSet())}
     var create by remember{mutableStateOf(false)}
@@ -164,7 +171,7 @@ internal fun parseCollections(array:JSONArray):List<MangaCollection>{
                 }
             }
             if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
-            SettingsAction("New collection",{create=true},Modifier.fillMaxWidth(),Icons.Outlined.Add)
+            VelvetAction("New collection",{create=true},Modifier.fillMaxWidth().padding(top=6.dp,bottom=8.dp),icon=Icons.Outlined.Add,accent=true,compact=true)
         }
     }else{
         Row(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){

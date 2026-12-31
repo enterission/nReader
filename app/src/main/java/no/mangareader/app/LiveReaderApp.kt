@@ -77,12 +77,12 @@ import org.json.JSONObject
     LaunchedEffect(allowRestore) {
         if(allowRestore && !initialized){
             when(val saved=store.load()){
-                CredentialLoad.Missing->client=LiveApi()
+                CredentialLoad.Missing->client=LiveApi(context=context)
                 CredentialLoad.Unavailable->{
                     note="The saved API key could not be unlocked. You can enter a new key or forget the saved key."
-                    recovery=true;client=LiveApi()
+                    recovery=true;client=LiveApi(context=context)
                 }
-                is CredentialLoad.Available->client=LiveApi(saved.credential.key,saved.credential.contact)
+                is CredentialLoad.Available->client=LiveApi(saved.credential.key,saved.credential.contact,context)
             }
             initialized=true
         }
@@ -96,7 +96,7 @@ import org.json.JSONObject
             try{
                 recovery=!store.forget()
                 note=if(recovery) "Could not confirm deletion of the saved key. Try again or clear this app's storage in Android settings (this removes all app data)." else ""
-                client=LiveApi();showCredentialForm=recovery
+                client=LiveApi(context=context);showCredentialForm=recovery
             }finally{busy=false}
         }
     }
@@ -119,13 +119,9 @@ import org.json.JSONObject
     else if(!showCredentialForm && api!=null) {
         androidx.compose.runtime.key(api){
             val prefs=remember{context.getSharedPreferences("reader_live",Context.MODE_PRIVATE)}
-            var initial by remember(prefs){
-                mutableStateOf<Result<LiveStoredRows>?>(null)
-            }
+            var initial by remember(prefs){mutableStateOf<Result<LiveStoredRows>?>(null)}
             LaunchedEffect(prefs){
-                initial=withContext(Dispatchers.IO){
-                    runCatching{readLiveStoredRows(prefs)}
-                }
+                initial=withContext(Dispatchers.IO){runCatching{readLiveStoredRows(prefs)}}
             }
             val loaded=initial
             if(loaded==null){
@@ -161,7 +157,7 @@ import org.json.JSONObject
                         try{
                             if(store.save(submitted,submittedContact)){
                                 resetSync()
-                                client=LiveApi(submitted,submittedContact)
+                                client=LiveApi(submitted,submittedContact,context)
                                 key="";contact="";recovery=false;showCredentialForm=false;demo=false
                             }else{
                                 recovery=true
@@ -195,24 +191,35 @@ import org.json.JSONObject
 }
 
 internal const val MAX_SAVED_TAG_IDS=2048
-private fun recordJson(g:Gallery)=JSONObject().put("id",g.id).put("title",g.title).put("pages",g.pages).put("thumbnail",g.thumbnailPath).put("language",g.language)
-    .put("tag_ids",JSONArray(g.tagIds.takeIf{it.size<=MAX_SAVED_TAG_IDS}?.filter{it>0}?:emptyList<Long>()))
+/** Saved row with its original JSON (including unknown fields) and parsed metadata. The
+ * register still uses the exact same JSON array and synchronous preference ordering. */
+private data class SavedLiveRow(val gallery:Gallery,val json:String){
+    val id:String get()=gallery.id
+    fun withCdn(cdn:ApiCdn?)=if(cdn==null)gallery else gallery.copy(thumbnailUrl=cdn.url(gallery.thumbnailPath,true))
+}
 private fun savedTagIds(o:JSONObject):Set<Long>{
     val a=o.optJSONArray("tag_ids")?:return emptySet()
     if(a.length()>MAX_SAVED_TAG_IDS)return emptySet()
     val ids=(0 until a.length()).map{a.optLong(it,-1)}
     return if(ids.any{it<=0})emptySet()else ids.toSet()
 }
-private fun savedGallery(o:JSONObject,cdn:ApiCdn?,profile:Boolean=false)=Gallery(o.getString("id"),o.getString("title"),"",emptyList(),o.optInt("pages"),0,0,0,0,0,0,
-    thumbnailUrl=cdn?.url(o.optString("thumbnail"),true),thumbnailPath=o.optString("thumbnail"),live=true,language=o.optString("language"),tagIds=if(profile)savedTagIds(o)else emptySet())
-private data class LiveStoredRows(val favorites:List<JSONObject>,val history:List<JSONObject>,
+private fun parseSavedRow(o:JSONObject):SavedLiveRow{
+    val id=o.getString("id");require(syncGalleryId(id)!=null);o.getInt("pages")
+    val g=Gallery(id,o.getString("title"),"",emptyList(),o.optInt("pages"),0,0,0,0,0,0,
+        thumbnailPath=o.optString("thumbnail"),live=true,language=o.optString("language"),tagIds=savedTagIds(o))
+    return SavedLiveRow(g,o.toString())
+}
+private fun recordRow(g:Gallery)=parseSavedRow(JSONObject().put("id",g.id).put("title",g.title).put("pages",g.pages).put("thumbnail",g.thumbnailPath).put("language",g.language)
+    .put("tag_ids",JSONArray(g.tagIds.takeIf{it.size<=MAX_SAVED_TAG_IDS}?.filter{it>0}?:emptyList<Long>())))
+private fun encodeSavedRows(rows:List<SavedLiveRow>)=joinEncodedRows(rows.map{it.json})
+private data class LiveStoredRows(val favorites:List<SavedLiveRow>,val history:List<SavedLiveRow>,
     val starred:List<ApiTag>,val blocked:List<ApiTag>,val positions:Map<String,Int>)
 private fun readLiveStoredRows(prefs:SharedPreferences):LiveStoredRows{
     fun rows(key:String):List<JSONObject>{
         val a=JSONArray(prefs.getString(key,"[]")?:error("Local register unavailable"))
         return (0 until a.length()).map{a.getJSONObject(it)}
     }
-    fun galleries(key:String)=rows(key).also{list->list.forEach{require(syncGalleryId(it.getString("id"))!=null);it.getString("title");it.getInt("pages")}}
+    fun galleries(key:String)=rows(key).map(::parseSavedRow)
     fun tags(key:String)=rows(key).map(::parseTag).also{list->require(list.all{it.id>0&&it.type.matches(Regex("[a-zA-Z_]+"))&&it.name.isNotBlank()})}
     val positions=prefs.all.mapNotNull{(name,value)->if(name.startsWith("position_")&&value is Int)name.removePrefix("position_") to value else null}.toMap()
     return LiveStoredRows(galleries("favorites"),galleries("history"),tags("tag_favorites"),tags("blocked_tags"),positions)
@@ -244,6 +251,10 @@ private data class DetailSearchReturn(
     var tab by remember{mutableStateOf(Destination.HOME)}
     var focusSearch by remember{mutableStateOf(false)}
     var searchReturn by remember{mutableStateOf(Destination.HOME)}
+    val homeMerge=remember{PagedRowIndex<Gallery,String>{it.id}}
+    val searchMerge=remember{PagedRowIndex<Gallery,String>{it.id}}
+    val personalMerge=remember{PagedRowIndex<Gallery,String>{it.id}}
+    val tagMerge=remember{PagedRowIndex<ApiTag,Long>{it.id}}
     val homeGrid=rememberLazyGridState()
     val personalGrid=rememberLazyGridState()
     var personalOpen by remember{mutableStateOf(false)}
@@ -259,9 +270,11 @@ private data class DetailSearchReturn(
     var personalNote by remember{mutableStateOf("")}
     var personalLanguages by remember{mutableStateOf(emptySet<String>())}
     var previouslySuggested by remember{mutableStateOf(emptyList<String>())}
-    fun openPersonal(refresh:Boolean=true,clear:Boolean=false){
+    var forcePersonalRefresh by remember{mutableStateOf(false)}
+    fun openPersonal(refresh:Boolean=true,clear:Boolean=false,fresh:Boolean=false){
+        forcePersonalRefresh=fresh
         if(refresh)previouslySuggested=(personalRows.map{it.id}+previouslySuggested).distinct().take(240)
-        personalOpen=true;personalGeneration++;personalRequest=0;personalLoaded=-1;personalSession=null
+        personalMerge.clear();personalOpen=true;personalGeneration++;personalRequest=0;personalLoaded=-1;personalSession=null
         personalNote="";personalMore=false;personalAutoMore=false;personalBusy=true
         if(clear){personalRows=emptyList();personalReasons=emptyMap()}
     }
@@ -276,12 +289,13 @@ private data class DetailSearchReturn(
     var librarySection by remember{mutableStateOf(LibrarySection.FAVORITES)}
     var collectionId by remember{mutableStateOf<String?>(null)}
     val showDownloads=librarySection==LibrarySection.DOWNLOADS
+    var offlineScanRequested by remember{mutableStateOf(false)}
     var offlineReady by remember{mutableStateOf(false)}
     var offlineScanned by remember{mutableStateOf(false)}
     var scannedCompletion by remember{mutableLongStateOf(-1L)}
     var downloads by remember{mutableStateOf(listOf<OfflineEntry>())}
-    val transferState by OfflineTransfer.state.collectAsState()
-    val downloadProgress=transferState.progress
+    val transferState by OfflineTransfer.summary.collectAsState(initial=OfflineTransfer.currentSummary())
+    val downloadId=transferState.activeId
     var offlineNote by remember{mutableStateOf("")}
     var offlineNoteId by remember{mutableStateOf<String?>(null)}
     var confirmDownload by remember{mutableStateOf<ApiDetail?>(null)}
@@ -289,16 +303,17 @@ private data class DetailSearchReturn(
     var permissionRequest by remember{mutableStateOf<ApiDetail?>(null)}
     var deleting by remember{mutableStateOf(false)}
     // Backgrounding/locking the UI must not cancel a user-authorized foreground-service job.
-    LaunchedEffect(networkEnabled,transferState.completion){
+    LaunchedEffect(networkEnabled,offlineScanRequested,transferState.completion){
         if(!networkEnabled){confirmDownload=null;confirmDelete=null;return@LaunchedEffect}
+        if(!offlineScanRequested&&transferState.completion==0L)return@LaunchedEffect
         if(offlineReady&&scannedCompletion==transferState.completion)return@LaunchedEffect
         try{
             val completion=transferState.completion
-            val completedId=transferState.id
-            downloads=if(offlineReady&&completion==scannedCompletion+1&&completedId!=null&&transferState.progress==null){
-                val entry=offline.findCompleted(completedId)
-                if(entry!=null)(listOf(entry)+downloads.filterNot{it.detail.gallery.id==completedId}).sortedByDescending{it.completedAt}
-                else offline.scan()
+            val entry=transferState.completedEntry
+            downloads=if(offlineReady&&completion==scannedCompletion+1&&entry!=null){
+                // Service already validated and published this completed entry. A missed
+                // completion or initial launch still uses a full validated scan.
+                (listOf(entry)+downloads.filterNot{it.detail.gallery.id==entry.detail.gallery.id}).sortedByDescending{it.completedAt}
             }else offline.scan()
             offlineReady=true;offlineScanned=true;scannedCompletion=completion
         }
@@ -309,7 +324,7 @@ private data class DetailSearchReturn(
         if(transferState.id!=null){offlineNote=transferState.note;offlineNoteId=transferState.id}
     }
     fun startDownload(d:ApiDetail){
-        if(!networkEnabled||!offlineReady||downloadProgress!=null||deleting||downloads.any{it.detail.gallery.id==d.gallery.id})return
+        if(!networkEnabled||!offlineReady||downloadId!=null||deleting||downloads.any{it.detail.gallery.id==d.gallery.id})return
         offlineNote="";offlineNoteId=d.gallery.id
         OfflineTransfer.start(ctx,d)
     }
@@ -372,7 +387,11 @@ private data class DetailSearchReturn(
     }}
     var cdn by remember{mutableStateOf<ApiCdn?>(null)}
     var languageNames by remember{mutableStateOf(mapOf<Long,String>())}
-    fun Gallery.withLanguage()=if(language.isNotBlank())this else copy(language=tagIds.mapNotNull{languageNames[it]}.joinToString(", "))
+    fun Gallery.withLanguage():Gallery{
+        if(language.isNotBlank()||languageNames.isEmpty())return this
+        val resolved=tagIds.mapNotNull{languageNames[it]}.joinToString(", ")
+        return if(resolved.isEmpty())this else copy(language=resolved)
+    }
     var galleries by remember{mutableStateOf(listOf<Gallery>())}
     var homeGalleries by remember{mutableStateOf(listOf<Gallery>())}
     var homeLoadedKey by remember{mutableStateOf<Pair<Feed,String>?>(null)}
@@ -421,12 +440,19 @@ private data class DetailSearchReturn(
     val detailReturns=remember{mutableStateListOf<DetailSearchReturn>()}
     var restoreSearchOnce by remember{mutableStateOf(false)}
     val relatedReturns=remember{mutableStateListOf<RelatedReturn>()}
+    // The catalog can paint first. Any direct library/detail navigation requests the
+    // index immediately; once started, navigation does not restart the scan.
+    LaunchedEffect(networkEnabled,tab,selectedId!=null){
+        if(!networkEnabled||offlineScanRequested)return@LaunchedEffect
+        if(tab==Destination.HOME&&selectedId==null)delay(800)
+        offlineScanRequested=true
+    }
     val downloadIndex=remember(downloads){downloads.associateBy{it.detail.gallery.id}}
     fun localDetail(id:String?)=id?.let{downloadIndex[it]?.detail}
     fun hiddenOffline(g:Gallery)=!galleryAllowed(g,extras.hiddenIds,blockedIds)
     fun clearDetail(){selectedId=null;detail=null;readingGallery=null;pendingRead=false;pendingBookmark=null;selectedThumbnail=null;previewGallery=null;detailError=""}
     fun removeDownload(entry:OfflineEntry){
-        if(deleting||downloadProgress!=null)return
+        if(deleting||downloadId!=null)return
         deleting=true
         val id=entry.detail.gallery.id
         scope.launch{
@@ -551,9 +577,9 @@ private data class DetailSearchReturn(
         activate(if(searchReturn==Destination.SEARCH)Destination.HOME else searchReturn)
     }
     fun favorite(g:Gallery){
-        val removing=saved.any{it.optString("id")==g.id}
-        saved=if(removing)saved.filter{it.optString("id")!=g.id}else listOf(recordJson(g))+saved
-        val editor=prefs.edit().putString("favorites",encodeRows(saved))
+        val removing=saved.any{it.id==g.id}
+        saved=if(removing)saved.filter{it.id!=g.id}else listOf(recordRow(g))+saved
+        val editor=prefs.edit().putString("favorites",encodeSavedRows(saved))
         if(syncEnabled){
             val pending=prefs.getStringSet("sync_pending_removals",emptySet())!!.toMutableSet()
             if(removing&&prefs.getStringSet("sync_baseline",emptySet())!!.contains(g.id))pending.add(g.id)else pending.remove(g.id)
@@ -575,8 +601,8 @@ private data class DetailSearchReturn(
                 val originalPrefs=prefs.getString("favorites","[]") ?: throw ApiException("Local favorites could not be read.")
                 val localIds=withContext(Dispatchers.Default){
                     val raw=JSONArray(originalPrefs)
-                    require(raw.length()==local.size&&(0 until raw.length()).all{raw.getJSONObject(it).getString("id")==local[it].getString("id")})
-                    local.map{it.getString("id")}.toSet()
+                    require(raw.length()==local.size&&(0 until raw.length()).all{raw.getJSONObject(it).getString("id")==local[it].id})
+                    local.map{it.id}.toSet()
                 }
                 fun verifyUnchanged(){require(prefs.getBoolean("sync_enabled",false)&&prefs.getString("favorites","[]")==originalPrefs)}
                 val account=api.favoriteAccountId()
@@ -590,7 +616,10 @@ private data class DetailSearchReturn(
                 // Only explicit heart toggles may authorize deletion on the remote account.
                 val pending=prefs.getStringSet("sync_pending_removals",emptySet())!!.toSet()
                 if(!pending.containsAll(plan.deleteRemote))throw ApiException("Local favorites changed outside sync. Turn sync off and back on to merge safely.")
-                val imports=remote.galleries.filter{it.id in plan.download&&it.tagIds.none{id->blockedTags.any{it.id==id}}}.map{recordJson(it.withLanguage())}
+                val blockedSnapshot=blockedIds;val languageSnapshot=languageNames
+                val imports=withContext(Dispatchers.Default){remote.galleries.filter{it.id in plan.download&&it.tagIds.none{it in blockedSnapshot}}.map{g->
+                    recordRow(if(g.language.isNotBlank())g else g.copy(language=g.tagIds.mapNotNull{languageSnapshot[it]}.joinToString(", ")))
+                }}
                 require(local.size+imports.size<=10000)
                 verifyUnchanged()
                 // Never delete local data merely because a gallery is missing from a list.
@@ -613,14 +642,14 @@ private data class DetailSearchReturn(
                 }
 
                 val (merged,encoded)=withContext(Dispatchers.Default){
-                    val rows=(imports+local.filter{it.getString("id") !in localRemovals}).distinctBy{it.getString("id")}
+                    val rows=(imports+local.filter{it.id !in localRemovals}).distinctBy{it.id}
                     require(rows.size<=10000)
-                    rows to encodeRows(rows)
+                    rows to encodeSavedRows(rows)
                 }
                 // Backup restore or connection reset invalidates a running sync. Settings
                 // also blocks navigation/import while the user has a sync in progress.
                 verifyUnchanged()
-                val newBaseline=merged.map{it.getString("id")}.toSet().intersect(confirmedRemote)
+                val newBaseline=merged.map{it.id}.toSet().intersect(confirmedRemote)
                 val now=System.currentTimeMillis()
                 check(prefs.edit().putString("favorites",encoded).putStringSet("sync_baseline",newBaseline).putLong("sync_last",now).putLong("sync_account",account).remove("sync_pending_removals").commit())
                 saved=merged;syncLast=now;syncNote="Favorites synchronized. ${imports.size} imported."
@@ -666,18 +695,18 @@ private data class DetailSearchReturn(
             finally{randomBusy=false}
         }
     }
-    fun begin(g:Gallery,restart:Boolean=false,bookmark:Int?=null){if(g.pageUrls.isNotEmpty()&&!hiddenOffline(g)){val initial=(bookmark?:if(restart||!settings.saveHistory)0 else g.resumePage(positions)).coerceIn(0,g.pages.coerceAtLeast(1)-1);readerStart=initial;if(settings.saveHistory){history=(listOf(recordJson(g))+history.filter{it.optString("id")!=g.id}).take(100);prefs.edit().putString("history",encodeRows(history)).apply();savePosition(g.id,initial)};readingGallery=g;reading=true}}
+    fun begin(g:Gallery,restart:Boolean=false,bookmark:Int?=null){if(g.pageUrls.isNotEmpty()&&!hiddenOffline(g)){val initial=(bookmark?:if(restart||!settings.saveHistory)0 else g.resumePage(positions)).coerceIn(0,g.pages.coerceAtLeast(1)-1);readerStart=initial;if(settings.saveHistory){history=(listOf(recordRow(g))+history.filter{it.id!=g.id}).take(100);prefs.edit().putString("history",encodeSavedRows(history)).apply();savePosition(g.id,initial)};readingGallery=g;reading=true}}
     fun mark(g:Gallery,done:Boolean){
         if(!settings.saveHistory||g.pages<=0)return
-        if(done){savePosition(g.id,g.pages-1);history=(listOf(recordJson(g))+history.filter{it.optString("id")!=g.id}).take(100)}
-        else{positions.remove(g.id);prefs.edit().remove("position_"+g.id).apply();history=history.filter{it.optString("id")!=g.id}}
-        prefs.edit().putString("history",encodeRows(history)).apply()
+        if(done){savePosition(g.id,g.pages-1);history=(listOf(recordRow(g))+history.filter{it.id!=g.id}).take(100)}
+        else{positions.remove(g.id);prefs.edit().remove("position_"+g.id).apply();history=history.filter{it.id!=g.id}}
+        prefs.edit().putString("history",encodeSavedRows(history)).apply()
     }
-    val favIds=remember(saved){saved.map{it.optString("id")}.toSet()}
+    val favIds=remember(saved){saved.map{it.id}.toSet()}
 
     // Profile identity is local and immutable; retain a session only while its inputs match.
     val personalProfileKey=remember(saved,history,favoriteTags,blockedTags,extras.hiddenIds,personalLanguages,settings.saveHistory){
-        listOf(saved,if(settings.saveHistory)history.take(20)else emptyList<JSONObject>(),favoriteTags,blockedTags,extras.hiddenIds,personalLanguages,settings.saveHistory)
+        listOf(saved,if(settings.saveHistory)history.take(20)else emptyList<SavedLiveRow>(),favoriteTags,blockedTags,extras.hiddenIds,personalLanguages,settings.saveHistory)
     }
     var personalSessionKey by remember{mutableStateOf<List<Any>?>(null)}
     fun nextPersonal(){
@@ -705,19 +734,19 @@ private data class DetailSearchReturn(
                 val known=(homeGalleries.asSequence()+galleries.asSequence()).distinctBy{it.id}.take(240).toList()
                 val starsSnapshot=favoriteTags;val blockedSnapshot=blockedTags;val languagesSnapshot=personalLanguages
                 val positionsSnapshot=if(settings.saveHistory)positions.toMap()else emptyMap()
-                val metadataSnapshot=languageNames;val previousSnapshot=previouslySuggested.toSet();val hiddenSnapshot=extras.hiddenIds
+                val metadataSnapshot=languageNames;val previousSnapshot=previouslySuggested.toSet();val hiddenSnapshot=extras.hiddenIds;val freshSnapshot=forcePersonalRefresh
                 val created=withContext(Dispatchers.Default){
-                    val favoriteRows=savedSnapshot.mapNotNull{runCatching{savedGallery(it,null,profile=true)}.getOrNull()}
-                    val recentRows=historySnapshot.mapNotNull{runCatching{savedGallery(it,null,profile=true)}.getOrNull()}
+                    val favoriteRows=savedSnapshot.map{it.gallery}
+                    val recentRows=historySnapshot.map{it.gallery}
                     PersonalFeedSession(api,known,favoriteRows,recentRows,starsSnapshot,blockedSnapshot,languagesSnapshot,
-                        positionsSnapshot,metadataSnapshot,previousSnapshot,System.nanoTime(),hiddenIds=hiddenSnapshot)
+                        positionsSnapshot,metadataSnapshot,previousSnapshot,System.nanoTime(),hiddenIds=hiddenSnapshot,refreshRequested=freshSnapshot)
                 }
                 currentCoroutineContext().ensureActive()
                 personalSessionKey=keySnapshot;personalSession=created;created
             }
             val result=session.next(initial=initial)
             currentCoroutineContext().ensureActive()
-            personalRows=if(personalRequest==0&&!(result.rows.isEmpty()&&result.note.isNotBlank()))result.rows else mergePagedRows(personalRows,result.rows){it.id}
+            personalRows=if(personalRequest==0&&!(result.rows.isEmpty()&&result.note.isNotBlank()))result.rows else personalMerge.merge(personalRows,result.rows)
             val displayedIds=personalRows.mapTo(hashSetOf()){it.id}
             personalReasons=(personalReasons+result.rows.associate{it.id to session.explanation(it)}).filterKeys{it in displayedIds}
             personalNote=result.note;personalMore=result.hasMore;personalAutoMore=result.rows.isNotEmpty();personalLoaded=personalRequest
@@ -752,6 +781,7 @@ private data class DetailSearchReturn(
         if(same&&away<90_000L){homeLoading=false;return@LaunchedEffect}
         homeLoading=true;homeError=""
         if(homeDisplayedKey!=requestKey){
+            homeMerge.clear()
             val buffered=homePreviewCache.get(requestKey)
             homeGalleries=buffered?.items.orEmpty();homeTotalPages=buffered?.numPages?:1;homeDisplayedKey=requestKey
         }
@@ -765,9 +795,9 @@ private data class DetailSearchReturn(
             val (visible,merged)=withContext(Dispatchers.Default){
                 val fresh=result.items.filter{g->galleryAllowed(g,emptySet(),blocked)}
                 fresh to when{
-                    revalidate->mergePagedRows(fresh,before){it.id}
+                    revalidate->homeMerge.merge(fresh,before)
                     requestedPage==1->fresh
-                    else->mergePagedRows(before,fresh){it.id}
+                    else->homeMerge.merge(before,fresh)
                 }
             }
             val resolvedCdn=api.cdnConfig()
@@ -788,13 +818,13 @@ private data class DetailSearchReturn(
         val search=(listOf(submitted)+blockedTags.map{"-"+it.term()}).filter{it.isNotBlank()}.joinToString(" ")
         val requestKey=requestedSort to search
         if(searchLoadedKey==requestKey&&searchLoadedPage==requestedPage&&searchLoadedRefresh==refresh){loading=false;return@LaunchedEffect}
-        if(requestedPage==1&&searchLoadedKey!=requestKey){galleries=emptyList();totalPages=1}
+        if(requestedPage==1&&searchLoadedKey!=requestKey){searchMerge.clear();galleries=emptyList();totalPages=1}
         try{
             val result=api.browse(requestedSort,search,requestedPage)
             val before=galleries;val blocked=blockedIds
             val merged=withContext(Dispatchers.Default){
                 val visible=result.items.filter{g->galleryAllowed(g,emptySet(),blocked)}
-                if(requestedPage==1)visible else mergePagedRows(before,visible){it.id}
+                if(requestedPage==1)visible else searchMerge.merge(before,visible)
             }
             val resolvedCdn=api.cdnConfig()
             currentCoroutineContext().ensureActive()
@@ -826,6 +856,7 @@ private data class DetailSearchReturn(
         tagsLoading=true;tagsError="";tagErrorKey=null
         val rowsKey=tagSubmitted to tagSort
         if(tagPage==1&&tagRowsKey!=rowsKey){
+            tagMerge.clear()
             loadedTagsKey=null
             val cached=api.cachedTags(tagSubmitted,tagSort)
             tags=cached?.items.orEmpty();tagRowsKey=rowsKey
@@ -835,7 +866,7 @@ private data class DetailSearchReturn(
             val result=api.tags(tagSubmitted,tagSort,tagPage)
             currentCoroutineContext().ensureActive()
             tagRowsKey=rowsKey
-            tags=if(tagPage==1)result.items else mergePagedRows(tags,result.items){it.id}
+            tags=if(tagPage==1)result.items else tagMerge.merge(tags,result.items)
             tagTotalPages=result.numPages;tagPrefixLimited=result.prefixLimited;loadedTagsKey=requestKey
         }catch(e:CancellationException){throw e}catch(e:Exception){tagErrorKey=requestKey;tagsError=(e as? ApiException)?.message?: "Could not load tags."}
         finally{tagsLoading=false}
@@ -887,7 +918,7 @@ private data class DetailSearchReturn(
                 if(extras.isHidden(entry.id)||entry.tags.any{it in blocked}||(blocked.isNotEmpty()&&entry.tags.isEmpty())||
                     entry.names.any{name->blockedTags.any{it.name.equals(name,true)}})null
                 else (localDetail(entry.id)?.gallery?:entry.gallery(cdn)).takeUnless{hiddenOffline(it)}
-            },onCounterOpen={g->showSettings=false;showDetail(g)},onManageDownloads={showSettings=false;librarySection=LibrarySection.DOWNLOADS;activate(Destination.FAVORITES)},readingStats=if(settings.saveHistory)readingSummary(history.mapNotNull{runCatching{savedGallery(it,null,true)}.getOrNull()},positions)else 0 to 0);return
+            },onCounterOpen={g->showSettings=false;showDetail(g)},onManageDownloads={showSettings=false;librarySection=LibrarySection.DOWNLOADS;activate(Destination.FAVORITES)},readingStats=if(settings.saveHistory)readingSummary(history.map{it.gallery},positions)else 0 to 0);return
     }
     val localSelected=localDetail(selectedId)?.takeUnless{hiddenOffline(it.gallery)}
     val remoteOrVerified=detail?.takeIf{it.gallery.id==selectedId&&!hiddenOffline(it.gallery)}
@@ -924,13 +955,13 @@ private data class DetailSearchReturn(
                 },
                 downloadAction={
                     val entry=downloadIndex[d.gallery.id]
-                    val active=downloadProgress?.id==d.gallery.id
-                    DownloadControl(entry!=null,active,(active||(networkEnabled&&offlineReady&&!deleting&&downloadProgress==null))){
+                    val active=downloadId==d.gallery.id
+                    DownloadControl(entry!=null,active,(active||(networkEnabled&&offlineReady&&!deleting&&downloadId==null))){
                         when{active->OfflineTransfer.cancel();entry!=null->confirmDelete=entry;else->confirmDownload=d}
                     }
                 },
                 downloadStatus={
-                    DownloadStatus(downloadProgress?.takeIf{it.id==d.gallery.id},
+                    TransferDownloadStatus(d.gallery.id,
                         if(offlineNoteId==d.gallery.id)offlineNote else if(localSelected!=null)"Downloaded · Available offline" else "",{OfflineTransfer.cancel()})
                 })
         return
@@ -968,7 +999,7 @@ private data class DetailSearchReturn(
                 EditorialFeeds(feed,personalOpen){personalOpen=false;if(feed!=it){feed=it;homePage=1;homeRefresh++;scope.launch{homeGrid.scrollToItem(0)}}}
                 if(personalOpen)PersonalFeedBar(personalLanguages,personalBusy,{next->
                     if(personalLanguages!=next&&!personalBusy){personalLanguages=next;openPersonal(clear=true);scope.launch{personalGrid.scrollToItem(0)}}
-                },{if(!personalBusy){openPersonal();scope.launch{personalGrid.scrollToItem(0)}}})
+                },{if(!personalBusy){openPersonal(fresh=true);scope.launch{personalGrid.scrollToItem(0)}}})
                 else {
                     HomeFeedLabel(feed){enterPersonal()}
                     Box(Modifier.padding(horizontal=8.dp)){
@@ -1136,27 +1167,27 @@ private data class DetailSearchReturn(
                         val visible=downloads.filterNot{hiddenOffline(it.detail.gallery)}
                         val hidden=downloads.filter{hiddenOffline(it.detail.gallery)}
                         OfflineStorageTotal(downloads)
-                        DownloadStatus(downloadProgress,offlineNote,{OfflineTransfer.cancel()},showCancel=true)
+                        TransferDownloadStatus(null,offlineNote,{OfflineTransfer.cancel()},showCancel=true)
                         if(!offlineReady&&offlineNote.isBlank())Text("Checking private downloads…",color=MUTED,modifier=Modifier.padding(8.dp))
                         GalleryGrid(visible.map{it.detail.gallery},favIds,positions,{showDetail(it)},{favorite(it)},"No visible downloads yet",
-                            footer={if(hidden.isNotEmpty())OfflineHiddenDownloads(hidden){if(!deleting&&downloadProgress==null)confirmDelete=it}},
+                            footer={if(hidden.isNotEmpty())OfflineHiddenDownloads(hidden){if(!deleting&&downloadId==null)confirmDelete=it}},
                             onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=downloadsGrid,
-                            onDeleteDownload={g->if(!deleting&&downloadProgress==null)confirmDelete=downloadIndex[g.id]})
+                            onDeleteDownload={g->if(!deleting&&downloadId==null)confirmDelete=downloadIndex[g.id]})
                     }else{
                         FavoriteCreatorButtons(favoriteTags.count{it.type=="artist"},favoriteTags.count{it.type=="group"}){savedCreatorKind=it}
                         val ordered=remember(saved,cdn,downloads,blockedTags,extras.hiddenIds){saved.mapNotNull{row->
-                            val local=localDetail(row.optString("id"))
-                            if(local!=null)local.gallery.takeUnless{hiddenOffline(it)} else runCatching{savedGallery(row,cdn,true)}.getOrNull()?.takeUnless{hiddenOffline(it)}
+                            val local=localDetail(row.id)
+                            if(local!=null)local.gallery.takeUnless{hiddenOffline(it)} else row.withCdn(cdn).takeUnless{hiddenOffline(it)}
                         }}
                         FavoriteSortBar(favoriteSort,ordered.size){favoriteSort=it;prefs.edit().putString("favorite_sort",it.name).apply();scope.launch{favoritesGrid.scrollToItem(0)}}
-                        val sorted=remember(ordered,favoriteSort,history){sortFavorites(ordered,favoriteSort,history.map{it.optString("id")})}
+                        val sorted=remember(ordered,favoriteSort,history){sortFavorites(ordered,favoriteSort,history.map{it.id})}
                         GalleryGrid(sorted,favIds,positions,{showDetail(it)},{favorite(it)},"No favorites yet",onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=favoritesGrid)
                     }
                     }
                 }
                 Destination.HISTORY->GalleryGrid(remember(history,cdn,downloads,blockedTags,extras.hiddenIds){history.mapNotNull{row->
-                    val local=localDetail(row.optString("id"))
-                    if(local!=null)local.gallery.takeUnless{hiddenOffline(it)} else runCatching{savedGallery(row,cdn,true)}.getOrNull()?.takeUnless{hiddenOffline(it)}
+                    val local=localDetail(row.id)
+                    if(local!=null)local.gallery.takeUnless{hiddenOffline(it)} else row.withCdn(cdn).takeUnless{hiddenOffline(it)}
                 }},favIds,positions,{showDetail(it)},{favorite(it)},"No reading history yet",onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=historyGrid)
             }
         }

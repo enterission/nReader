@@ -34,29 +34,36 @@ data class ApiTag(val id: Long, val type: String, val name: String, val count: I
 data class ApiPage(val items: List<Gallery>, val numPages: Int)
 data class ApiTagPage(val items:List<ApiTag>,val numPages:Int,val prefixLimited:Boolean=false)
 data class ApiDetail(val gallery: Gallery, val tags: List<ApiTag>)
-data class ApiCdn(val images: List<String>, val thumbs: List<String>) {
-    fun url(path: String, thumb: Boolean): String? {
-        if (path.isBlank() || path.length > 4096 || path.startsWith("//")) return null
-        val relative = try { URI(path) } catch (_: Exception) { return null }
-        val decoded = relative.path ?: return null
-        if (relative.isAbsolute || relative.rawAuthority != null || relative.rawQuery != null || relative.rawFragment != null ||
-            decoded.contains('%') || decoded.contains('\\') || decoded.any { it.isISOControl() } ||
-            decoded.split('/').any { it == "." || it == ".." } ||
-            Regex("%2f|%5c", RegexOption.IGNORE_CASE).containsMatchIn(path)) return null
-        for (server in if (thumb) thumbs else images) {
-            if (server.isBlank()) continue
-            val base=if ("://" in server) server else "https://$server"
-            try {
-                val uri=URI(base)
-                val host=uri.host?.lowercase() ?: continue
-                if (uri.scheme!="https" || !host.contains('.') || host.endsWith('.') ||
-                    host.substringAfterLast('.').all { it.isDigit() } ||
-                    listOf(".localhost",".local",".internal",".lan",".home.arpa").any { host.endsWith(it) } ||
-                    host == "localhost" || uri.userInfo!=null || uri.rawQuery!=null || uri.rawFragment!=null ||
-                    uri.port !in listOf(-1,443)) continue
-                val result=URI(base.trimEnd('/')+"/"+path.removePrefix("/"))
-                if(result.host == uri.host && result.scheme == "https")return result.toASCIIString()
-            } catch (_: Exception) {}
+private val encodedMediaSeparator=Regex("%2f|%5c",RegexOption.IGNORE_CASE)
+private val privateMediaSuffixes=listOf(".localhost",".local",".internal",".lan",".home.arpa")
+/** Validate a server once, while retaining exactly the provider's base path and order. */
+internal fun validatedMediaBase(server:String):URI?{
+    if(server.isBlank())return null
+    val base=if("://" in server)server else "https://$server"
+    return try{
+        val uri=URI(base)
+        val host=uri.host?.lowercase()?:return null
+        if(uri.scheme!="https"||!host.contains('.')||host.endsWith('.')||host.substringAfterLast('.').all{it.isDigit()}||
+            privateMediaSuffixes.any{host.endsWith(it)}||host=="localhost"||uri.userInfo!=null||uri.rawQuery!=null||uri.rawFragment!=null||uri.port !in listOf(-1,443))null
+        else uri
+    }catch(_:Exception){null}
+}
+data class ApiCdn(val images:List<String>,val thumbs:List<String>){
+    private val imageBases=images.mapNotNull(::validatedMediaBase)
+    private val thumbBases=thumbs.mapNotNull(::validatedMediaBase)
+    internal val usable:Boolean get()=imageBases.isNotEmpty()&&thumbBases.isNotEmpty()
+    fun url(path:String,thumb:Boolean):String?{
+        if(path.isBlank()||path.length>4096||path.startsWith("//"))return null
+        val relative=try{URI(path)}catch(_:Exception){return null}
+        val decoded=relative.path?:return null
+        if(relative.isAbsolute||relative.rawAuthority!=null||relative.rawQuery!=null||relative.rawFragment!=null||
+            decoded.contains('%')||decoded.contains('\\')||decoded.any{it.isISOControl()}||
+            decoded.split('/').any{it=="."||it==".."}||encodedMediaSeparator.containsMatchIn(path))return null
+        for(uri in if(thumb)thumbBases else imageBases){
+            try{
+                val result=URI(uri.toString().trimEnd('/')+"/"+path.removePrefix("/"))
+                if(result.host==uri.host&&result.scheme=="https")return result.toASCIIString()
+            }catch(_:Exception){}
         }
         return null
     }
@@ -78,7 +85,7 @@ internal fun catalogRequest(feed:Feed,query:String,page:Int):Pair<String,Map<Str
     return if(query.isBlank()&&feed==Feed.LATEST) "/api/v2/galleries" to mapOf("page" to page.toString(),"per_page" to "25")
     else "/api/v2/search" to mapOf("query" to query.ifBlank{"pages:>0"},"sort" to sort,"page" to page.toString())
 }
-class LiveApi(private val key: String? = null, contact: String = "") {
+class LiveApi(private val key: String? = null, contact: String = "", context:android.content.Context?=null) {
     init { require(key==null || validApiKey(key)) { "Invalid API key." } }
     val hasApiKey:Boolean get()=key!=null
     private fun requireAccount(){ if(!hasApiKey)throw ApiException("Connect your own API key to use account features.") }
@@ -98,6 +105,9 @@ class LiveApi(private val key: String? = null, contact: String = "") {
     private var lastGuestRequest:Long?=null
     private val cdnMutex=Mutex()
     private var cdn: ApiCdn? = null
+    private val diskCdn=context?.applicationContext?.let(::CdnConfigStore)
+    private var diskCdnChecked=false
+    private var cachedCdnUntil=0L
     private data class BrowseKey(val feed:Feed,val query:String,val page:Int)
     private data class TagKey(val query:String,val sort:TagSort,val page:Int)
     private val catalogCache=SessionCache<BrowseKey,ApiPage>(16,45_000L)
@@ -168,10 +178,20 @@ class LiveApi(private val key: String? = null, contact: String = "") {
         }
     }
     suspend fun cdnConfig(): ApiCdn = withContext(Dispatchers.Default){cdnMutex.withLock {
-        cdn?.let{return@withLock it}
+        val now=SystemClock.elapsedRealtime()
+        cdn?.let{if(cachedCdnUntil==0L||now<cachedCdnUntil)return@withLock it}
+        if(!diskCdnChecked){
+            diskCdnChecked=true
+            val cached=withContext(Dispatchers.IO){diskCdn?.load()}
+            if(cached!=null){cdn=cached.first;cachedCdnUntil=SystemClock.elapsedRealtime()+cached.second;return@withLock cached.first}
+        }
         val obj=JSONObject(request("/api/v2/cdn",auth=false))
-        ApiCdn(strings(obj.getJSONArray("image_servers")),strings(obj.getJSONArray("thumb_servers"))).also{cdn=it}
+        val fresh=ApiCdn(strings(obj.getJSONArray("image_servers")),strings(obj.getJSONArray("thumb_servers")))
+        cdn=fresh;cachedCdnUntil=0L
+        withContext(Dispatchers.IO){diskCdn?.save(fresh)}
+        fresh
     }}
+    internal fun invalidateCatalog(feed:Feed,query:String,page:Int){catalogCache.remove(BrowseKey(feed,query,page))}
     private val browseMutex=Mutex()
     private val detailMutex=Mutex()
     private val tagMutex=Mutex()

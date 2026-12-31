@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.33 — Performance and maintenance
+
+- Optional counter loads independently in the background; unreadable counter data is retained. Short-lived validated CDN configuration reuse on cold start.
+- Parse saved gallery metadata once and preserve encoded rows; reuse unchanged sections of the private extras register. No change to backup or preference schemas.
+- Size-aware cover previews, item-specific gallery inputs, incremental paging indexes, and less repeated recommendation processing. Explicit For you refresh invalidates only its first chosen catalog page.
+- Defer the initial offline index briefly on Home; reuse independently validated completed transfers. Progress updates stay local to the indicator. Existing private files, checkpointing and network pacing unchanged.
+- Compact centered New collection action. Release lint in debug CI and lint reports on failure; improved optional unsigned R8 comparison. Signing job unchanged.
+- VersionCode 36; includes both v0.32 CI fixes. Native build, physical-device tests and benchmarks required.
+
 ## v0.32 — Maintenance and refinement
 
 - Separate Artists and Groups buttons under Favorites; no extra bottom-navigation tabs.

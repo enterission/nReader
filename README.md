@@ -1,8 +1,14 @@
-# nReader — v0.32
+# nReader — v0.33
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Public browsing requires no saved personal API key when the provider permits it. Connect a key to opt into account favorite synchronization.
 
-## Current version — v0.32 (Android and offline preview)
+## Current version — v0.33 (Android and offline preview)
+
+Maintenance-focused release: compact New collection action, size-aware thumbnails, short-lived validated CDN configuration cache, background optional counter load, incremental result indexing and private-library serialization reuse. Download status observes changes separately from the main gallery; the verified service result avoids an extra complete-title scan. Existing application ID, signing certificate, downloaded files, preference and backup formats, API rate limits and reader gestures remain unchanged.
+
+VersionCode **36**. See [RELEASE-v0.33.md](RELEASE-v0.33.md) for the implementation, test checklist and remaining verification. Native release lint is now a separate step in ordinary Android CI, after the debug APK upload. Optional R8 comparison remains off by default. No measured speedup or APK reduction is claimed.
+
+## v0.32 (historical)
 
 - Favorites now links to separate artist and group registers; tag favorites remain under Tags. Existing typed preferences and recommendation weights are retained.
 - Long press on a detail cover reuses gallery actions, except View details. Long press on a collection offers Rename and Delete. Reader pages do not gain a menu; the direction label and arrow share one horizontal row.

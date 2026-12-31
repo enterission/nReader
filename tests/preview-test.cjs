@@ -15,7 +15,8 @@ const storage=new Map();
 const handlers={};const viewport={scrollY:0,scrollTo(x,y){this.scrollY=y}};
 const doc={querySelectorAll(){return []},querySelector(sel){if(!elements.has(sel))elements.set(sel,{innerHTML:'',className:'',textContent:'',classList:{toggle(){}},addEventListener(){},focus(){},appendChild(){}});return elements.get(sel)},addEventListener(type,fn){(handlers[type]??=[]).push(fn)},visibilityState:'visible'};
 const ctx={document:doc,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},window:viewport,handlers,navigator:{},setTimeout,clearTimeout,console,assert,requestAnimationFrame:fn=>fn(),confirm:()=>true};
-assert(html.includes("max-width:390px"));assert(!html.includes("max-width:520px"));
+assert(html.includes("max-width:390px"));
+assert(html.includes(".collection-item.new-collection{justify-content:center;min-height:44px"));assert(!html.includes("max-width:520px"));
 assert(html.includes("overflow-x:auto;overflow-y:hidden"));
 vm.createContext(ctx);
 vm.runInContext(script+String.raw`
@@ -131,7 +132,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.32"));
+assert($("#app").innerHTML.includes("Installed version · v0.33"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));

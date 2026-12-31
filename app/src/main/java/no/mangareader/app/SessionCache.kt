@@ -19,5 +19,6 @@ internal class SessionCache<K,V:Any>(
         while(entries.size>maxEntries)entries.remove(entries.keys.first())
         return value
     }
+    @Synchronized fun remove(key:K){entries.remove(key)}
     @Synchronized fun clear(){entries.clear()}
 }

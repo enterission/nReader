@@ -30,14 +30,14 @@ import kotlinx.coroutines.withContext
     val offline=remember(context){OfflineDownloads(context.applicationContext)}
     val covers=LocalCoverPreviews.current
     val scope=rememberCoroutineScope()
-    val transfer by OfflineTransfer.state.collectAsState()
+    val transfer by OfflineTransfer.summary.collectAsState(initial=OfflineTransfer.currentSummary())
     var usage by remember{mutableStateOf<OfflineUsage?>(null)}
     var cacheBytes by remember{mutableStateOf<Long?>(null)}
     var revision by remember{mutableIntStateOf(0)}
     var working by remember{mutableStateOf(false)}
     var confirm by remember{mutableStateOf(false)}
     var note by remember{mutableStateOf("")}
-    LaunchedEffect(revision,transfer.completion,transfer.progress!=null){
+    LaunchedEffect(revision,transfer.completion,transfer.activeId!=null){
         try{
             usage=offline.storageUsage()
             cacheBytes=withContext(Dispatchers.IO){context.imageLoader.diskCache?.size?:0L}
@@ -56,7 +56,7 @@ import kotlinx.coroutines.withContext
         }
     }
     fun cleanPartial(){
-        if(working||transfer.progress!=null)return
+        if(working||transfer.activeId!=null)return
         working=true;note=""
         scope.launch{
             try{note=if(offline.clearIncomplete())"Incomplete downloads cleared." else "Download active or cleanup incomplete. Try again later."}
@@ -83,10 +83,10 @@ import kotlinx.coroutines.withContext
     HorizontalDivider(color=LINE)
     StorageUsageRow("Image cache",cacheBytes,Icons.Outlined.Storage,cacheColor,"Clear",{cleanCache()},enabled=!working&&cacheBytes!=null)
     HorizontalDivider(color=LINE)
-    StorageUsageRow("Incomplete downloads",usage?.incompleteBytes,Icons.Outlined.FolderOpen,partialColor,"Clear",{confirm=true},enabled=!working&&transfer.progress==null&&(usage?.incompleteCount?:0)>0)
+    StorageUsageRow("Incomplete downloads",usage?.incompleteBytes,Icons.Outlined.FolderOpen,partialColor,"Clear",{confirm=true},enabled=!working&&transfer.activeId==null&&(usage?.incompleteCount?:0)>0)
     HorizontalDivider(color=LINE)
     Text("Temporary images only. Clearing the image cache does not delete downloads or reading data.",fontSize=11.sp,color=MUTED)
-    if(transfer.progress!=null)Text("Download in progress",color=ACCENT,fontSize=12.sp)
+    if(transfer.activeId!=null)Text("Download in progress",color=ACCENT,fontSize=12.sp)
     if(working)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
 }

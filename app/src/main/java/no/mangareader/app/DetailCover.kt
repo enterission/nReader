@@ -23,15 +23,25 @@ import coil.request.SuccessResult
 import kotlinx.coroutines.delay
 
 /** Short-lived decoded list thumbnails, bounded by both count and memory. No disk writes. */
+internal fun coverResolutionSufficient(cachedWidth:Int,cachedHeight:Int,neededWidth:Int,neededHeight:Int):Boolean =
+    cachedWidth>=neededWidth&&cachedHeight>=neededHeight
 internal class CoverPreviews {
-    private val entries=LinkedHashMap<String,Bitmap>(16,.75f,true)
+    private data class Entry(val bitmap:Bitmap,val requestedWidth:Int,val requestedHeight:Int)
+    private val entries=LinkedHashMap<String,Entry>(16,.75f,true)
     private val budget=12L*1024*1024
     private fun bytes(bitmap:Bitmap)=if(bitmap.isRecycled)0L else runCatching{bitmap.allocationByteCount.toLong()}.getOrDefault(bitmap.width.toLong()*bitmap.height*4)
-    fun get(url:String?):Bitmap?=url?.let{entries[it]}?.takeUnless{it.isRecycled}
-    fun put(url:String,bitmap:Bitmap){
+    fun get(url:String?):Bitmap?=url?.let{entries[it]?.bitmap}?.takeUnless{it.isRecycled}
+    fun getForSize(url:String?,width:Int,height:Int):Bitmap?{
+        val entry=url?.let{entries[it]}?:return null
+        val bitmap=entry.bitmap.takeUnless{it.isRecycled}?:return null
+        return bitmap.takeIf{coverResolutionSufficient(entry.requestedWidth,entry.requestedHeight,width,height)||coverResolutionSufficient(it.width,it.height,width,height)}
+    }
+    fun put(url:String,bitmap:Bitmap,requestedWidth:Int=bitmap.width,requestedHeight:Int=bitmap.height){
         if(bitmap.isRecycled||bytes(bitmap)>budget)return
-        entries[url]=bitmap
-        while(entries.size>16||entries.values.sumOf{bytes(it)}>budget){
+        val old=entries[url]
+        if(old!=null&&!old.bitmap.isRecycled&&coverResolutionSufficient(old.requestedWidth,old.requestedHeight,requestedWidth,requestedHeight)&&bytes(old.bitmap)>=bytes(bitmap))return
+        entries[url]=Entry(bitmap,requestedWidth,requestedHeight)
+        while(entries.size>16||entries.values.sumOf{bytes(it.bitmap)}>budget){
             val iterator=entries.entries.iterator()
             if(iterator.hasNext()){iterator.next();iterator.remove()}else break
         }

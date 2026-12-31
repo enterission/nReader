@@ -53,6 +53,8 @@ jobs:
           name: nreader-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - name: Check release lint before signing
+        run: gradle :app:lintRelease
       - name: Record resolved dependency tree
         run: |
           mkdir -p "$RUNNER_TEMP/nreader-audit"
@@ -73,6 +75,22 @@ jobs:
           du -b app/build/outputs/apk/release/*.apk > "$RUNNER_TEMP/nreader-audit/release-size-before.txt"
           gradle -PnReaderShrinkRelease=true :app:lintRelease :app:assembleRelease
           du -b app/build/outputs/apk/release/*.apk > "$RUNNER_TEMP/nreader-audit/release-size-after.txt"
+          python3 - "$RUNNER_TEMP/nreader-audit" <<'PYTHON'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          before = int((path / 'release-size-before.txt').read_text().split()[0])
+          after = int((path / 'release-size-after.txt').read_text().split()[0])
+          (path / 'release-size-comparison.txt').write_text(f'Unshrunk: {before} bytes\nShrunk: {after} bytes\nDifference: {before-after} bytes\nUnsigned experimental build; device tests required.\n')
+          PYTHON
+      - name: Upload release lint diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nreader-lint-report
+          path: |
+            app/build/reports/lint-results-release.*
+            app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

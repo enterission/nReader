@@ -83,15 +83,13 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
 @Composable internal fun AppEntry(){
     val ctx=LocalContext.current
     val settings=remember{ReaderSettings(ctx)}
-    val privateCounter=remember{PrivateCounter(ctx)}
-var loadedExtras by remember(ctx.applicationContext){
-    mutableStateOf<LibraryExtras?>(null)
-}
-LaunchedEffect(ctx.applicationContext){
-    loadedExtras=withContext(Dispatchers.IO){
-        LibraryExtras(ctx.applicationContext)
+    // The private optional counter must not delay catalog rendering. Load independently.
+    val privateCounter=remember(ctx.applicationContext){PrivateCounter(ctx.applicationContext)}
+    LaunchedEffect(privateCounter){privateCounter.load()}
+    var loadedExtras by remember(ctx.applicationContext){mutableStateOf<LibraryExtras?>(null)}
+    LaunchedEffect(ctx.applicationContext){
+        loadedExtras=withContext(Dispatchers.IO){LibraryExtras(ctx.applicationContext)}
     }
-}
     val activity=ctx as? FragmentActivity
     val updateScope=rememberCoroutineScope()
     val updates=remember{AppUpdateController(ctx.applicationContext,updateScope)}

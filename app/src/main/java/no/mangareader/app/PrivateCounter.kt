@@ -43,16 +43,26 @@ internal fun counterTotal(rows:List<CounterEntry>)=rows.sumOf{it.count.toLong()}
  * Stores only the minimal metadata needed for the user's own local list. */
 internal class PrivateCounter(context:Context){
     private val prefs=context.applicationContext.getSharedPreferences("reader_private_counter",Context.MODE_PRIVATE)
-    var rows by mutableStateOf(read())
+    var storageReadable by mutableStateOf(false)
         private set
+    var ready by mutableStateOf(false)
+        private set
+    var rows by mutableStateOf<List<CounterEntry>>(emptyList())
+        private set
+    suspend fun load(){
+        if(ready)return
+        val result=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{read()}}
+        storageReadable=result.isSuccess
+        rows=result.getOrDefault(emptyList())
+        ready=true
+    }
     private fun validId(id:String)=offlineId(id)!=null||id.matches(Regex("[A-Za-z0-9_-]{1,40}"))
-    private fun read():List<CounterEntry> = runCatching{
+    private fun read():List<CounterEntry> {
         val raw=prefs.getString("rows","[]").orEmpty()
         require(raw.length<=8*1024*1024)
         val list=JSONArray(raw)
         require(list.length()<=5000)
-        (0 until list.length()).mapNotNull{index->
-            runCatching{
+        return (0 until list.length()).map{index->
                 val o=list.getJSONObject(index)
                 val id=o.getString("id");require(validId(id))
                 val title=o.getString("title");require(title.isNotBlank()&&title.length<=2048&&title.none{it.isISOControl()})
@@ -63,10 +73,10 @@ internal class PrivateCounter(context:Context){
                     (0 until minOf(ids.length(),2048)).mapNotNull{ids.optLong(it,-1).takeIf{n->n>0}}.toSet(),
                     (0 until minOf(names.length(),2048)).map{names.optString(it).take(256)}.filter{it.isNotBlank()}.toSet(),
                     count,o.optInt("palette").coerceIn(0,5))
-            }.getOrNull()
         }.distinctBy{it.id}
-    }.getOrDefault(emptyList())
+    }
     private fun write(next:List<CounterEntry>):Boolean{
+        if(!storageReadable)return false
         val data=JSONArray().apply{next.forEach{e->
             put(JSONObject().put("id",e.id).put("title",e.title).put("thumbnail",e.thumbnailPath).put("pages",e.pages)
                 .put("tags",JSONArray(e.tags.toList())).put("names",JSONArray(e.names.toList())).put("count",e.count).put("palette",e.palette))
@@ -95,6 +105,8 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
 
 @Composable internal fun CounterControl(g:Gallery){
     val counter=LocalPrivateCounter.current
+    if(!counter.ready){Text("Loading counter…",color=MUTED,fontSize=12.sp);return}
+    if(!counter.storageReadable){Text("Counter data could not be read. Existing data was kept.",color=MUTED,fontSize=12.sp);return}
     val count=counter.rows.firstOrNull{it.id==g.id}?.count?:0
     var note by remember(g.id){mutableStateOf("")}
     val pulse=remember(g.id){Animatable(1f)}
@@ -117,7 +129,9 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
     all:Boolean,onViewAll:()->Unit){
     val counter=LocalPrivateCounter.current
     val settings=LocalReaderSettings.current
-    val rows=rankCounters(counter.rows.filter{it.live==live})
+    if(!counter.ready){Text("Loading counter…",color=MUTED,fontSize=12.sp);return}
+    if(!counter.storageReadable){Text("Counter data could not be read. Existing data was kept.",color=MUTED);return}
+    val rows=remember(counter.rows,live){rankCounters(counter.rows.filter{it.live==live})}
     var confirmReset by remember{mutableStateOf(false)}
     var shown by remember{mutableIntStateOf(40)}
     if(confirmReset) VelvetConfirmation(onDismissRequest={confirmReset=false},destructive=true,

@@ -14,7 +14,8 @@ internal data class PersonalProfile(
 )
 
 private fun normalized(value:String)=value.trim().lowercase(java.util.Locale.ROOT)
-private fun languageKeys(value:String)=value.split(',').map{normalized(it)}.filter{it in setOf("english","japanese","chinese")}.distinct()
+private val recommendationLanguages=setOf("english","japanese","chinese")
+private fun languageKeys(value:String)=value.split(',').map{normalized(it)}.filter{it in recommendationLanguages}.distinct()
 internal fun personalProfile(stars:Set<String>,starIds:Set<Long>,favorites:List<Gallery>,recent:List<Gallery>,
     languages:Set<String>,blockedNames:Set<String>,blockedIds:Set<Long>):PersonalProfile {
     val names=mutableMapOf<String,Int>();val ids=mutableMapOf<Long,Int>();val lang=mutableMapOf<String,Int>()
@@ -71,10 +72,16 @@ internal fun personalLanguageMatches(g:Gallery,languages:Set<String>) =
  * from the pool before choosing the next; prior rows and blocked metadata stay excluded. */
 internal fun diversePersonal(candidates:List<PersonalCandidate>,profile:PersonalProfile,positions:Map<String,Int>,
     languages:Set<String>,already:Set<String>,recentlyShown:Set<String>,seed:Long,limit:Int=24):List<Gallery>{
-    val random=kotlin.random.Random(seed)
     val pool=mergePersonal(candidates).filter{personalEligible(it.gallery,profile,positions)&&
         personalLanguageMatches(it.gallery,languages)&&it.gallery.id !in already&&
-        (profile.tags.isEmpty()&&profile.tagIds.isEmpty()||personalAffinity(it,profile)>0)}.toMutableList()
+        (profile.tags.isEmpty()&&profile.tagIds.isEmpty()||personalAffinity(it,profile)>0)}
+    return choosePersonal(pool,profile,recentlyShown,seed,limit)
+}
+
+/** Prepared candidates are unique, eligible, and in the same provider order. */
+private fun choosePersonal(candidates:List<PersonalCandidate>,profile:PersonalProfile,recentlyShown:Set<String>,seed:Long,limit:Int):List<Gallery>{
+    val random=kotlin.random.Random(seed)
+    val pool=candidates.toMutableList()
     val result=mutableListOf<Gallery>()
     val exposure=mutableMapOf<String,Int>()
     fun computeInterests(c:PersonalCandidate):Set<String> =
@@ -125,13 +132,17 @@ internal class PersonalFeedSession(
     private val api:LiveApi,base:List<Gallery>,favorites:List<Gallery>,recent:List<Gallery>,
     favoriteTags:List<ApiTag>,blockedTags:List<ApiTag>,private val languages:Set<String>,
     private val positions:Map<String,Int>,languageNames:Map<Long,String>,
-    private val recentlyShown:Set<String>,private val seed:Long,private val hiddenIds:Set<String> = emptySet()
+    private val recentlyShown:Set<String>,private val seed:Long,private val hiddenIds:Set<String> = emptySet(),refreshRequested:Boolean=false
 ){
     private data class Source(val feed:Feed,val query:String,val weight:Int,val discovery:Boolean,var page:Int=1,var end:Boolean=false,var emptyPages:Int=0,var triedFirst:Boolean=page==1)
     private var resolvedLanguages=languageNames
     private val random=kotlin.random.Random(seed)
     private val known=base.associateBy{it.id}
-    private fun language(g:Gallery)=if(g.language.isNotBlank())g else g.copy(language=g.tagIds.mapNotNull{resolvedLanguages[it]}.joinToString(", "))
+    private fun language(g:Gallery):Gallery{
+        if(g.language.isNotBlank()||resolvedLanguages.isEmpty())return g
+        val language=g.tagIds.mapNotNull{resolvedLanguages[it]}.joinToString(", ")
+        return if(language.isEmpty())g else g.copy(language=language)
+    }
     private fun enrich(g:Gallery)=language(if(g.tagIds.isEmpty())known[g.id]?.copy(language=g.language.ifBlank{known[g.id]?.language.orEmpty()})?:g else g)
     private val stars=favoriteTags.filter{t->blockedTags.none{it.id==t.id}}.distinctBy{it.id}
     private val profile=personalProfile(stars.map{it.name}.toSet(),stars.map{it.id}.toSet(),favorites.asSequence().filterNot{it.id in hiddenIds}.take(30).map(::enrich).toList(),recent.asSequence().filterNot{it.id in hiddenIds}.take(20).map(::enrich).toList(),
@@ -148,6 +159,7 @@ internal class PersonalFeedSession(
     private var metadataAttempted=false
     private var exhausted=false
     private var mixNext=false
+    private var freshCatalogPending=refreshRequested
     init {
         val blockedQuery=blockedTags.joinToString(" "){"-"+it.term()}
         val langQuery=languages.singleOrNull()?.let{"language:"+it}.orEmpty()
@@ -170,7 +182,7 @@ internal class PersonalFeedSession(
             val merged=mergePersonal(snapshot.map{it.copy(gallery=language(it.gallery))}).filter{personalEligible(it.gallery,profile,positions)&&
                 personalLanguageMatches(it.gallery,languages)&&
                 (profile.tags.isEmpty()&&profile.tagIds.isEmpty()||personalAffinity(it,profile)>0)}.take(1200)
-            merged to diversePersonal(merged,profile,positions,languages,emitted,recentlyShown,seed+batch*7919,minOf(limit,available))
+            merged to choosePersonal(merged.filter{it.gallery.id !in emitted},profile,recentlyShown,seed+batch*7919,minOf(limit,available))
         }
         currentCoroutineContext().ensureActive()
         seen.addAll(rows.map{it.id})
@@ -215,6 +227,7 @@ internal class PersonalFeedSession(
                     val index=(0 until sources.size).map{(cursor+it)%sources.size}.first{it in available}
                     val source=sources[index]
                     try{
+                        if(freshCatalogPending){api.invalidateCatalog(source.feed,source.query,source.page);freshCatalogPending=false}
                         val result=api.browse(source.feed,source.query,source.page)
                         currentCoroutineContext().ensureActive()
                         val buffered=pool.mapTo(hashSetOf()){it.gallery.id}

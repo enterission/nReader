@@ -15,6 +15,9 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,6 +63,11 @@ internal fun storageLabel(bytes:Long):String=when{
     if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp,modifier=Modifier.padding(top=5.dp,bottom=3.dp))
 }
 
+@Composable internal fun TransferDownloadStatus(id:String?,note:String,onCancel:()->Unit,showCancel:Boolean=false){
+    val transfer by OfflineTransfer.state.collectAsState()
+    DownloadStatus(transfer.progress?.takeIf{id==null||it.id==id},note,onCancel,showCancel)
+}
+
 @Composable internal fun LibrarySections(section:LibrarySection,showDownloads:Boolean=true,onSelect:(LibrarySection)->Unit){
     Row(Modifier.fillMaxWidth().padding(horizontal=4.dp)){
         LibrarySection.entries.filter{showDownloads||it!=LibrarySection.DOWNLOADS}.forEach{entry->
@@ -78,7 +86,7 @@ internal fun storageLabel(bytes:Long):String=when{
 @Composable internal fun OfflineStorageTotal(entries:List<OfflineEntry>){
     Row(Modifier.fillMaxWidth().padding(horizontal=9.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
         Text("${entries.size} downloaded",color=MUTED,fontSize=12.sp,modifier=Modifier.weight(1f))
-        Text(storageLabel(entries.sumOf{it.bytes}),color=INK,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+        Text(remember(entries){storageLabel(entries.sumOf{it.bytes})},color=INK,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
     }
 }
 

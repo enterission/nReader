@@ -45,13 +45,31 @@ internal fun readingSummary(rows:List<Gallery>,positions:Map<String,Int>):Pair<I
     val known=rows.distinctBy{it.id}.filter{it.pages>0&&positions.containsKey(it.id)}
     return known.size to known.count{it.completed(positions)}
 }
-internal fun extrasJson(data:ExtrasData):JSONObject=JSONObject().put("hidden",JSONArray().apply{
-    data.hidden.forEach{put(JSONObject().put("id",it.id).put("title",it.title))}
-}).put("bookmarks",JSONArray().apply{data.bookmarks.forEach{e->
+private fun hiddenJson(rows:List<HiddenGallery>)=JSONArray().apply{
+    rows.forEach{put(JSONObject().put("id",it.id).put("title",it.title))}
+}
+private fun bookmarksJson(rows:List<BookmarkedGallery>)=JSONArray().apply{rows.forEach{e->
     put(JSONObject().put("id",e.id).put("title",e.title).put("thumbnail",e.thumbnail).put("pages",e.pages)
         .put("tags",JSONArray(e.tags.toList())).put("names",JSONArray(e.names.toList())).put("palette",e.palette)
         .put("marks",JSONArray(e.marks.sorted())))
-}}).put("collections",collectionsJson(data.collections))
+}}
+internal fun extrasJson(data:ExtrasData):JSONObject=JSONObject().put("hidden",hiddenJson(data.hidden))
+    .put("bookmarks",bookmarksJson(data.bookmarks)).put("collections",collectionsJson(data.collections))
+
+/** Separate immutable sections; edits to one register do not serialize all others.
+ * As before, the complete validated string is staged synchronously before preference apply. */
+internal class ExtrasEncodingCache{
+    private var hidden:List<HiddenGallery>?=null
+    private var bookmarks:List<BookmarkedGallery>?=null
+    private var collections:List<MangaCollection>?=null
+    private var hiddenText="[]";private var bookmarksText="[]";private var collectionsText="[]"
+    fun encode(data:ExtrasData):String{
+        if(hidden!==data.hidden){hiddenText=hiddenJson(data.hidden).toString();hidden=data.hidden}
+        if(bookmarks!==data.bookmarks){bookmarksText=bookmarksJson(data.bookmarks).toString();bookmarks=data.bookmarks}
+        if(collections!==data.collections){collectionsText=collectionsJson(data.collections).toString();collections=data.collections}
+        return "{\"hidden\":$hiddenText,\"bookmarks\":$bookmarksText,\"collections\":$collectionsText}"
+    }
+}
 
 internal fun parseExtras(raw:JSONObject):ExtrasData{
     require(raw.toString().length<=MAX_EXTRAS_BYTES)
@@ -82,10 +100,16 @@ internal fun parseExtras(raw:JSONObject):ExtrasData{
 /** One private register, reused by all screens. Never used for account sync or media URLs. */
 internal class LibraryExtras(context:Context){
     private val prefs=context.applicationContext.getSharedPreferences(EXTRAS_PREF,Context.MODE_PRIVATE)
-    private val initial=runCatching{parseExtras(JSONObject(prefs.getString(EXTRAS_KEY,extrasJson(ExtrasData()).toString())!!))}
-    val storageReadable=initial.isSuccess
-    var data by mutableStateOf(initial.getOrDefault(ExtrasData()))
+    val storageReadable:Boolean
+    private val encoding=ExtrasEncodingCache()
+    var data by mutableStateOf(ExtrasData())
         private set
+    init{
+        val initial=runCatching{parseExtras(JSONObject(prefs.getString(EXTRAS_KEY,extrasJson(ExtrasData()).toString())!!))}
+        storageReadable=initial.isSuccess
+        data=initial.getOrDefault(ExtrasData())
+        if(storageReadable)encoding.encode(data)
+    }
     private val markIndex by derivedStateOf{data.bookmarks.associate{it.id to it.marks}}
     val hiddenIds by derivedStateOf{data.hidden.map{it.id}.toSet()}
     fun isHidden(id:String)=id in hiddenIds
@@ -94,7 +118,7 @@ internal class LibraryExtras(context:Context){
     private fun write(next:ExtrasData):Boolean{
         if(!storageReadable)return false
         if(next==data)return true
-        val raw=extrasJson(next).toString()
+        val raw=encoding.encode(next)
         if(next.hidden.size>MAX_EXTRAS||next.bookmarks.size>MAX_EXTRAS||next.collections.size>MAX_COLLECTIONS||next.collections.sumOf{it.entries.size}>MAX_COLLECTION_MEMBERS||raw.length>MAX_EXTRAS_BYTES)return false
         val bytes=raw.toByteArray(Charsets.UTF_8).size
         // Legacy versions bounded UTF-16 characters. Permit reducing a legacy oversized

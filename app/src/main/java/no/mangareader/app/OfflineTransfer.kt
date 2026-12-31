@@ -15,10 +15,14 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 internal data class TransferState(
-    val token:Long=0L,val progress:OfflineProgress?=null,val id:String?=null,val note:String="",val completion:Long=0L
+    val token:Long=0L,val progress:OfflineProgress?=null,val id:String?=null,val note:String="",val completion:Long=0L,val completedEntry:OfflineEntry?=null
 )
+internal data class TransferSummary(val token:Long,val activeId:String?,val id:String?,val note:String,val completion:Long,val completedEntry:OfflineEntry?)
+internal fun TransferState.summary()=TransferSummary(token,progress?.id,id,note,completion,completedEntry)
 internal data class TransferRequest(val token:Long,val detail:ApiDetail)
 
 /** Activity-independent in-process controller. Only the service owns the actual job.
@@ -26,6 +30,10 @@ internal data class TransferRequest(val token:Long,val detail:ApiDetail)
 internal object OfflineTransfer{
     private val mutable=MutableStateFlow(TransferState())
     val state=mutable.asStateFlow()
+    // Only the small progress widget observes every page; the rest of the UI observes
+    // semantic transitions instead of repeatedly reprocessing the whole library.
+    val summary=state.map{it.summary()}.distinctUntilChanged()
+    fun currentSummary()=mutable.value.summary()
     private var request:TransferRequest?=null
     private var cancelAction:(()->Unit)?=null
     private var cancelled=false
@@ -38,7 +46,7 @@ internal object OfflineTransfer{
             ContextCompat.startForegroundService(context.applicationContext,Intent(context,OfflineTransferService::class.java))
             true
         }catch(_:Exception){
-            finish(token,"Could not start background download. Try again while the app is open.",false)
+            finish(token,"Could not start background download. Try again while the app is open.",null)
             false
         }
     }
@@ -55,11 +63,11 @@ internal object OfflineTransfer{
         val old=mutable.value
         if(old.token==token&&old.progress!=null)mutable.value=old.copy(progress=OfflineProgress(old.progress.id,done,total))
     }
-    fun finish(token:Long,note:String,completed:Boolean){
+    fun finish(token:Long,note:String,completed:OfflineEntry?){
         val old=mutable.value
         if(old.token!=token)return
         request=null;cancelAction=null;cancelled=false
-        mutable.value=old.copy(progress=null,note=note,completion=if(completed)old.completion+1 else old.completion)
+        mutable.value=old.copy(progress=null,note=note,completion=if(completed!=null)old.completion+1 else old.completion,completedEntry=completed?:old.completedEntry)
     }
 }
 
@@ -94,26 +102,26 @@ class OfflineTransferService:Service(){
             if(Build.VERSION.SDK_INT>=29)startForeground(408,info,ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             else startForeground(408,info)
         }catch(_:Exception){
-            request?.let{OfflineTransfer.finish(it.token,"Could not show a background download service. Try again.",false)}
+            request?.let{OfflineTransfer.finish(it.token,"Could not show a background download service. Try again.",null)}
             stopSelfResult(startId);return START_NOT_STICKY
         }
         if(request==null){stopForeground(STOP_FOREGROUND_REMOVE);stopSelfResult(startId);return START_NOT_STICKY}
         val downloads=OfflineDownloads(applicationContext)
         job=scope.launch(start=CoroutineStart.LAZY){
             var note="Download paused. Tap Download again to resume."
-            var completed=false
+            var completed:OfflineEntry?=null
             try{
                 currentCoroutineContext().ensureActive()
                 val pm=requireNotNull(getSystemService(PowerManager::class.java))
                 wakeLock=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"nReader:privateDownload").apply{
                     setReferenceCounted(false);acquire(6L*60*60*1000)
                 }
-                downloads.download(request.detail){done,total->
+                completed=downloads.download(request.detail){done,total->
                     OfflineTransfer.progress(request.token,done,total)
                     // Replace the same private, silent foreground notification; no title or ID.
                     runCatching{getSystemService(NotificationManager::class.java)?.notify(408,notification(done,total))}
                 }
-                completed=true;note="Available offline."
+                note="Available offline."
             }catch(_:CancellationException){
                 if(OfflineTransfer.wasCancelled(request.token)){
                     // A deliberate cancel discards the prefix; interruption/OS timeout preserves it.

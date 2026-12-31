@@ -70,7 +70,7 @@ internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
         Text("Recommended manga",fontSize=15.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(start=4.dp))
         visible.take(count).chunked(columns).forEach{row->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                row.forEach{g->GalleryTile(g,favorites,positions,onOpen,onFavorite,modifier=Modifier.weight(1f),onLongClick={collectionTarget=g},displayColumns=columns)}
+                row.forEach{g->GalleryTile(g,g.id in favorites,positions[g.id],onOpen,onFavorite,modifier=Modifier.weight(1f),onLongClick={collectionTarget=g},displayColumns=columns)}
                 repeat(columns-row.size){Spacer(Modifier.weight(1f))}
             }
         }

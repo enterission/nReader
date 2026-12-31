@@ -453,7 +453,7 @@ class MainActivity : FragmentActivity() {
         contentPadding=PaddingValues(start=6.dp,end=6.dp,bottom=12.dp),
         horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
         items(visibleGalleries,key={it.id}) { g ->
-            GalleryTile(g,favorites,positions,onOpen,onFavorite,onLongClick={menu=g})
+            GalleryTile(g,g.id in favorites,positions[g.id],onOpen,onFavorite,onLongClick={menu=g})
         }
         if(visibleGalleries.isEmpty())item(span={GridItemSpan(maxLineSpan)}){Text(empty,color=MUTED,modifier=Modifier.padding(20.dp))}
         if(footer != null) item(span={ GridItemSpan(maxLineSpan) }) { footer() }
@@ -498,7 +498,7 @@ class MainActivity : FragmentActivity() {
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable internal fun GalleryTile(g:Gallery,favorites:Set<String>,positions:Map<String,Int>,
+@Composable internal fun GalleryTile(g:Gallery,favorite:Boolean,position:Int?,
     onOpen:(Gallery)->Unit,onFavorite:(Gallery)->Unit,modifier:Modifier=Modifier,onLongClick:(()->Unit)?=null,displayColumns:Int?=null){
     val settings=LocalReaderSettings.current
     if(LocalLibraryExtras.current.isHidden(g.id))return
@@ -507,14 +507,13 @@ class MainActivity : FragmentActivity() {
     Column(modifier.combinedClickable(onClick={onOpen(g)},onLongClick=onLongClick)) {
                 BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(0.70f).clip(RoundedCornerShape(if(tileColumns==4)2.dp else 3.dp))) {
                     Cover(g, Modifier.matchParentSize(),showTitle=false)
-                    val position=positions[g.id]
                     val heartPulse=remember(g.id){androidx.compose.animation.core.Animatable(1f)}
-                    var lastFavorite by remember(g.id){mutableStateOf(g.id in favorites)}
-                    LaunchedEffect(g.id in favorites){val active=g.id in favorites;if(active&&!lastFavorite){heartPulse.snapTo(1.22f);heartPulse.animateTo(1f,androidx.compose.animation.core.tween(190))};lastFavorite=active}
+                    var lastFavorite by remember(g.id){mutableStateOf(favorite)}
+                    LaunchedEffect(favorite){val active=favorite;if(active&&!lastFavorite){heartPulse.snapTo(1.22f);heartPulse.animateTo(1f,androidx.compose.animation.core.tween(190))};lastFavorite=active}
                     val compact=tileColumns==4
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()){
                         if(position!=null&&g.pages>0){
-                            val done=g.completed(positions)
+                            val done=position>=g.pages-1
                             Column(Modifier.fillMaxWidth().background(BG.copy(alpha=.85f))){
                                 if(!compact||done)Text(if(done)"✓ Completed" else "${position+1} / ${g.pages}",fontSize=if(compact)9.sp else 11.sp,color=if(done)Color(0xFFA8ECBB) else Color.White,modifier=Modifier.align(Alignment.CenterHorizontally).padding(vertical=3.dp),maxLines=1)
                                 Box(Modifier.fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF))){
@@ -526,7 +525,7 @@ class MainActivity : FragmentActivity() {
                             Text(g.title,color=Color.White,fontSize=if(compact)9.sp else 11.sp,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                     }
-                    val flag=g.language.split(",").firstNotNullOfOrNull{languageFlag(it)}
+                    val flag=remember(g.language){g.language.split(",").firstNotNullOfOrNull{languageFlag(it)}}
                     val stacked=settings.showPages&&flag!=null&&(maxWidth<100.dp||LocalDensity.current.fontScale>1.25f)
                     val pageBadge:@Composable ()->Unit={
                         if(settings.showPages)Surface(shape=RoundedCornerShape(4.dp),color=BG.copy(alpha=.86f)){
@@ -548,8 +547,8 @@ class MainActivity : FragmentActivity() {
                     }
                     Box(Modifier.align(Alignment.TopEnd).size(44.dp).clickable{onFavorite(g)}.padding(if(compact)3.dp else 4.dp),contentAlignment=Alignment.TopEnd){
                         Surface(Modifier.size(if(compact)21.dp else 25.dp),shape=RoundedCornerShape(4.dp),color=BG.copy(alpha=.86f)){
-                            Box(contentAlignment=Alignment.Center){Icon(if(g.id in favorites) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                if(g.id in favorites) "Remove favorite" else "Add favorite",tint=if(g.id in favorites) ACCENT else Color.White,modifier=Modifier.size(if(compact)13.dp else 15.dp).graphicsLayer{scaleX=heartPulse.value;scaleY=heartPulse.value})}
+                            Box(contentAlignment=Alignment.Center){Icon(if(favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                                if(favorite) "Remove favorite" else "Add favorite",tint=if(favorite) ACCENT else Color.White,modifier=Modifier.size(if(compact)13.dp else 15.dp).graphicsLayer{scaleX=heartPulse.value;scaleY=heartPulse.value})}
                         }
                     }
                 }
@@ -563,23 +562,24 @@ class MainActivity : FragmentActivity() {
         val previews=LocalCoverPreviews.current
         val mediaActive=LocalMediaActive.current
         val thumbnail=g.thumbnailUrl?:g.coverUrl
-        Box(modifier.clip(RoundedCornerShape(3.dp)).background(PANEL),contentAlignment=Alignment.Center){
-            // Retain the decoded thumbnail for the lifetime of the visible tile. On lock
-            // only requests are paused; a successful bitmap does not get decoded again on unlock.
-            var decoded by remember(g.id,thumbnail){mutableStateOf(previews.get(thumbnail))}
-            var failed by remember(g.id,thumbnail){mutableStateOf(thumbnail==null)}
-            var loaded by remember(g.id,thumbnail){mutableStateOf(decoded!=null)}
+        BoxWithConstraints(modifier.clip(RoundedCornerShape(3.dp)).background(PANEL),contentAlignment=Alignment.Center){
+            val density=LocalDensity.current
+            val width=with(density){maxWidth.roundToPx()}.coerceAtLeast(1)
+            val height=with(density){maxHeight.roundToPx()}.coerceAtLeast(1)
+            // Keep the small bitmap visible while upgrading it; never reuse it as a final
+            // large cover unless the previous request/decoded dimensions are sufficient.
+            var decoded by remember(g.id,thumbnail,width,height){mutableStateOf(previews.getForSize(thumbnail,width,height)?:previews.get(thumbnail))}
+            var failed by remember(g.id,thumbnail,width,height){mutableStateOf(thumbnail==null)}
+            var loaded by remember(g.id,thumbnail,width,height){mutableStateOf(previews.getForSize(thumbnail,width,height)!=null)}
             val bitmap=decoded?.takeUnless{it.isRecycled}
             if(bitmap!=null)Image(bitmap.asImageBitmap(),contentDescription="Cover",modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-            else {
-                if(mediaActive&&!loaded&&!failed)LoadingCover(Modifier.matchParentSize())
-                if(mediaActive&&thumbnail!=null)AsyncImage(model=thumbnail,contentDescription="Cover",modifier=Modifier.fillMaxSize(),
-                    contentScale=ContentScale.Crop,onSuccess={state->
-                        failed=false;loaded=true
-                        (state.result.drawable as? BitmapDrawable)?.bitmap?.let{decoded=it;previews.put(thumbnail,it)}
-                    },onError={failed=true;loaded=false})
-                if(failed)Text("Cover unavailable",color=MUTED,fontSize=12.sp)
-            }
+            if(bitmap==null&&mediaActive&&!loaded&&!failed)LoadingCover(Modifier.matchParentSize())
+            if(mediaActive&&thumbnail!=null&&(!loaded||bitmap==null))AsyncImage(model=thumbnail,contentDescription="Cover",modifier=Modifier.fillMaxSize(),
+                contentScale=ContentScale.Crop,onSuccess={state->
+                    failed=false;loaded=true
+                    (state.result.drawable as? BitmapDrawable)?.bitmap?.let{decoded=it;previews.put(thumbnail,it,width,height)}
+                },onError={failed=true;loaded=false})
+            if(failed&&bitmap==null)Text("Cover unavailable",color=MUTED,fontSize=12.sp)
         }
         return
     }
