@@ -94,9 +94,8 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
 @Composable internal fun AppEntry(){
     val ctx=LocalContext.current
     val settings=remember{ReaderSettings(ctx)}
-    // The private optional counter must not delay catalog rendering. Load independently.
+    // The optional counter loads only when a counter surface is opened.
     val privateCounter=remember(ctx.applicationContext){PrivateCounter(ctx.applicationContext)}
-    LaunchedEffect(privateCounter){privateCounter.load()}
     var loadedExtras by remember(ctx.applicationContext){mutableStateOf<LibraryExtras?>(null)}
     LaunchedEffect(ctx.applicationContext){
         loadedExtras=withContext(Dispatchers.IO){LibraryExtras(ctx.applicationContext)}
@@ -209,9 +208,13 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     var forgetKey by remember{mutableStateOf(false)}
     var expanded by rememberSaveable{mutableStateOf<String?>(null)}
     val settingsScroll=rememberScrollState()
-    LaunchedEffect(expanded){settingsScroll.scrollTo(0)}
+    LaunchedEffect(expanded){
+        if(expanded=="Appearance"||expanded=="Reader")expanded="Display & reader"
+        settingsScroll.scrollTo(0)
+    }
     val counter=LocalPrivateCounter.current
-    val counterCount=counterTotal(counter.rows.filter{it.live==counterLive})
+    LaunchedEffect(counter){counter.load()}
+    val counterCount=remember(counter.rows,counterLive){counterTotal(counter.rows.filter{it.live==counterLive})}
     val extras=LocalLibraryExtras.current
     val hiddenCount=extras.data.hidden.count{(offlineId(it.id)!=null)==counterLive}
     var backupBusy by remember{mutableStateOf(false)}
@@ -239,22 +242,20 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
         if(expanded!=null)HorizontalDivider(color=LINE)
     }}){p->
         BoxWithConstraints(Modifier.padding(p).fillMaxSize()){
-        val viewportHeight=maxHeight
-        Column(Modifier.fillMaxSize().verticalScroll(settingsScroll).then(if(expanded=="Appearance")Modifier.heightIn(min=viewportHeight) else Modifier)
+        Column(Modifier.fillMaxSize().verticalScroll(settingsScroll)
             .padding(horizontal=if(expanded==null)10.dp else 18.dp)
-            .padding(top=if(expanded==null)6.dp else 22.dp,bottom=20.dp),verticalArrangement=if(expanded=="Appearance")Arrangement.Center else Arrangement.spacedBy(5.dp)){
+            .padding(top=if(expanded==null)6.dp else 22.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
             if(syncBusy){
                 SettingsGroup("Connection & sync",Icons.Outlined.Sync,"Synchronizing favorites",true,{},enabled=false){accountSync?.invoke()}
                 return@Column
             }
-            SettingsGroup("Appearance",Icons.Outlined.GridView,"Gallery layout, titles and page count",expanded=="Appearance",{toggle("Appearance")},visible=visible("Appearance"),enabled=!backupBusy){
+            SettingsGroup("Display & reader",Icons.Outlined.GridView,"Gallery layout, reading mode and controls",expanded=="Display & reader",{toggle("Display & reader")},visible=visible("Display & reader"),enabled=!backupBusy){
                 SettingsSectionLabel("Gallery layout")
                 GalleryLayoutChoices(settings.columns){settings.columns=it;settings.save()}
                 HorizontalDivider(color=LINE)
                 VelvetSwitch("Show manga titles",settings.showTitles){settings.showTitles=it;settings.save()}
                 VelvetSwitch("Show page count",settings.showPages){settings.showPages=it;settings.save()}
-            }
-            SettingsGroup("Reader",Icons.Outlined.MenuBook,"Reading mode and controls",expanded=="Reader",{toggle("Reader")},visible=visible("Reader"),enabled=!backupBusy){
+                HorizontalDivider(color=LINE)
                 SettingsSectionLabel("Reading controls")
                 VelvetSwitch("Start with controls hidden",settings.immersive){settings.immersive=it;settings.save()}
                 VelvetSwitch("Keep screen awake",settings.awake){settings.awake=it;settings.save()}
@@ -323,7 +324,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 if(onReturnLive!=null)SettingsAction("Return to live browsing",onReturnLive,Modifier.fillMaxWidth())
                 if(BuildConfig.DEBUG&&onOfflineDemo!=null)SettingsAction("Offline demo",onOfflineDemo,Modifier.fillMaxWidth())
             }
-            SettingsGroup("Fap counter",ImageVector.vectorResource(R.drawable.ic_counter_stats),"$counterCount registered",expanded=="Fap counter",{toggle("Fap counter")},visible=visible("Fap counter"),enabled=!backupBusy){
+            SettingsGroup("Fap counter",ImageVector.vectorResource(R.drawable.ic_counter_stats),if(counter.ready&&counter.storageReadable)"$counterCount registered" else "Personal statistics",expanded=="Fap counter",{toggle("Fap counter")},visible=visible("Fap counter"),enabled=!backupBusy){
                 CounterOverview(counterLive,counterGallery,onCounterOpen,false,{expanded="Most fapped"})
             }
             if(expanded=="Most fapped")CounterOverview(counterLive,counterGallery,onCounterOpen,true,{})

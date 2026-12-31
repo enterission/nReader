@@ -304,28 +304,35 @@ private val EXCLUDE_BG=Color(0xFF40232F)
     HorizontalDivider(color=LINE)
 }
 
-// Compact normal tag menus; builder uses the same visual hierarchy.
+// One primary browse card and two equally weighted compact destinations.
 @Composable internal fun TagOverviewMenus(favorites:Int,blocked:Int,onBrowse:()->Unit,onFavorites:()->Unit,onBlocked:()->Unit){
-    Column(Modifier.fillMaxWidth().padding(top=6.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-        TagOverviewMenu("Browse all tags",Icons.Outlined.LocalOffer,ACCENT,null,true,onBrowse)
-        TagOverviewMenu("Favorite tags",Icons.Outlined.StarBorder,GOLD,favorites,false,onFavorites)
-        TagOverviewMenu("Blocked tags",Icons.Outlined.Block,MUTED,blocked,false,onBlocked)
+    Column(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        Row(Modifier.fillMaxWidth().heightIn(min=78.dp).clip(VELVET_RADIUS).background(PANEL)
+            .border(1.dp,LINE,VELVET_RADIUS).clickable(role=Role.Button,onClick=onBrowse).padding(14.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Icon(Icons.Outlined.LocalOffer,null,tint=ACCENT,modifier=Modifier.size(26.dp))
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text("Browse all tags",color=INK,fontSize=15.sp,fontWeight=FontWeight.Medium)
+                Text("Popular · A–Z",color=MUTED,fontSize=12.sp)
+            }
+            TagNavigationArrow(true,heavier=true)
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            TagOverviewCard("Favorite tags",Icons.Outlined.StarBorder,GOLD,favorites,Modifier.weight(1f),onFavorites)
+            TagOverviewCard("Blocked tags",Icons.Outlined.Block,MUTED,blocked,Modifier.weight(1f),onBlocked)
+        }
     }
 }
-@Composable private fun TagOverviewMenu(label:String,icon:ImageVector,tint:Color,count:Int?,accent:Boolean,onOpen:()->Unit){
-    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(VELVET_RADIUS)
-        .background(if(accent)Color(0xFF241B28) else Color.Transparent)
-        .clickable(role=Role.Button,onClick=onOpen).padding(horizontal=12.dp,vertical=9.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        Icon(icon,null,tint=tint,modifier=Modifier.size(21.dp))
-        Column(Modifier.weight(1f)){
-            Text(label,color=INK,fontSize=14.sp,fontWeight=FontWeight.Medium)
-            if(accent)Text("Popular · A–Z",color=MUTED,fontSize=11.sp)
+@Composable private fun TagOverviewCard(label:String,icon:ImageVector,tint:Color,count:Int,modifier:Modifier,onOpen:()->Unit){
+    Column(modifier.heightIn(min=104.dp).clip(VELVET_RADIUS).background(PANEL).border(1.dp,LINE,VELVET_RADIUS)
+        .clickable(role=Role.Button,onClick=onOpen).padding(12.dp),
+        verticalArrangement=Arrangement.spacedBy(9.dp)){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Icon(icon,null,tint=tint,modifier=Modifier.size(25.dp))
+            Spacer(Modifier.weight(1f));Text(count.toString(),color=MUTED,fontSize=12.sp)
         }
-        if(count!=null)Text(count.toString(),color=MUTED,fontSize=12.sp)
-        TagNavigationArrow(true,heavier=true)
+        Text(label,color=INK,fontSize=13.sp,fontWeight=FontWeight.Medium)
     }
-    HorizontalDivider(color=LINE.copy(alpha=.55f))
 }
 
 

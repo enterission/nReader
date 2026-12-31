@@ -1,12 +1,16 @@
-# nReader — v0.35
+# nReader — v0.36
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Public browsing requires no saved personal API key when the provider permits it. Connect a key to opt into account favorite synchronization.
 
-## Current version — v0.35 (private test candidate)
+## Current version — v0.36 (private test candidate)
 
-Compact Search language controls and close button; larger 2×2 Appearance gallery choices. One shared gallery layout (1–4 columns) can be cycled directly from gallery screens, including Recommended manga. Startup waits for the first Home catalogue result, including empty/error outcomes; existing short-unlock reuse is retained. RTL defaults on new installs without changing saved directions. Compact Details fallback; persistent validated update notice; one What's new entry to the release dialog. Increment-only local Fap counter with the approved B splash, counter outside the button, 320 ms reduced-motion-aware animation, and reset only in Settings. Existing individual history removal already clears progress while retaining saved items.
+UI refinement and performance: gallery layout control in the Home/For you and Favorites headers, unchanged language controls, compact tag landing cards, combined Display & reader settings, and a smaller/more subdued counter background. Non-owning cover preview references, release of replaced Details thumbnails, deferred counter and offline-library loading, reduced redundant list processing, cache expiry cleanup and CDN reuse. Existing data, startup signature, privacy, signing and the single Velvet Noir theme are retained.
 
-VersionCode **38**. See [RELEASE-v0.35.md](RELEASE-v0.35.md) for scope and tests. Native CI, signing and physical-device verification are separate steps. The repository remains private; do not enable the update repository or publish a release yet.
+VersionCode **39**. See [RELEASE-v0.36.md](RELEASE-v0.36.md) for scope and verification. Native CI, signing and physical-device performance checks are separate steps. The repository remains private; do not enable the update repository or publish a release yet.
+
+## v0.35 (historical)
+
+See [RELEASE-v0.35.md](RELEASE-v0.35.md). VersionCode **38**.
 
 ## v0.34 (historical)
 

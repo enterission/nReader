@@ -31,7 +31,7 @@ data class ApiTag(val id: Long, val type: String, val name: String, val count: I
         return "$kind:\"$escaped\""
     }
 }
-data class ApiPage(val items: List<Gallery>, val numPages: Int)
+data class ApiPage(val items: List<Gallery>, val numPages: Int,val provider:ApiCdn?=null)
 data class ApiTagPage(val items:List<ApiTag>,val numPages:Int,val prefixLimited:Boolean=false)
 data class ApiDetail(val gallery: Gallery, val tags: List<ApiTag>)
 private val encodedMediaSeparator=Regex("%2f|%5c",RegexOption.IGNORE_CASE)
@@ -205,7 +205,7 @@ class LiveApi(private val key: String? = null, contact: String = "", context:and
         val provider=cdnConfig()
         val (path,params)=catalogRequest(feed,query,page)
         val result=JSONObject(request(path,params))
-        val parsed=ApiPage(parseList(result.getJSONArray("result"),provider),result.getInt("num_pages").coerceIn(0,1_000_000))
+        val parsed=ApiPage(parseList(result.getJSONArray("result"),provider),result.getInt("num_pages").coerceIn(0,1_000_000),provider)
         currentCoroutineContext().ensureActive()
         return catalogCache.put(cacheKey,parsed)
     }

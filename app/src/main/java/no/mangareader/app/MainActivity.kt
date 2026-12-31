@@ -366,7 +366,7 @@ class MainActivity : FragmentActivity() {
                     else {HomeFeedLabel(feed){openPersonal()};HomeLanguageBar(demoHomeLanguages){demoHomeLanguages=it;scope.launch{homeGrid.scrollToItem(0)}}}
                     val rows=if(personalOpen)personalRows.filter{g->g.tags.none{it in blockedTags}&&(!settings.saveHistory||!g.completed(positions))} else catalog.filtered("",emptySet(),blockedTags).filter{personalLanguageMatches(it,demoHomeLanguages)}.ranked(feed)
                     GalleryGrid(rows, favorites, positions, onOpen = { openDetail(it) }, onFavorite = { toggleFavorite(it) },
-                        empty=if(personalOpen)"No new recommendations yet" else "No matching titles",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=if(personalOpen)personalGrid else homeGrid)
+                        empty=if(personalOpen)"No new recommendations yet" else "No matching titles",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=if(personalOpen)personalGrid else homeGrid,layoutInHeader=true)
                 }
                 Destination.SEARCH -> {
                     val matches=catalog.unifiedSearch(query,filters,positions,include,exclude+blockedTags)
@@ -442,7 +442,7 @@ class MainActivity : FragmentActivity() {
                     }else if(demoLibrary==LibrarySection.BOOKMARKS){BookmarkLibrary(false,{entry->catalog.firstOrNull{it.id==entry.id&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags)}},{g,index->openDetail(g);startReading(g,bookmark=index)})}else{
                     val ordered=remember(favoriteOrder,favorites,extras.hiddenIds,blockedTags){(favoriteOrder.asReversed()+favorites.filter{it !in favoriteOrder}.sorted()).distinct().mapNotNull{id->catalog.find{it.id==id&&id in favorites&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags)}}}
                     FavoriteSortBar(favoriteSort,ordered.size){favoriteSort=it;prefs.edit().putString("favorite_sort",it.name).apply();scope.launch{favoritesGrid.scrollToItem(0)}}
-                    GalleryGrid(sortFavorites(ordered,favoriteSort,history),favorites,positions,{openDetail(it)},{toggleFavorite(it)},"No favorites yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=favoritesGrid)}
+                    GalleryGrid(sortFavorites(ordered,favoriteSort,history),favorites,positions,{openDetail(it)},{toggleFavorite(it)},"No favorites yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=favoritesGrid,layoutInHeader=true)}
                 }
                 Destination.HISTORY -> GalleryGrid(history.mapNotNull{ id -> catalog.find{ it.id==id&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags) } },favorites,positions,{openDetail(it)},{ toggleFavorite(it) },"No reading history yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=historyGrid,onRemoveHistory={removeHistory(it)})
             }
@@ -456,19 +456,26 @@ class MainActivity : FragmentActivity() {
     footer: (@Composable ()->Unit)? = null,
     onRead: ((Gallery)->Unit)?=null, onMark: ((Gallery,Boolean)->Unit)?=null,
     onNearEnd:(()->Unit)?=null,gridState:LazyGridState=rememberLazyGridState(),onDeleteDownload:((Gallery)->Unit)?=null,
-    recommendationReason:((Gallery)->String)?=null,onRemoveCollection:((Gallery)->Unit)?=null,onRemoveHistory:((Gallery)->Unit)?=null) {
+    recommendationReason:((Gallery)->String)?=null,onRemoveCollection:((Gallery)->Unit)?=null,onRemoveHistory:((Gallery)->Unit)?=null,
+    layoutInHeader:Boolean=false,paginationEnabled:Boolean=onNearEnd!=null,hiddenAlreadyFiltered:Boolean=false) {
     val settings=LocalReaderSettings.current
     val extras=LocalLibraryExtras.current
-    val visibleGalleries=remember(galleries,extras.hiddenIds){galleries.filterNot{extras.isHidden(it.id)}}
-    var layoutSwitchPending by remember(gridState){mutableStateOf(false)}
-    LaunchedEffect(gridState){
-        snapshotFlow{gridState.isScrollInProgress}.collect{if(it)layoutSwitchPending=false}
+    val visibleGalleries=remember(galleries,extras.hiddenIds,hiddenAlreadyFiltered){
+        if(hiddenAlreadyFiltered||extras.hiddenIds.isEmpty())galleries else galleries.filterNot{extras.isHidden(it.id)}
     }
     val currentNearEnd by rememberUpdatedState(onNearEnd)
-    LaunchedEffect(gridState,visibleGalleries.size,onNearEnd!=null){
-        if(onNearEnd!=null && visibleGalleries.isNotEmpty())snapshotFlow{
-            !layoutSwitchPending&&(gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1)>=visibleGalleries.size-1-settings.columns*2
-        }.collect{near->if(near)currentNearEnd?.invoke()}
+    val rowCount by rememberUpdatedState(visibleGalleries.size)
+    // Only paginated feeds observe scrolling. Layout changes alone never request another page.
+    LaunchedEffect(gridState,paginationEnabled){
+        if(!paginationEnabled)return@LaunchedEffect
+        val guard=GalleryPaginationGuard(settings.columns)
+        snapshotFlow{
+            val count=rowCount
+            val columns=settings.columns
+            val last=gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:-1
+            GalleryPaginationSample(columns,gridState.isScrollInProgress,count,
+                currentNearEnd!=null&&count>0&&last>=0&&last>=count-1-columns*2)
+        }.collect{sample->if(guard.accept(sample))currentNearEnd?.invoke()}
     }
     var menu by remember{mutableStateOf<Gallery?>(null)}
     val mediaActive=LocalMediaActive.current
@@ -482,8 +489,8 @@ class MainActivity : FragmentActivity() {
             reason=recommendationReason?.invoke(chosen),onDeleteDownload=onDeleteDownload?.let{remove->{remove(chosen)}})
     }
     Column(Modifier.fillMaxSize()){
-    Row(Modifier.fillMaxWidth().padding(end=6.dp),horizontalArrangement=Arrangement.End){
-        GalleryCycleButton{layoutSwitchPending=true}
+    if(!layoutInHeader)Row(Modifier.fillMaxWidth().padding(end=6.dp),horizontalArrangement=Arrangement.End){
+        GalleryCycleButton()
     }
     if(visibleGalleries.isEmpty()&&footer==null){
         Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text(empty,color=MUTED)}
@@ -611,9 +618,10 @@ class MainActivity : FragmentActivity() {
             val height=with(density){maxHeight.roundToPx()}.coerceAtLeast(1)
             // Keep the small bitmap visible while upgrading it; never reuse it as a final
             // large cover unless the previous request/decoded dimensions are sufficient.
-            var decoded by remember(g.id,thumbnail,width,height){mutableStateOf(previews.getForSize(thumbnail,width,height)?:previews.get(thumbnail))}
+            val sizedPreview=remember(g.id,thumbnail,width,height){previews.getForSize(thumbnail,width,height)!=null}
+            var decoded by remember(g.id,thumbnail,width,height){mutableStateOf(previews.get(thumbnail))}
             var failed by remember(g.id,thumbnail,width,height){mutableStateOf(thumbnail==null)}
-            var loaded by remember(g.id,thumbnail,width,height){mutableStateOf(previews.getForSize(thumbnail,width,height)!=null)}
+            var loaded by remember(g.id,thumbnail,width,height){mutableStateOf(sizedPreview&&decoded!=null)}
             val bitmap=decoded?.takeUnless{it.isRecycled}
             if(bitmap!=null)Image(bitmap.asImageBitmap(),contentDescription="Cover",modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
             if(bitmap==null&&mediaActive&&!loaded&&!failed)LoadingCover(Modifier.matchParentSize())

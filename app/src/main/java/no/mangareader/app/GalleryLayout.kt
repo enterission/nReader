@@ -26,3 +26,29 @@ internal fun nextGalleryColumns(columns:Int)=columns.coerceIn(1,4)%4+1
         }
     }
 }
+
+
+// Distinguish a layout reflow from actual user scrolling, without changing the visible scroll anchor.
+internal data class GalleryPaginationSample(val columns:Int,val scrolling:Boolean,val count:Int,val near:Boolean)
+internal class GalleryPaginationGuard(initialColumns:Int){
+    private var columns=initialColumns
+    private var blocked=false
+    private var waitingForIdle=false
+    private var lastRequestCount=-1
+    private var wasNear=false
+    fun accept(sample:GalleryPaginationSample):Boolean{
+        if(sample.columns!=columns){
+            columns=sample.columns;blocked=true;waitingForIdle=sample.scrolling;wasNear=false
+            return false
+        }
+        if(blocked){
+            if(waitingForIdle){if(!sample.scrolling)waitingForIdle=false;return false}
+            if(!sample.scrolling)return false
+            blocked=false
+        }
+        val request=sample.near&&(!wasNear||sample.count!=lastRequestCount)
+        wasNear=sample.near
+        if(request)lastRequestCount=sample.count
+        return request
+    }
+}

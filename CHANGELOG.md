@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.36 — UI Refinement & Performance Update
+
+- Move shared gallery layout control to the Home/For you and Favorites headers; leave language controls unchanged.
+- Tag landing: primary Browse all tags card; Favorite and Blocked cards side by side.
+- Combine Appearance and Reader as Display & reader; retain all settings.
+- Smaller, subdued counter background with unchanged icon, touch target and animation.
+- Non-owning cover preview index; release thumbnail after a full Details image succeeds.
+- Defer counter statistics until needed and completed-download scan until Home resolves (direct access remains immediate).
+- Release inactive reader reference; prune expired session cache entries; avoid redundant hidden filtering and catalogue CDN lookup.
+- Observe scroll only on paginated grids; suppress automatic requests from column reflow until scrolling resumes.
+- VersionCode 39. Reader trim, zoom, position persistence and large-library write performance await device profiling; no speculative changes.
+
 ## v0.35 — Gallery controls and counter polish
 
 - Restore compact Search language choices and X close button; keep All, JP, CN, EN.

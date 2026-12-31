@@ -9,12 +9,14 @@ internal class SessionCache<K,V:Any>(
     init { require(maxEntries>0&&ttlMillis>0) }
     private data class Entry<V>(val value:V,val created:Long)
     private val entries=LinkedHashMap<K,Entry<V>>(maxEntries,0.75f,true)
+    private fun pruneExpired(){val time=now();entries.entries.removeAll{time-it.value.created>=ttlMillis}}
     @Synchronized fun get(key:K):V? {
+        pruneExpired()
         val entry=entries[key]?:return null
-        if(now()-entry.created>=ttlMillis){entries.remove(key);return null}
         return entry.value
     }
     @Synchronized fun put(key:K,value:V):V {
+        pruneExpired()
         entries[key]=Entry(value,now())
         while(entries.size>maxEntries)entries.remove(entries.keys.first())
         return value

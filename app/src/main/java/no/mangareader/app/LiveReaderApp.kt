@@ -445,9 +445,12 @@ private data class DetailSearchReturn(
     val relatedReturns=remember{mutableStateListOf<RelatedReturn>()}
     // The catalog can paint first. Any direct library/detail navigation requests the
     // index immediately; once started, navigation does not restart the scan.
-    LaunchedEffect(networkEnabled,tab,selectedId!=null){
+    LaunchedEffect(networkEnabled,tab,selectedId!=null,firstHomeResolved){
         if(!networkEnabled||offlineScanRequested)return@LaunchedEffect
-        if(tab==Destination.HOME&&selectedId==null)delay(800)
+        if(tab==Destination.HOME&&selectedId==null){
+            if(!firstHomeResolved)return@LaunchedEffect
+            delay(800)
+        }
         offlineScanRequested=true
     }
     val downloadIndex=remember(downloads){downloads.associateBy{it.detail.gallery.id}}
@@ -808,10 +811,10 @@ private data class DetailSearchReturn(
                     else->homeMerge.merge(before,fresh)
                 }
             }
-            val resolvedCdn=api.cdnConfig()
+            val resolvedCdn=result.provider?:api.cdnConfig()
             currentCoroutineContext().ensureActive()
             cdn=resolvedCdn;homeGalleries=merged;homeAutoMore=requestedPage==1||revalidate||merged.size>before.size
-            if(fetchPage==1)homePreviewCache.put(requestKey,ApiPage(visible,result.numPages))
+            if(fetchPage==1)homePreviewCache.put(requestKey,ApiPage(visible,result.numPages,resolvedCdn))
             homeLoadedKey=requestKey;homeLoadedPage=requestedPage;homeLoadedRefresh=homeRefresh
             homeTotalPages=result.numPages;firstHomeResolved=true
         }catch(e:CancellationException){throw e}catch(e:Exception){homeError=(e as? ApiException)?.message?: "Could not load catalog. Check your connection.";firstHomeResolved=true}
@@ -834,7 +837,7 @@ private data class DetailSearchReturn(
                 val visible=result.items.filter{g->galleryAllowed(g,emptySet(),blocked)}
                 if(requestedPage==1)visible else searchMerge.merge(before,visible)
             }
-            val resolvedCdn=api.cdnConfig()
+            val resolvedCdn=result.provider?:api.cdnConfig()
             currentCoroutineContext().ensureActive()
             cdn=resolvedCdn;galleries=merged;searchAutoMore=requestedPage==1||merged.size>before.size
             searchLoadedKey=requestKey;searchLoadedPage=requestedPage;searchLoadedRefresh=refresh;totalPages=result.numPages
@@ -901,7 +904,7 @@ private data class DetailSearchReturn(
     fun openSavedTagView(view:SavedTagView){savedTagView=view;browseAll=false;tagDraft="";tagLetter="All";tagInputReady=false;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     fun closeTagBrowser(){savedTagView=SavedTagView.NONE;browseAll=false;tagDraft="";tagLetter="All";tagPage=1;tagInputReady=false;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     BackHandler(enabled=reading||selectedId!=null||tab!=Destination.HOME||personalOpen){
-        if(reading)reading=false else if(selectedId!=null){closeDetail()}else if(tab==Destination.TAGS&&builderSnapshot!=null)cancelBuilder()else if(tab==Destination.TAGS&&(showTagList||savedTagView!=SavedTagView.NONE))closeTagBrowser()else if(tab==Destination.SEARCH)closeSearch()else if(tab==Destination.FAVORITES&&savedCreatorKind!=null)savedCreatorKind=null else if(tab==Destination.FAVORITES&&librarySection==LibrarySection.COLLECTIONS&&collectionId!=null)collectionId=null else if(tab==Destination.FAVORITES&&librarySection!=LibrarySection.FAVORITES)librarySection=LibrarySection.FAVORITES else if(tab==Destination.HOME&&personalOpen)personalOpen=false else activate(Destination.HOME)
+        if(reading){reading=false;readingGallery=null} else if(selectedId!=null){closeDetail()}else if(tab==Destination.TAGS&&builderSnapshot!=null)cancelBuilder()else if(tab==Destination.TAGS&&(showTagList||savedTagView!=SavedTagView.NONE))closeTagBrowser()else if(tab==Destination.SEARCH)closeSearch()else if(tab==Destination.FAVORITES&&savedCreatorKind!=null)savedCreatorKind=null else if(tab==Destination.FAVORITES&&librarySection==LibrarySection.COLLECTIONS&&collectionId!=null)collectionId=null else if(tab==Destination.FAVORITES&&librarySection!=LibrarySection.FAVORITES)librarySection=LibrarySection.FAVORITES else if(tab==Destination.HOME&&personalOpen)personalOpen=false else activate(Destination.HOME)
     }
     confirmDownload?.let{candidate->
         VelvetConfirmation(onDismissRequest={confirmDownload=null},
@@ -952,7 +955,7 @@ private data class DetailSearchReturn(
                     }else CircularProgressIndicator()
                 }
             }
-        }else if(reading)ReaderScreen(readingGallery?.takeIf{it.id==d.gallery.id&&!hiddenOffline(it)}?:d.gallery,readerStart,{savePosition(d.gallery.id,it)},{reading=false},d.gallery.id in favIds,{favorite(d.gallery)})
+        }else if(reading)ReaderScreen(readingGallery?.takeIf{it.id==d.gallery.id&&!hiddenOffline(it)}?:d.gallery,readerStart,{savePosition(d.gallery.id,it)},{reading=false;readingGallery=null},d.gallery.id in favIds,{favorite(d.gallery)})
         else DetailScreen(d.gallery,d.gallery.id in favIds,if(settings.saveHistory)positions[d.gallery.id]?:0 else 0,
             {closeDetail()},{favorite(d.gallery)},{begin(d.gallery)},{t->
                 if(t.id !in blockedIds){
@@ -1046,7 +1049,7 @@ private data class DetailSearchReturn(
                                 if(personalBusy)Box(Modifier.fillMaxWidth().padding(8.dp),contentAlignment=Alignment.Center){CircularProgressIndicator(Modifier.size(24.dp))}
                                 else if(personalMore&&personalNote.isBlank())VelvetAction("Load more",{nextPersonal()},Modifier.fillMaxWidth())
                             },onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},
-                            onNearEnd=if(!personalBusy&&personalMore&&personalAutoMore&&personalNote.isBlank()&&visible.isNotEmpty())({nextPersonal()})else null,gridState=personalGrid,recommendationReason={g->personalReasons[g.id]?:"Recommendation details are not available for this item."})
+                            onNearEnd=if(!personalBusy&&personalMore&&personalAutoMore&&personalNote.isBlank()&&visible.isNotEmpty())({nextPersonal()})else null,gridState=personalGrid,layoutInHeader=true,paginationEnabled=true,hiddenAlreadyFiltered=true,recommendationReason={g->personalReasons[g.id]?:"Recommendation details are not available for this item."})
                     }else{
                     val items=if(home)homeGalleries.takeIf{homeDisplayedKey==homeRequestKey}.orEmpty() else galleries
                     val busy=if(home)homeLoading else loading
@@ -1057,7 +1060,13 @@ private data class DetailSearchReturn(
                     val visible by remember(home,items,filters,blockedIds,extras.hiddenIds){derivedStateOf{
                         items.filter{g->galleryAllowed(g,extras.hiddenIds,blockedIds)&&(home||(g.pages in filters.min..filters.max&&(!filters.hideCompleted||!g.completed(positions))))}
                     }}
-                    val withFlags=remember(visible,languageNames,home,homeLanguages){visible.map{g->val resolved=g.withLanguage();if(home&&resolved.language.isBlank()&&homeLanguages.size==1)resolved.copy(language=homeLanguages.first())else resolved}.filter{!home||personalLanguageMatches(it,homeLanguages)}}
+                    val withFlags=remember(visible,languageNames,home,homeLanguages){
+                        buildList(visible.size){for(g in visible){
+                            val resolved=g.withLanguage()
+                            val flagged=if(home&&resolved.language.isBlank()&&homeLanguages.size==1)resolved.copy(language=homeLanguages.first())else resolved
+                            if(!home||personalLanguageMatches(flagged,homeLanguages))add(flagged)
+                        }}
+                    }
                     val more:()->Unit={if(home){if(!homeLoading){homeLoading=true;homePage++}}else if(!loading){loading=true;page++}}
                     if(!home&&!searchArmed)Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("Enter a search or choose filters",color=MUTED,fontSize=13.sp)}
                     else if(items.isEmpty()&&currentError.isBlank()&&(busy||pendingInitial&&networkEnabled))GallerySkeleton()
@@ -1068,7 +1077,7 @@ private data class DetailSearchReturn(
                             else if(currentError.isBlank()&&currentPage<lastPage)VelvetAction("Load more",more,Modifier.fillMaxWidth())
                         },onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},
                         onNearEnd=if(!busy&&currentError.isBlank()&&currentPage<lastPage&&visible.isNotEmpty()&&(if(home)homeAutoMore else searchAutoMore))more else null,
-                        gridState=if(home)homeGrid else searchGrid)
+                        gridState=if(home)homeGrid else searchGrid,layoutInHeader=home,paginationEnabled=true,hiddenAlreadyFiltered=true)
                     }
                     }
                 }
@@ -1204,7 +1213,7 @@ private data class DetailSearchReturn(
                         }}
                         FavoriteSortBar(favoriteSort,ordered.size){favoriteSort=it;prefs.edit().putString("favorite_sort",it.name).apply();scope.launch{favoritesGrid.scrollToItem(0)}}
                         val sorted=remember(ordered,favoriteSort,history){sortFavorites(ordered,favoriteSort,history.map{it.id})}
-                        GalleryGrid(sorted,favIds,positions,{showDetail(it)},{favorite(it)},"No favorites yet",onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=favoritesGrid)
+                        GalleryGrid(sorted,favIds,positions,{showDetail(it)},{favorite(it)},"No favorites yet",onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=favoritesGrid,layoutInHeader=true)
                     }
                     }
                 }

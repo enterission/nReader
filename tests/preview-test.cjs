@@ -132,7 +132,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.35"));
+assert($("#app").innerHTML.includes("Installed version · v0.36"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -140,7 +140,7 @@ click({updateLater:""});assert(!state.updateDialog);assert(state.updateAvailable
 click({updateNotes:""});assert(state.updateDialog);
 click({updateLater:""});assert(!state.updateDialog);
 console.log("PASS: v0.12 simulated update check, changelog, download and later");
-click({settingsSection:"Appearance"});assert(settingsMarkup().includes("Gallery layout"));
+click({settingsSection:"Display & reader"});assert(settingsMarkup().includes("Gallery layout"));
 assert(!settingsMarkup().includes("Comfortable"));
 click({choice:"columns",value:"3"});assert.equal(settings.columns,3);assert(grid(data).includes("grid three"));
 settings.lock=true;click({settingsSection:"Privacy"});assert(settingsMarkup().includes("Auto-lock delay"));
@@ -172,7 +172,7 @@ console.log("PASS: cover-first details, typed navigation, scroll restoration and
 state.settingsOpen=false;state.detail=null;state.tab="Favorites";render();
 click({sortToggle:"favorite"});assert(favoriteSortMarkup().includes("data-sort-value"));click({sortKind:"favorite",sortValue:"pages"});assert.equal(state.favoriteSort,"pages");assert(!state.favoriteSortOpen);
 state.tab="Tags";state.browseAll=true;render();click({tagSort:"popular"});assert(tagBrowserMarkup().includes('data-tag-sort="popular"'));click({tagSort:"name"});assert.equal(state.tagSort,"name");assert(tagIndexMarkup().includes("Jump to letter"));assert(tagRowsMarkup().includes("tag-letter-section"));
-state.settingsOpen=true;state.settingsSection="Appearance";state.updateAvailable=false;render();assert(settingsMarkup().includes("mini-grid"));assert(!settingsMarkup().includes("green-dot"));assert(!settingsMarkup().includes("Auto-lock delay"));
+state.settingsOpen=true;state.settingsSection="Display & reader";state.updateAvailable=false;render();assert(settingsMarkup().includes("mini-grid"));assert(!settingsMarkup().includes("green-dot"));assert(!settingsMarkup().includes("Auto-lock delay"));
 state.updateAvailable=true;state.settingsSection="";assert(settingsMarkup().includes("green-dot"));click({settingsSection:"Connection & sync"});click({apiHelp:""});assert($("#app").innerHTML.includes("www.nhentai.net"));assert($("#app").innerHTML.includes("Create API Key"));assert($("#app").innerHTML.includes("<strong>Settings</strong> > <strong>Connection &amp; sync</strong> > <strong>Connect API key</strong>"));assert(!$("#app").innerHTML.includes('type="password"'));click({apiClose:""});
 assert(!settingsMarkup().includes("setup instructions included"));
 state.settingsOpen=false;state.tab="Tags";state.builderReturn=null;state.tagQuery="";state.browseAll=false;render();
@@ -298,7 +298,7 @@ click({editTags:""});assert.equal(state.tab,"Tags");click({clear:""});click({bui
 click({filters:""});draftLanguages=["english"];$("#min-pages").value="0";$("#max-pages").value="100";$("#hide-completed").checked=false;click({addTags:""});assert.equal(state.max,100);click({builderBack:""});assert.equal(state.max,50);assert.equal(state.languages[0],"japanese");assert(state.hideCompleted);
 assert.equal(relatedLayout(5,2).count,5);assert.equal(relatedLayout(6,2).count,6);assert.equal(relatedLayout(5,3).columns,3);assert.equal(relatedLayout(6,4).count,6);
 state.settingsOpen=false;state.detail=null;state.tab="Home";state.feed="today";state.blockedTags=[];state.limit=6;render();assert(grid(data).includes("data-more"));loadMore();assert(state.limit>6);
-settings.vertical=true;state.settingsSection="Reader";assert(!settingsMarkup().includes("Reading direction"));settings.vertical=false;assert(settingsMarkup().includes("Reading direction"));
+settings.vertical=true;state.settingsSection="Display & reader";assert(!settingsMarkup().includes("Reading direction"));settings.vertical=false;assert(settingsMarkup().includes("Reading direction"));
 console.log("PASS: v0.22 compact Advanced search, row toggles, filter transaction, related layouts, Today preview and Swipe-only direction");
 
 // v0.23: paired filter actions, lower unlock, and nonzero page handoff.
@@ -427,7 +427,7 @@ click({filters:""});click({resetFilters:""});assert.equal(state.include.length,1
 click({filters:""});click({resetFilters:""});click({applyFilters:""});assert.deepEqual(state.include,[]);assert.deepEqual(state.exclude,[]);assert.equal(state.advancedSearch,false);assert.equal(state.min,0);assert.equal(state.max,1000);
 assert.deepEqual(languageOptions.map(x=>x[0]),["all","japanese","chinese","english"]);
 assert(searchLanguages().indexOf('data-search-language="japanese"')<searchLanguages().indexOf('data-search-language="english"'));
-state.settingsOpen=true;state.settingsSection="Appearance";render();assert(settingsMarkup().includes('data-value="1"'));assert(settingsMarkup().includes("center-appearance"));
+state.settingsOpen=true;state.settingsSection="Display & reader";render();assert(settingsMarkup().includes('data-value="1"'));assert(settingsMarkup().includes("Reading controls"));
 click({choice:"columns",value:"1"});assert.equal(settings.columns,1);assert(grid(data).includes('grid one'));
 state.settingsOpen=false;state.tab="Tags";state.builderReturn=null;state.browseAll=false;state.savedTagView=null;state.tagQuery="";render();assert(tagBrowserMarkup().includes("center-tag-overview"));
 console.log("PASS: v0.34 reset/cancel transaction, language order, one-column gallery and centered menus");
@@ -436,7 +436,7 @@ assert(quickMenu(data[0]).includes("Remove from history"));
 click({removeHistory:"01"});click({confirmCancel:""});assert(state.history.includes("01"));assert.equal(state.positions["01"],7);
 click({removeHistory:"01"});click({confirmAccept:""});assert.deepEqual(state.history,["02"]);assert.equal(state.positions["01"],undefined);assert.equal(state.positions["02"],4);
 assert(state.favorites.includes("01"));assert(state.downloads.includes("01"));assert.deepEqual(state.bookmarks["01"],[3]);assert(state.collections[0].ids.includes("01"));
-state.settingsOpen=true;state.settingsSection="Reader";assert(settingsMarkup().includes("Volume buttons turn pages"));assert(settingsMarkup().includes("Trim white margins"));assert(settingsMarkup().includes("Tap zones"));assert(!settingsMarkup().includes("Left zone"));
+state.settingsOpen=true;state.settingsSection="Display & reader";assert(settingsMarkup().includes("Volume buttons turn pages"));assert(settingsMarkup().includes("Trim white margins"));assert(settingsMarkup().includes("Tap zones"));assert(!settingsMarkup().includes("Left zone"));
 settings.tapZones=true;settings.volumePaging=true;settings.trimMargins=true;assert(settingsMarkup().includes("Left zone"));assert(settingsMarkup().includes("Right zone"));assert(pageMarkup(data[0],0).includes("trimmed-preview"));
 state.vertical=false;state.zoom=false;settings.rtl=false;settings.tapLeft="AUTO";settings.tapRight="AUTO";
 assert.equal(tapAction(.1),"PREVIOUS");assert.equal(tapAction(.9),"NEXT");assert.equal(tapAction(.5),"CONTROLS");
@@ -445,7 +445,7 @@ state.zoom=true;assert.equal(tapAction(.9),"CONTROLS");state.zoom=false;settings
 console.log("PASS: v0.34 history removal with cancellation, protected saved data, tap zones, trim preview, volume preference");
 
 
-// v0.35: global column cycle, reset surviving failed Random, increment-only counter.
+// v0.36: global column cycle, reset surviving failed Random, increment-only counter.
 state.settingsOpen=false;state.reading=false;state.detail=null;state.tab="Search";state.filtersOpen=false;state.query="impossible match";state.include=["fantasy"];state.exclude=["drama"];state.advancedSearch=true;
 click({filters:""});click({resetFilters:""});click({random:""});assert(state.filtersOpen);assert(draftResetTags);assert.equal(state.include.length,1);click({applyFilters:""});assert.equal(state.include.length,0);assert.equal(state.exclude.length,0);assert(!state.advancedSearch);
 state.tab="Home";state.query="";state.personal=false;state.limit=6;settings.columns=1;render();
@@ -455,5 +455,19 @@ state.detail="01";state.counterRows={};settings.counter=true;render();assert(cou
 click({counterAdd:"01"});assert.equal(counterTotal(),1);click({counterMinus:"01"});assert.equal(counterTotal(),1);
 state.detail=null;state.settingsOpen=true;state.settingsSection="Fap counter";render();assert(settingsMarkup().includes("counter-stats-icon"));click({counterReset:""});click({confirmAccept:""});assert.equal(counterTotal(),0);
 assert(searchTop().includes("Close search"));
-console.log("PASS: v0.35 failed Random reset, global gallery cycle, B icon, increment-only counter and confirmed reset");
+// v0.36 header locations, two-card landing, and merged settings.
+state.settingsOpen=false;state.detail=null;state.tab="Home";state.personal=false;render();
+let homeUi=$("#app").innerHTML;assert.equal((homeUi.match(/data-gallery-cycle/g)||[]).length,1);
+assert(homeUi.indexOf("data-gallery-cycle")<homeUi.indexOf("for-you-touch"));
+assert(homeUi.indexOf("data-gallery-cycle")<homeUi.indexOf('data-home-language'));
+state.personal=true;render();assert.equal(($("#app").innerHTML.match(/data-gallery-cycle/g)||[]).length,1);
+assert(personalBar().indexOf("data-gallery-cycle")<personalBar().indexOf("Refresh recommendations"));
+state.personal=false;state.tab="Favorites";state.creatorView=null;state.collectionsOpen=false;state.bookmarksOpen=false;state.downloadsOpen=false;render();
+assert.equal(($("#app").innerHTML.match(/data-gallery-cycle/g)||[]).length,1);
+assert(favoriteSortMarkup().includes("inline-cycle"));assert(tagOverviewMenus().includes("tag-secondary-cards"));
+state.settingsOpen=true;state.settingsSection="";render();
+assert(settingsMarkup().includes("Display & reader"));assert(!settingsMarkup().includes('data-settings-section="Appearance"'));assert(!settingsMarkup().includes('data-settings-section="Reader"'));
+state.settingsSection="Display & reader";render();assert(settingsMarkup().includes("Gallery layout"));assert(settingsMarkup().includes("Trim white margins"));
+console.log("PASS: v0.36 header layout, language order, Favorites, tag cards and merged settings");
+console.log("PASS: v0.36 failed Random reset, global gallery cycle, B icon, increment-only counter and confirmed reset");
 `,ctx)

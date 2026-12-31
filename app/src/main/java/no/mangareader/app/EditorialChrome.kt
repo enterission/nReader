@@ -165,6 +165,7 @@ internal val INK = Color(0xFFF1EDF4)
     Row(Modifier.fillMaxWidth().padding(start=10.dp,end=8.dp),verticalAlignment=Alignment.CenterVertically){
         Text(if(feed==Feed.LATEST)"Latest releases" else "Popular · "+feed.tabLabel,
             color=Color(0xFFBCB0C0),fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
+        GalleryCycleButton()
         val interaction=remember{MutableInteractionSource()}
         val pressed by interaction.collectIsPressedAsState()
         Box(Modifier.heightIn(min=44.dp).clickable(interactionSource=interaction,indication=null,role=Role.Button,onClick=onPersonal),contentAlignment=Alignment.Center){
@@ -183,6 +184,7 @@ internal val INK = Color(0xFFF1EDF4)
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Icon(Icons.Outlined.AutoAwesome,null,tint=ACCENT,modifier=Modifier.size(14.dp))
             Spacer(Modifier.width(4.dp));Text("For you",color=ACCENT,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+            GalleryCycleButton()
             Box(Modifier.heightIn(min=44.dp).clip(VELVET_RADIUS).clickable(enabled=!busy,role=Role.Button,onClick=onRefresh),contentAlignment=Alignment.Center){
                 Row(Modifier.clip(VELVET_RADIUS).background(PANEL).border(1.dp,LINE,VELVET_RADIUS).padding(horizontal=8.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
                     Icon(Icons.Outlined.Sync,null,tint=if(busy)MUTED else ACCENT,modifier=Modifier.size(17.dp));Text("Refresh",color=if(busy)MUTED else ACCENT,fontSize=12.sp)

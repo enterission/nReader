@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.sync.withLock
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,8 +54,9 @@ internal class PrivateCounter(context:Context){
         private set
     var rows by mutableStateOf<List<CounterEntry>>(emptyList())
         private set
-    suspend fun load(){
-        if(ready)return
+    private val loadMutex=kotlinx.coroutines.sync.Mutex()
+    suspend fun load()=loadMutex.withLock{
+        if(ready)return@withLock
         val result=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{read()}}
         storageReadable=result.isSuccess
         rows=result.getOrDefault(emptyList())
@@ -105,6 +107,7 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
 
 @Composable internal fun CounterControl(g:Gallery){
     val counter=LocalPrivateCounter.current
+    LaunchedEffect(counter){counter.load()}
     if(!counter.ready){Text("Loading counter…",color=MUTED,fontSize=12.sp);return}
     if(!counter.storageReadable){Text("Counter data could not be read. Existing data was kept.",color=MUTED,fontSize=12.sp);return}
     val count=counter.rows.firstOrNull{it.id==g.id}?.count?:0
@@ -123,8 +126,9 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
             Text("Fap counter",color=INK,fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
             Text(count.toString(),color=INK,fontWeight=FontWeight.SemiBold,fontSize=18.sp)
             Spacer(Modifier.width(8.dp))
-            IconButton(onClick={if(counter.add(g)){note="";press++}else note="Counter storage limit reached."},modifier=Modifier.size(64.dp,44.dp).clip(VELVET_RADIUS).background(ACTIVE)){
+            IconButton(onClick={if(counter.add(g)){note="";press++}else note="Counter storage limit reached."},modifier=Modifier.size(64.dp,44.dp)){
                 Box(Modifier.size(56.dp,41.dp),contentAlignment=Alignment.Center){
+                    Box(Modifier.size(54.dp,36.dp).background(Color(0xFF2C2231),VELVET_RADIUS))
                     Icon(ImageVector.vectorResource(R.drawable.ic_counter_spray),"Increase counter",tint=Color.Unspecified,
                         modifier=Modifier.matchParentSize().graphicsLayer{
                             val scale=1f+.2f*kotlin.math.sin(Math.PI*progress.value).toFloat()
@@ -151,6 +155,7 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
     all:Boolean,onViewAll:()->Unit){
     val counter=LocalPrivateCounter.current
     val settings=LocalReaderSettings.current
+    LaunchedEffect(counter){counter.load()}
     if(!counter.ready){Text("Loading counter…",color=MUTED,fontSize=12.sp);return}
     if(!counter.storageReadable){Text("Counter data could not be read. Existing data was kept.",color=MUTED);return}
     val rows=remember(counter.rows,live){rankCounters(counter.rows.filter{it.live==live})}

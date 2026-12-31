@@ -4,6 +4,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PerformancePolicyTest {
+    @Test fun layoutReflowDoesNotRequestMoreUntilScrollingResumes(){
+        val guard=GalleryPaginationGuard(2)
+        assertFalse(guard.accept(GalleryPaginationSample(2,false,20,false)))
+        assertFalse(guard.accept(GalleryPaginationSample(3,false,20,true)))
+        assertFalse(guard.accept(GalleryPaginationSample(4,false,20,true)))
+        assertTrue(guard.accept(GalleryPaginationSample(4,true,20,true)))
+        assertFalse(guard.accept(GalleryPaginationSample(4,false,20,true)))
+        assertTrue(guard.accept(GalleryPaginationSample(4,false,40,true)))
+    }
+    @Test fun changingColumnsDuringScrollWaitsForNextScroll(){
+        val guard=GalleryPaginationGuard(2)
+        assertFalse(guard.accept(GalleryPaginationSample(2,true,20,false)))
+        assertFalse(guard.accept(GalleryPaginationSample(3,true,20,true)))
+        assertFalse(guard.accept(GalleryPaginationSample(3,false,20,true)))
+        assertTrue(guard.accept(GalleryPaginationSample(3,true,20,true)))
+    }
+    @Test fun paginatedFeedStillLoadsInitiallyAndAfterAppend(){
+        val guard=GalleryPaginationGuard(2)
+        assertTrue(guard.accept(GalleryPaginationSample(2,false,10,true)))
+        assertFalse(guard.accept(GalleryPaginationSample(2,false,10,true)))
+        assertFalse(guard.accept(GalleryPaginationSample(2,false,10,false)))
+        assertTrue(guard.accept(GalleryPaginationSample(2,false,20,true)))
+    }
     @Test fun pageIndexMatchesReferenceAndRecoversFromRestoredSnapshots(){
         val index=PagedRowIndex<String,String>{it}
         val first=listOf("a","b")
