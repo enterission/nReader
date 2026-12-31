@@ -51,13 +51,14 @@ import androidx.compose.ui.unit.sp
 internal val LINE = Color(0xFF382E41)
 internal val INK = Color(0xFFF1EDF4)
 
-@Composable internal fun EditorialHeader(destination:Destination,subtitle:String,onSearch:()->Unit,onCloseSearch:()->Unit,onSettings:()->Unit,builderOpen:Boolean=false,onBuilderBack:()->Unit={},tagBrowserOpen:Boolean=false,onTagBrowserBack:()->Unit={},tagBrowserTitle:String="Browse tags") {
+@Composable internal fun EditorialHeader(destination:Destination,subtitle:String,onSearch:()->Unit,onCloseSearch:()->Unit,onSettings:()->Unit,builderOpen:Boolean=false,onBuilderBack:()->Unit={},tagBrowserOpen:Boolean=false,onTagBrowserBack:()->Unit={},tagBrowserTitle:String="Browse tags",personal:Boolean=false,personalBusy:Boolean=false,onPersonalRefresh:()->Unit={},onLatestBack:()->Unit={}) {
     if(destination==Destination.SEARCH)return
     Surface(color=BG,modifier=Modifier.fillMaxWidth()) {
-        Row(Modifier.statusBarsPadding().height(if(destination==Destination.HOME)44.dp else 48.dp).padding(start=10.dp,end=5.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.statusBarsPadding().height(48.dp).padding(start=10.dp,end=5.dp),verticalAlignment=Alignment.CenterVertically) {
             if(tagBrowserOpen&&!builderOpen&&destination==Destination.TAGS)
                 IconButton(onClick=onTagBrowserBack,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.ArrowBack,"Back to Tags",tint=ACCENT)}
-            if(destination==Destination.HOME) {
+            if(destination==Destination.LATEST)IconButton(onClick=onLatestBack,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.ArrowBack,"Back to Tags",tint=ACCENT)}
+            if(destination==Destination.HOME||destination==Destination.LATEST) {
                 Column(Modifier.weight(1f)){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Image(painterResource(R.drawable.mangareader_icon_foreground),contentDescription=null,modifier=Modifier.size(23.dp))
@@ -67,14 +68,19 @@ internal val INK = Color(0xFFF1EDF4)
                             append("Reader")
                         },color=INK,fontSize=18.sp,lineHeight=20.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.6).sp)
                     }
-                    if(subtitle.startsWith("Offline"))Text(subtitle,fontSize=10.sp,color=MUTED,maxLines=1,modifier=Modifier.padding(start=26.dp))
+                    Text(subtitle,fontSize=10.sp,lineHeight=12.sp,color=MUTED,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(start=26.dp))
                 }
             } else Text(if(builderOpen)"Advanced search" else if(tagBrowserOpen&&destination==Destination.TAGS)tagBrowserTitle else destination.label,
                 color=INK,fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=(-0.4).sp,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(destination==Destination.HOME&&personal)
+                IconButton(onClick=onPersonalRefresh,enabled=!personalBusy,modifier=Modifier.size(44.dp)){
+                    Icon(Icons.Outlined.Sync,"Refresh recommendations",tint=if(personalBusy)MUTED else ACCENT,modifier=Modifier.size(21.dp))
+                }
+            if(destination==Destination.HOME||destination==Destination.LATEST)GalleryCycleButton(boxed=true)
             if(builderOpen)IconButton(onClick=onBuilderBack){Icon(Icons.Outlined.Close,"Cancel tag selection",tint=INK,modifier=Modifier.size(22.dp))}
-            else if(destination!=Destination.SEARCH)IconButton(onClick=onSearch){Icon(Icons.Outlined.Search,"Search",tint=if(destination==Destination.HOME)ACCENT else INK,modifier=Modifier.size(22.dp))}
+            else if(destination!=Destination.SEARCH)IconButton(onClick=onSearch,modifier=if(destination==Destination.HOME||destination==Destination.LATEST)Modifier.size(44.dp)else Modifier){Icon(Icons.Outlined.Search,"Search",tint=if(destination==Destination.HOME)ACCENT else INK,modifier=Modifier.size(22.dp))}
             else IconButton(onClick=onCloseSearch){Icon(Icons.Outlined.Close,"Close search",tint=INK,modifier=Modifier.size(22.dp))}
-            if(!builderOpen)IconButton(onClick=onSettings){Icon(Icons.Outlined.Settings,"Settings",tint=MUTED,modifier=Modifier.size(21.dp))}
+            if(!builderOpen)IconButton(onClick=onSettings,modifier=if(destination==Destination.HOME||destination==Destination.LATEST)Modifier.size(44.dp)else Modifier){Icon(Icons.Outlined.Settings,"Settings",tint=MUTED,modifier=Modifier.size(21.dp))}
         }
     }
 }
@@ -94,8 +100,8 @@ internal val INK = Color(0xFFF1EDF4)
         Column {
             HorizontalDivider(color=LINE)
             Row(Modifier.navigationBarsPadding().height(55.dp).padding(horizontal=3.dp)) {
-                Destination.entries.filter{it!=Destination.SEARCH}.forEach { item->
-                    val active=item==selected
+                Destination.entries.filter{it!=Destination.SEARCH&&it!=Destination.LATEST}.forEach { item->
+                    val active=item==selected||(selected==Destination.LATEST&&item==Destination.TAGS)
                     val color=if(active)ACCENT else MUTED
                     val interaction=remember{MutableInteractionSource()}
                     val pressed by interaction.collectIsPressedAsState()
@@ -154,44 +160,27 @@ internal val INK = Color(0xFFF1EDF4)
 }
 
 
-@Composable private fun EditorialChevron(){
-    Canvas(Modifier.size(17.dp)){
-        val start=Offset(size.width*.38f,size.height*.22f);val middle=Offset(size.width*.68f,size.height*.5f);val end=Offset(size.width*.38f,size.height*.78f)
-        drawLine(ACCENT,start,middle,strokeWidth=2.7.dp.toPx(),cap=StrokeCap.Round)
-        drawLine(ACCENT,middle,end,strokeWidth=2.7.dp.toPx(),cap=StrokeCap.Round)
-    }
-}
-@Composable internal fun HomeFeedLabel(feed:Feed,onPersonal:()->Unit){
-    Row(Modifier.fillMaxWidth().padding(start=10.dp,end=8.dp),verticalAlignment=Alignment.CenterVertically){
-        Text(if(feed==Feed.LATEST)"Latest releases" else "Popular · "+feed.tabLabel,
-            color=Color(0xFFBCB0C0),fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
-        GalleryCycleButton()
-        val interaction=remember{MutableInteractionSource()}
-        val pressed by interaction.collectIsPressedAsState()
-        Box(Modifier.heightIn(min=44.dp).clickable(interactionSource=interaction,indication=null,role=Role.Button,onClick=onPersonal),contentAlignment=Alignment.Center){
-            Row(Modifier.heightIn(min=34.dp).clip(RoundedCornerShape(7.dp)).background(if(pressed)ACTIVE else PANEL)
-                .border(1.dp,LINE,RoundedCornerShape(7.dp)).padding(horizontal=9.dp,vertical=3.dp),
-                horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
-                Icon(Icons.Outlined.AutoAwesome,null,tint=ACCENT,modifier=Modifier.size(12.dp))
-                Text("For you",color=VELVET_LABEL,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium)
-                EditorialChevron()
+/** Home-only tabs. Search keeps its existing Latest ranking. */
+@Composable internal fun HomeFeeds(feed:Feed,personal:Boolean,onChange:(Feed)->Unit,onPersonal:()->Unit){
+    BoxWithConstraints(Modifier.fillMaxWidth()){
+        val scale=LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val tabWidth=maxOf(56.dp*scale,(maxWidth-16.dp)/5.25f)
+        val options=listOf(Feed.TODAY,Feed.WEEKLY,Feed.MONTHLY,Feed.ALL_TIME)
+        Row(Modifier.fillMaxWidth().height(44.dp).horizontalScroll(rememberScrollState()).padding(horizontal=8.dp)){
+            options.forEach{option->
+                HomeFeedTab(option.label,!personal&&feed==option,tabWidth,false){onChange(option)}
             }
+            HomeFeedTab("For you",personal,tabWidth*1.25f,true,onPersonal)
         }
     }
 }
-@Composable internal fun PersonalFeedBar(languages:Set<String>,busy:Boolean,onLanguage:(Set<String>)->Unit,onRefresh:()->Unit){
-    Column(Modifier.fillMaxWidth().padding(horizontal=8.dp)){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Icon(Icons.Outlined.AutoAwesome,null,tint=ACCENT,modifier=Modifier.size(14.dp))
-            Spacer(Modifier.width(4.dp));Text("For you",color=ACCENT,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
-            GalleryCycleButton()
-            Box(Modifier.heightIn(min=44.dp).clip(VELVET_RADIUS).clickable(enabled=!busy,role=Role.Button,onClick=onRefresh),contentAlignment=Alignment.Center){
-                Row(Modifier.clip(VELVET_RADIUS).background(PANEL).border(1.dp,LINE,VELVET_RADIUS).padding(horizontal=8.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                    Icon(Icons.Outlined.Sync,null,tint=if(busy)MUTED else ACCENT,modifier=Modifier.size(17.dp));Text("Refresh",color=if(busy)MUTED else ACCENT,fontSize=12.sp)
-                }
-            }
+@Composable private fun HomeFeedTab(label:String,selected:Boolean,width:androidx.compose.ui.unit.Dp,sparkle:Boolean,onClick:()->Unit){
+    Box(Modifier.width(width).fillMaxHeight().selectable(selected,onClick=onClick,role=Role.Tab)){
+        Row(Modifier.align(Alignment.Center).offset(y=(-3).dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+            if(sparkle)Icon(Icons.Outlined.AutoAwesome,null,tint=if(selected)ACCENT else MUTED,modifier=Modifier.size(12.dp))
+            Text(label,color=if(selected)ACCENT else MUTED,fontSize=13.sp,fontWeight=if(selected)FontWeight.Bold else FontWeight.Medium,maxLines=1)
         }
-        HomeLanguageBar(languages,!busy,onLanguage)
+        if(selected)Box(Modifier.align(Alignment.BottomCenter).padding(bottom=5.dp).fillMaxWidth(.68f).height(2.dp).clip(RoundedCornerShape(1.dp)).background(ACCENT))
     }
 }
 @Composable internal fun HomeLanguageBar(languages:Set<String>,enabled:Boolean=true,onLanguage:(Set<String>)->Unit){

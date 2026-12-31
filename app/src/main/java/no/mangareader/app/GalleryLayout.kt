@@ -1,6 +1,12 @@
 package no.mangareader.app
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -14,15 +20,18 @@ import androidx.compose.ui.unit.dp
 
 internal fun nextGalleryColumns(columns:Int)=columns.coerceIn(1,4)%4+1
 
-@Composable internal fun GalleryCycleButton(beforeChange:()->Unit={}){
+@Composable internal fun GalleryCycleButton(boxed:Boolean=false,beforeChange:()->Unit={}){
     val settings=LocalReaderSettings.current
     val columns=settings.columns
     IconButton(onClick={beforeChange();settings.columns=nextGalleryColumns(columns);settings.save()},modifier=Modifier.size(44.dp)
         .semantics{contentDescription="Gallery layout: $columns ${if(columns==1)"column" else "columns"}. Tap to change"}){
+        val shape=RoundedCornerShape(8.dp)
+        Box(if(boxed)Modifier.size(34.dp,30.dp).clip(shape).background(PANEL).border(1.dp,LINE,shape) else Modifier,contentAlignment=Alignment.Center){
         Canvas(Modifier.size(24.dp,18.dp)){
             val gap=2.dp.toPx()
             val width=(size.width-gap*(columns-1))/columns
             repeat(columns){i->drawRoundRect(ACCENT,topLeft=Offset(i*(width+gap),0f),size=Size(width,size.height),cornerRadius=CornerRadius(1.5.dp.toPx()))}
+        }
         }
     }
 }

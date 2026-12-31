@@ -1,8 +1,16 @@
-# nReader — v0.36
+# nReader — v0.37
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Public browsing requires no saved personal API key when the provider permits it. Connect a key to opt into account favorite synchronization.
 
-## Current version — v0.36 (private test candidate)
+## Current version — v0.37 (private test candidate)
+
+Approved Home navigation: Today, Weekly, Monthly, All time and For you share one row. The header contains the conditional refresh action, boxed gallery layout cycle, search and Settings. Latest releases is available from the redesigned Tags landing page, separated from the two saved tag registers and Browse all tags. Latest has its own paging and scroll state; the shared gallery preference and existing language controls remain unchanged.
+
+Soft Pulse uses the original static nReader book and wordmark, a feathered expanding book outline and synchronized background glow. One pulse every two seconds, beginning at the first visible beat. Startup ends when the existing initial catalogue request resolves; the lock screen remains unchanged. No page-turn animation.
+
+VersionCode **40**. See [RELEASE-v0.37.md](RELEASE-v0.37.md). The offline preview can demonstrate the animation via `preview.html?startup=1` (manual exit in the demo only). Android CI, signing and physical-device tests are separate verification steps. The repository remains private; public distribution and update configuration are not enabled.
+
+## v0.36 (historical)
 
 UI refinement and performance: gallery layout control in the Home/For you and Favorites headers, unchanged language controls, compact tag landing cards, combined Display & reader settings, and a smaller/more subdued counter background. Non-owning cover preview references, release of replaced Details thumbnails, deferred counter and offline-library loading, reduced redundant list processing, cache expiry cleanup and CDN reuse. Existing data, startup signature, privacy, signing and the single Velvet Noir theme are retained.
 

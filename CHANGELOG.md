@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.37 — Home navigation, Tags & Soft Pulse
+
+- Move gallery layout to the Home header in a small Velvet Noir box, left of Search and Settings; show Refresh only on For you, immediately to its left.
+- Use Today, Weekly, Monthly, All time and For you as one row; retain the sparkle, language bar and independent recommendation state.
+- Move Latest releases to a separate Tags destination with independent pagination, scroll and back navigation. Search still includes its existing Latest ranking.
+- Center and enlarge the responsive Tags cards, with real register counts and a divider before Latest releases.
+- Soft Pulse: static original logo and text, feathered book-only outline, synchronized glow, immediate first beat and a 2-second cycle. No artificial loading delay, page turning or lock-screen changes.
+- VersionCode 40. Preserve existing data, signing, privacy, settings and v0.36 optimizations.
+
 ## v0.36 — UI Refinement & Performance Update
 
 - Move shared gallery layout control to the Home/For you and Favorites headers; leave language controls unchanged.

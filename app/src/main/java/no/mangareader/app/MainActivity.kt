@@ -99,7 +99,8 @@ internal enum class Destination(val label:String, val icon: ImageVector) {
     SEARCH("Search", Icons.Outlined.Search),
     TAGS("Tags", Icons.Outlined.Label),
     FAVORITES("Favorites", Icons.Outlined.FavoriteBorder),
-    HISTORY("History", Icons.Outlined.History)
+    HISTORY("History", Icons.Outlined.History),
+    LATEST("Latest releases", Icons.Outlined.History)
 }
 
 class MainActivity : FragmentActivity() {
@@ -166,6 +167,7 @@ class MainActivity : FragmentActivity() {
     var focusSearch by remember { mutableStateOf(false) }
     var searchReturn by remember { mutableStateOf(Destination.HOME) }
     val homeGrid=rememberLazyGridState()
+    val latestGrid=rememberLazyGridState()
     val personalGrid=rememberLazyGridState()
     var personalOpen by remember{mutableStateOf(false)}
     var personalRows by remember{mutableStateOf(listOf<Gallery>())}
@@ -309,6 +311,7 @@ class MainActivity : FragmentActivity() {
             destination==Destination.TAGS&&(browseAll||tagDraft.isNotBlank()||savedTagView!=SavedTagView.NONE) -> closeTagBrowser()
             destination==Destination.FAVORITES&&demoLibrary==LibrarySection.COLLECTIONS&&demoCollectionId!=null->demoCollectionId=null
             destination == Destination.SEARCH -> closeSearch()
+            destination==Destination.LATEST -> destination=Destination.TAGS
             destination==Destination.HOME&&personalOpen -> personalOpen=false
             else -> destination = Destination.HOME
         }
@@ -354,19 +357,28 @@ class MainActivity : FragmentActivity() {
                     SearchResultsControls(sort,filters.languages,{sort=it;scope.launch{searchGrid.scrollToItem(0)}},{filters=filters.copy(languages=it);scope.launch{searchGrid.scrollToItem(0)}})
                     SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t},onEdit=if(advancedSearch)({openBuilder()})else null)
                 }
-            }else EditorialHeader(destination,"Offline preview",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=if(savedTagView==SavedTagView.NONE)"Browse tags" else savedTagView.label)},
+            }else EditorialHeader(destination,if(destination==Destination.LATEST)"Latest releases" else if(personalOpen)"For you" else "Popular",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=if(savedTagView==SavedTagView.NONE)"Browse tags" else savedTagView.label,personal=personalOpen,onPersonalRefresh={openPersonal()},onLatestBack={destination=Destination.TAGS})},
         bottomBar = {if(builderSnapshot==null)EditorialNavigation(destination){keyboard?.hide();focusManager.clearFocus();focusSearch=false;if(it==Destination.HOME){if(personalOpen)personalOpen=false else if(destination==Destination.HOME)scope.launch{homeGrid.scrollToItem(0)}};destination=it;if(it!=Destination.SEARCH)detailReturns.clear()}}
     ) { insets ->
         Column(Modifier.padding(insets).fillMaxSize()) {
             when(destination) {
                 Destination.HOME -> {
                     if(onReturnLive!=null)ApiConnectionNotice(onReturnLive)
-                    EditorialFeeds(feed,personalOpen){personalOpen=false;if(feed!=it){feed=it;scope.launch{homeGrid.scrollToItem(0)}}}
-                    if(personalOpen)PersonalFeedBar(personalLanguages,false,{next->personalLanguages=next;openPersonal()},{openPersonal()})
-                    else {HomeFeedLabel(feed){openPersonal()};HomeLanguageBar(demoHomeLanguages){demoHomeLanguages=it;scope.launch{homeGrid.scrollToItem(0)}}}
+                    HomeFeeds(feed,personalOpen,{personalOpen=false;if(feed!=it){feed=it;scope.launch{homeGrid.scrollToItem(0)}}},{if(!personalOpen)openPersonal()})
+                    Box(Modifier.padding(horizontal=8.dp)){
+                        if(personalOpen)HomeLanguageBar(personalLanguages){next->if(personalLanguages!=next){personalLanguages=next;openPersonal()}}
+                        else HomeLanguageBar(demoHomeLanguages){demoHomeLanguages=it;scope.launch{homeGrid.scrollToItem(0)}}
+                    }
                     val rows=if(personalOpen)personalRows.filter{g->g.tags.none{it in blockedTags}&&(!settings.saveHistory||!g.completed(positions))} else catalog.filtered("",emptySet(),blockedTags).filter{personalLanguageMatches(it,demoHomeLanguages)}.ranked(feed)
                     GalleryGrid(rows, favorites, positions, onOpen = { openDetail(it) }, onFavorite = { toggleFavorite(it) },
                         empty=if(personalOpen)"No new recommendations yet" else "No matching titles",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=if(personalOpen)personalGrid else homeGrid,layoutInHeader=true)
+                }
+                Destination.LATEST -> {
+                    Box(Modifier.padding(horizontal=8.dp)){
+                        HomeLanguageBar(demoHomeLanguages){demoHomeLanguages=it;scope.launch{latestGrid.scrollToItem(0);homeGrid.scrollToItem(0)}}
+                    }
+                    val rows=catalog.filtered("",emptySet(),blockedTags).filter{personalLanguageMatches(it,demoHomeLanguages)}.ranked(Feed.LATEST)
+                    GalleryGrid(rows,favorites,positions,{openDetail(it)},{toggleFavorite(it)},onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=latestGrid,layoutInHeader=true)
                 }
                 Destination.SEARCH -> {
                     val matches=catalog.unifiedSearch(query,filters,positions,include,exclude+blockedTags)
@@ -388,8 +400,8 @@ class MainActivity : FragmentActivity() {
                     if(!builder&&!showTagList&&!localSaved){
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal=10.dp)){
                             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=maxHeight),verticalArrangement=Arrangement.Center){
-                                TagOverviewMenus((favoriteTags-blockedTags).size,blockedTags.size,
-                            {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},{openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)})
+                                TagOverviewMenus((favoriteTags-blockedTags).size,blockedTags.size,maxHeight,
+                            {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},{openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)},{destination=Destination.LATEST})
                             }
                         }
                     }else LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(start=10.dp,end=10.dp,bottom=8.dp)){
@@ -400,9 +412,9 @@ class MainActivity : FragmentActivity() {
                                     if(builder){
                                         BrowseAllTags(false){browseAll=true;scope.launch{tagsList.scrollToItem(0)}}
                                         FavoriteTagWrap((favoriteTags-blockedTags).sorted(),{it},{it in include}){applyQuick(it)}
-                                    }else TagOverviewMenus((favoriteTags-blockedTags).size,blockedTags.size,
+                                    }else TagOverviewMenus((favoriteTags-blockedTags).size,blockedTags.size,420.dp,
                                         {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},
-                                        {openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)})
+                                        {openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)},{destination=Destination.LATEST})
                                 }
                                 if(builder&&browseAll)BrowseAllTags(true){closeTagBrowser()}
                                 if(builder)TagGuide()

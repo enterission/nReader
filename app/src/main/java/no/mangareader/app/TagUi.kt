@@ -32,6 +32,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -304,34 +306,46 @@ private val EXCLUDE_BG=Color(0xFF40232F)
     HorizontalDivider(color=LINE)
 }
 
-// One primary browse card and two equally weighted compact destinations.
-@Composable internal fun TagOverviewMenus(favorites:Int,blocked:Int,onBrowse:()->Unit,onFavorites:()->Unit,onBlocked:()->Unit){
+// Responsive, centered destinations. The enclosing landing screen scrolls on shorter displays.
+@Composable internal fun TagOverviewMenus(favorites:Int,blocked:Int,availableHeight:Dp,onBrowse:()->Unit,onFavorites:()->Unit,onBlocked:()->Unit,onLatest:()->Unit){
+    val browseHeight=(availableHeight*.31f).coerceIn(118.dp,156.dp)
+    val registerHeight=(availableHeight*.28f).coerceIn(112.dp,140.dp)
+    val latestHeight=(availableHeight*.16f).coerceIn(72.dp,82.dp)
     Column(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        Row(Modifier.fillMaxWidth().heightIn(min=78.dp).clip(VELVET_RADIUS).background(PANEL)
-            .border(1.dp,LINE,VELVET_RADIUS).clickable(role=Role.Button,onClick=onBrowse).padding(14.dp),
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            Icon(Icons.Outlined.LocalOffer,null,tint=ACCENT,modifier=Modifier.size(26.dp))
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Text("Browse all tags",color=INK,fontSize=15.sp,fontWeight=FontWeight.Medium)
-                Text("Popular · A–Z",color=MUTED,fontSize=12.sp)
+        Box(Modifier.fillMaxWidth().heightIn(min=browseHeight).clip(VELVET_RADIUS).background(Color(0xFF211925))
+            .border(1.dp,Color(0xFF67405C),VELVET_RADIUS).clickable(role=Role.Button,onClick=onBrowse).padding(12.dp),contentAlignment=Alignment.Center){
+            Icon(Icons.Outlined.LocalOffer,null,tint=ACCENT,modifier=Modifier.align(Alignment.TopStart).size(25.dp))
+            Icon(Icons.Outlined.NorthEast,null,tint=ACCENT,modifier=Modifier.align(Alignment.TopEnd).size(21.dp))
+            Column(Modifier.fillMaxWidth().padding(vertical=29.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text("Browse all tags",color=INK,fontSize=16.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
+                Text("Popular · A–Z",color=MUTED,fontSize=12.sp,textAlign=TextAlign.Center)
             }
-            TagNavigationArrow(true,heavier=true)
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            TagOverviewCard("Favorite tags",Icons.Outlined.StarBorder,GOLD,favorites,Modifier.weight(1f),onFavorites)
-            TagOverviewCard("Blocked tags",Icons.Outlined.Block,MUTED,blocked,Modifier.weight(1f),onBlocked)
+            TagOverviewCard("Favorite tags",Icons.Outlined.StarBorder,GOLD,favorites,registerHeight,Modifier.weight(1f),onFavorites)
+            TagOverviewCard("Blocked tags",Icons.Outlined.Block,MUTED,blocked,registerHeight,Modifier.weight(1f),onBlocked)
+        }
+        Spacer(Modifier.height(2.dp))
+        HorizontalDivider(color=LINE)
+        Spacer(Modifier.height(2.dp))
+        Row(Modifier.fillMaxWidth().heightIn(min=latestHeight).clip(VELVET_RADIUS).background(Color(0xFF1E1925))
+            .border(1.dp,LINE,VELVET_RADIUS).clickable(role=Role.Button,onClick=onLatest).padding(horizontal=12.dp,vertical=10.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){Icon(Icons.Outlined.History,null,tint=ACCENT,modifier=Modifier.size(24.dp))}
+            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text("Latest releases",color=INK,fontSize=15.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
+                Text("Recently added manga",color=MUTED,fontSize=12.sp,textAlign=TextAlign.Center)
+            }
+            Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){Icon(Icons.Outlined.ChevronRight,null,tint=ACCENT,modifier=Modifier.size(21.dp))}
         }
     }
 }
-@Composable private fun TagOverviewCard(label:String,icon:ImageVector,tint:Color,count:Int,modifier:Modifier,onOpen:()->Unit){
-    Column(modifier.heightIn(min=104.dp).clip(VELVET_RADIUS).background(PANEL).border(1.dp,LINE,VELVET_RADIUS)
-        .clickable(role=Role.Button,onClick=onOpen).padding(12.dp),
-        verticalArrangement=Arrangement.spacedBy(9.dp)){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Icon(icon,null,tint=tint,modifier=Modifier.size(25.dp))
-            Spacer(Modifier.weight(1f));Text(count.toString(),color=MUTED,fontSize=12.sp)
-        }
-        Text(label,color=INK,fontSize=13.sp,fontWeight=FontWeight.Medium)
+@Composable private fun TagOverviewCard(label:String,icon:ImageVector,tint:Color,count:Int,height:Dp,modifier:Modifier,onOpen:()->Unit){
+    Box(modifier.heightIn(min=height).clip(VELVET_RADIUS).background(Color(0xFF1E1925)).border(1.dp,LINE,VELVET_RADIUS)
+        .clickable(role=Role.Button,onClick=onOpen).padding(12.dp),contentAlignment=Alignment.Center){
+        Icon(icon,null,tint=tint,modifier=Modifier.align(Alignment.TopStart).size(25.dp))
+        Text(count.toString(),color=MUTED,fontSize=12.sp,modifier=Modifier.align(Alignment.TopEnd))
+        Text(label,color=INK,fontSize=14.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center,modifier=Modifier.fillMaxWidth().padding(vertical=29.dp))
     }
 }
 

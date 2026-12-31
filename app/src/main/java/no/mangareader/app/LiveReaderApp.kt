@@ -258,6 +258,8 @@ private data class DetailSearchReturn(
     val personalMerge=remember{PagedRowIndex<Gallery,String>{it.id}}
     val tagMerge=remember{PagedRowIndex<ApiTag,Long>{it.id}}
     val homeGrid=rememberLazyGridState()
+    val latestGrid=rememberLazyGridState()
+    val latestMerge=remember{PagedRowIndex<Gallery,String>{it.id}}
     val personalGrid=rememberLazyGridState()
     var personalOpen by remember{mutableStateOf(false)}
     var personalGeneration by remember{mutableIntStateOf(0)}
@@ -414,6 +416,19 @@ private data class DetailSearchReturn(
     var homeAutoMore by remember{mutableStateOf(true)}
     var searchAutoMore by remember{mutableStateOf(true)}
     var homeError by remember{mutableStateOf("")}
+    // Latest is an independent Tags destination. Opening it cannot replace Home rows or position.
+    var latestRows by remember{mutableStateOf(listOf<Gallery>())}
+    var latestDisplayedQuery by remember{mutableStateOf<String?>(null)}
+    var latestLoadedQuery by remember{mutableStateOf<String?>(null)}
+    var latestPage by remember{mutableIntStateOf(1)}
+    var latestLoadedPage by remember{mutableIntStateOf(0)}
+    var latestTotalPages by remember{mutableIntStateOf(1)}
+    var latestRefresh by remember{mutableIntStateOf(0)}
+    var latestLoadedRefresh by remember{mutableIntStateOf(-1)}
+    var latestInactiveAt by remember{mutableLongStateOf(0L)}
+    var latestLoading by remember{mutableStateOf(false)}
+    var latestAutoMore by remember{mutableStateOf(true)}
+    var latestError by remember{mutableStateOf("")}
     var tagsLoading by remember{mutableStateOf(false)}
     var tagsError by remember{mutableStateOf("")}
     var tagsRefresh by remember{mutableIntStateOf(0)}
@@ -732,6 +747,7 @@ private data class DetailSearchReturn(
     val homeQuery=homeCatalogQuery(homeLanguages,blockedTags)
     val homeRequestKey=feed to homeQuery
     val foregroundHome=networkEnabled&&tab==Destination.HOME&&selectedId==null&&!showSettings&&!personalOpen
+    val foregroundLatest=networkEnabled&&tab==Destination.LATEST&&selectedId==null&&!showSettings
     val foregroundPersonal=networkEnabled&&tab==Destination.HOME&&selectedId==null&&!showSettings&&personalOpen
     LaunchedEffect(foregroundPersonal,personalGeneration,personalRequest){
         if(!foregroundPersonal){personalBusy=false;return@LaunchedEffect}
@@ -769,8 +785,8 @@ private data class DetailSearchReturn(
     val foregroundTags=networkEnabled&&tab==Destination.TAGS&&selectedId==null&&!showSettings
     LaunchedEffect(networkEnabled){if(!networkEnabled)randomJob?.cancel()}
     // Optional metadata must yield to an active search, dialog, another feed, or detail.
-    LaunchedEffect(foregroundHome,foregroundSearch,foregroundPersonal,personalBusy,personalRows.isNotEmpty(),homeLoading,loading,homeGalleries.isNotEmpty(),galleries.isNotEmpty(),refresh,homeRefresh,randomBusy){
-        if(((foregroundHome&&!homeLoading&&homeGalleries.isNotEmpty())||(foregroundSearch&&!loading&&galleries.isNotEmpty()&&!randomBusy)||(foregroundPersonal&&!personalBusy&&personalRows.isNotEmpty()))&&languageNames.isEmpty()){
+    LaunchedEffect(foregroundHome,foregroundSearch,foregroundPersonal,foregroundLatest,latestLoading,latestRows.isNotEmpty(),personalBusy,personalRows.isNotEmpty(),homeLoading,loading,homeGalleries.isNotEmpty(),galleries.isNotEmpty(),refresh,homeRefresh,randomBusy){
+        if(((foregroundLatest&&!latestLoading&&latestRows.isNotEmpty())||(foregroundHome&&!homeLoading&&homeGalleries.isNotEmpty())||(foregroundSearch&&!loading&&galleries.isNotEmpty()&&!randomBusy)||(foregroundPersonal&&!personalBusy&&personalRows.isNotEmpty()))&&languageNames.isEmpty()){
             delay(900)
             try{languageNames=api.languageTags()}catch(e:CancellationException){throw e}catch(_:Exception){}
         }
@@ -819,6 +835,38 @@ private data class DetailSearchReturn(
             homeTotalPages=result.numPages;firstHomeResolved=true
         }catch(e:CancellationException){throw e}catch(e:Exception){homeError=(e as? ApiException)?.message?: "Could not load catalog. Check your connection.";firstHomeResolved=true}
         finally{homeLoading=false}
+    }
+    LaunchedEffect(foregroundLatest,homeQuery,latestPage,latestRefresh){
+        if(!foregroundLatest){
+            if(latestInactiveAt==0L)latestInactiveAt=android.os.SystemClock.elapsedRealtime()
+            latestLoading=false;return@LaunchedEffect
+        }
+        val queryKey=homeQuery
+        if(latestDisplayedQuery!=queryKey){
+            latestMerge.clear();latestRows=emptyList();latestTotalPages=1;latestDisplayedQuery=queryKey;latestLoadedQuery=null;latestLoadedPage=0;latestError=""
+            if(latestPage!=1){latestPage=1;return@LaunchedEffect}
+        }
+        val requestedPage=latestPage
+        val same=latestLoadedQuery==queryKey&&latestLoadedPage==requestedPage&&latestLoadedRefresh==latestRefresh
+        val now=android.os.SystemClock.elapsedRealtime()
+        val away=latestInactiveAt.takeIf{it>0L}?.let{now-it}?:0L
+        latestInactiveAt=0L
+        if(same&&away<90_000L){latestLoading=false;return@LaunchedEffect}
+        latestLoading=true;latestError=""
+        val revalidate=same&&requestedPage>1
+        try{
+            val result=api.browse(Feed.LATEST,queryKey,if(revalidate)1 else requestedPage)
+            val before=latestRows;val blocked=blockedIds
+            val merged=withContext(Dispatchers.Default){
+                val fresh=result.items.filter{g->galleryAllowed(g,emptySet(),blocked)}
+                when{revalidate->latestMerge.merge(fresh,before);requestedPage==1->fresh;else->latestMerge.merge(before,fresh)}
+            }
+            val resolvedCdn=result.provider?:api.cdnConfig()
+            currentCoroutineContext().ensureActive()
+            cdn=resolvedCdn;latestRows=merged;latestAutoMore=requestedPage==1||revalidate||merged.size>before.size
+            latestLoadedQuery=queryKey;latestLoadedPage=requestedPage;latestLoadedRefresh=latestRefresh;latestTotalPages=result.numPages
+        }catch(e:CancellationException){throw e}catch(e:Exception){latestError=(e as? ApiException)?.message?:"Could not load catalog. Check your connection."}
+        finally{latestLoading=false}
     }
     LaunchedEffect(foregroundSearch,searchArmed,sort,submitted,page,refresh,blockedTags){
         if(!foregroundSearch||!searchArmed){loading=false;return@LaunchedEffect}
@@ -904,7 +952,7 @@ private data class DetailSearchReturn(
     fun openSavedTagView(view:SavedTagView){savedTagView=view;browseAll=false;tagDraft="";tagLetter="All";tagInputReady=false;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     fun closeTagBrowser(){savedTagView=SavedTagView.NONE;browseAll=false;tagDraft="";tagLetter="All";tagPage=1;tagInputReady=false;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     BackHandler(enabled=reading||selectedId!=null||tab!=Destination.HOME||personalOpen){
-        if(reading){reading=false;readingGallery=null} else if(selectedId!=null){closeDetail()}else if(tab==Destination.TAGS&&builderSnapshot!=null)cancelBuilder()else if(tab==Destination.TAGS&&(showTagList||savedTagView!=SavedTagView.NONE))closeTagBrowser()else if(tab==Destination.SEARCH)closeSearch()else if(tab==Destination.FAVORITES&&savedCreatorKind!=null)savedCreatorKind=null else if(tab==Destination.FAVORITES&&librarySection==LibrarySection.COLLECTIONS&&collectionId!=null)collectionId=null else if(tab==Destination.FAVORITES&&librarySection!=LibrarySection.FAVORITES)librarySection=LibrarySection.FAVORITES else if(tab==Destination.HOME&&personalOpen)personalOpen=false else activate(Destination.HOME)
+        if(reading){reading=false;readingGallery=null} else if(selectedId!=null){closeDetail()}else if(tab==Destination.TAGS&&builderSnapshot!=null)cancelBuilder()else if(tab==Destination.TAGS&&(showTagList||savedTagView!=SavedTagView.NONE))closeTagBrowser()else if(tab==Destination.LATEST)activate(Destination.TAGS)else if(tab==Destination.SEARCH)closeSearch()else if(tab==Destination.FAVORITES&&savedCreatorKind!=null)savedCreatorKind=null else if(tab==Destination.FAVORITES&&librarySection==LibrarySection.COLLECTIONS&&collectionId!=null)collectionId=null else if(tab==Destination.FAVORITES&&librarySection!=LibrarySection.FAVORITES)librarySection=LibrarySection.FAVORITES else if(tab==Destination.HOME&&personalOpen)personalOpen=false else activate(Destination.HOME)
     }
     confirmDownload?.let{candidate->
         VelvetConfirmation(onDismissRequest={confirmDownload=null},
@@ -1008,39 +1056,42 @@ private data class DetailSearchReturn(
                 if(randomBusy)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
                 }
             }
-        }else EditorialHeader(tab,if(api.hasApiKey)"API key saved" else "API not connected",{focusSearch=true;activate(Destination.SEARCH)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&tab==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=when(savedTagView){SavedTagView.NONE->"Browse tags";SavedTagView.FAVORITES->"Favorite tags";else->savedTagView.label})
+        }else EditorialHeader(tab,if(tab==Destination.LATEST)"Latest releases" else if(personalOpen)"For you" else "Popular",{focusSearch=true;activate(Destination.SEARCH)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&tab==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=when(savedTagView){SavedTagView.NONE->"Browse tags";SavedTagView.FAVORITES->"Favorite tags";else->savedTagView.label},personal=personalOpen,personalBusy=personalBusy,onPersonalRefresh={if(!personalBusy){openPersonal(fresh=true);scope.launch{personalGrid.scrollToItem(0)}}},onLatestBack={activate(Destination.TAGS)})
     },bottomBar={if(builderSnapshot==null)EditorialNavigation(tab){keyboard?.hide();focusManager.clearFocus();focusSearch=false
         if(it==Destination.HOME&&personalOpen){personalOpen=false;if(tab!=Destination.HOME)activate(it)}
         else activate(it)}
     }){insets->
         Column(Modifier.padding(insets).fillMaxSize()){
-            if(tab==Destination.HOME){
-                EditorialFeeds(feed,personalOpen){personalOpen=false;if(feed!=it){feed=it;homePage=1;homeRefresh++;scope.launch{homeGrid.scrollToItem(0)}}}
-                if(personalOpen)PersonalFeedBar(personalLanguages,personalBusy,{next->
-                    if(personalLanguages!=next&&!personalBusy){personalLanguages=next;openPersonal(clear=true);scope.launch{personalGrid.scrollToItem(0)}}
-                },{if(!personalBusy){openPersonal(fresh=true);scope.launch{personalGrid.scrollToItem(0)}}})
-                else {
-                    HomeFeedLabel(feed){enterPersonal()}
-                    Box(Modifier.padding(horizontal=8.dp)){
-                        HomeLanguageBar(homeLanguages){next->
-                            if(next!=homeLanguages){homeLanguages=next;homePage=1;homeRefresh++;scope.launch{homeGrid.scrollToItem(0)}}
+            if(tab==Destination.HOME||tab==Destination.LATEST){
+                if(tab==Destination.HOME)HomeFeeds(feed,personalOpen,{next->
+                    personalOpen=false;if(feed!=next){feed=next;homePage=1;homeRefresh++;scope.launch{homeGrid.scrollToItem(0)}}
+                },{if(!personalOpen)enterPersonal()})
+                Box(Modifier.padding(horizontal=8.dp)){
+                    if(tab==Destination.HOME&&personalOpen)HomeLanguageBar(personalLanguages,!personalBusy){next->
+                        if(personalLanguages!=next&&!personalBusy){personalLanguages=next;openPersonal(clear=true);scope.launch{personalGrid.scrollToItem(0)}}
+                    }
+                    else HomeLanguageBar(homeLanguages){next->
+                        if(next!=homeLanguages){
+                            homeLanguages=next;homePage=1;homeRefresh++;latestPage=1;latestRefresh++
+                            scope.launch{homeGrid.scrollToItem(0);latestGrid.scrollToItem(0)}
                         }
                     }
                 }
             }
-            val currentError=when(tab){Destination.HOME->if(personalOpen)personalNote else homeError;Destination.SEARCH->error;Destination.TAGS->if(showTagList&&currentTagFailure)tagsError else "";else->""}
+            val currentError=when(tab){Destination.HOME->if(personalOpen)personalNote else homeError;Destination.LATEST->if(latestDisplayedQuery==homeQuery)latestError else "";Destination.SEARCH->error;Destination.TAGS->if(showTagList&&currentTagFailure)tagsError else "";else->""}
             if(currentError.isNotBlank()){
                 Surface(color=PANEL,shape=VELVET_RADIUS,modifier=Modifier.padding(horizontal=8.dp,vertical=4.dp).fillMaxWidth()){
                     Row(Modifier.padding(horizontal=9.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically){Text(currentError,color=INK,fontSize=12.sp,modifier=Modifier.weight(1f));TextButton(onClick={
                         // Failed responses are never cached. Keep successful, bounded cached pages on Retry.
-                        when(tab){Destination.HOME->if(personalOpen){if(personalMore)nextPersonal() else {openPersonal();scope.launch{personalGrid.scrollToItem(0)}}}else homeRefresh++;Destination.SEARCH->{if(searchArmed)refresh++else error=""};Destination.TAGS->tagsRefresh++;else->{}}
+                        when(tab){Destination.HOME->if(personalOpen){if(personalMore)nextPersonal() else {openPersonal();scope.launch{personalGrid.scrollToItem(0)}}}else homeRefresh++;Destination.LATEST->latestRefresh++;Destination.SEARCH->{if(searchArmed)refresh++else error=""};Destination.TAGS->tagsRefresh++;else->{}}
                     }){Text("Retry")}}
                 }
             }
             when(tab){
-                Destination.HOME,Destination.SEARCH-> {
-                    val home=tab==Destination.HOME
-                    if(home&&personalOpen){
+                Destination.HOME,Destination.LATEST,Destination.SEARCH-> {
+                    val latest=tab==Destination.LATEST
+                    val home=tab==Destination.HOME||latest
+                    if(tab==Destination.HOME&&personalOpen){
                         val withLanguage=remember(personalRows,languageNames){personalRows.map{it.withLanguage()}}
                         val visible by remember(withLanguage,favIds,blockedIds,extras.hiddenIds,personalLanguages,settings.saveHistory){derivedStateOf{withLanguage.filter{g->g.id !in favIds&&(!settings.saveHistory||!g.completed(positions))&&galleryAllowed(g,extras.hiddenIds,blockedIds)&&personalLanguageMatches(g,personalLanguages)}}}
                         if(personalBusy&&visible.isEmpty())GallerySkeleton()
@@ -1051,12 +1102,12 @@ private data class DetailSearchReturn(
                             },onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},
                             onNearEnd=if(!personalBusy&&personalMore&&personalAutoMore&&personalNote.isBlank()&&visible.isNotEmpty())({nextPersonal()})else null,gridState=personalGrid,layoutInHeader=true,paginationEnabled=true,hiddenAlreadyFiltered=true,recommendationReason={g->personalReasons[g.id]?:"Recommendation details are not available for this item."})
                     }else{
-                    val items=if(home)homeGalleries.takeIf{homeDisplayedKey==homeRequestKey}.orEmpty() else galleries
-                    val busy=if(home)homeLoading else loading
-                    val pendingInitial=if(home)homeLoadedKey!=homeRequestKey||homeLoadedRefresh!=homeRefresh
+                    val items=if(latest)latestRows.takeIf{latestDisplayedQuery==homeQuery}.orEmpty() else if(home)homeGalleries.takeIf{homeDisplayedKey==homeRequestKey}.orEmpty() else galleries
+                    val busy=if(latest)latestLoading else if(home)homeLoading else loading
+                    val pendingInitial=if(latest)latestLoadedQuery!=homeQuery||latestLoadedRefresh!=latestRefresh else if(home)homeLoadedKey!=homeRequestKey||homeLoadedRefresh!=homeRefresh
                         else searchLoadedKey!=(sort to (listOf(submitted)+blockedTags.map{"-"+it.term()}).filter{it.isNotBlank()}.joinToString(" "))||searchLoadedRefresh!=refresh
-                    val currentPage=if(home)homePage else page
-                    val lastPage=if(home)homeTotalPages else totalPages
+                    val currentPage=if(latest)latestPage else if(home)homePage else page
+                    val lastPage=if(latest)latestTotalPages else if(home)homeTotalPages else totalPages
                     val visible by remember(home,items,filters,blockedIds,extras.hiddenIds){derivedStateOf{
                         items.filter{g->galleryAllowed(g,extras.hiddenIds,blockedIds)&&(home||(g.pages in filters.min..filters.max&&(!filters.hideCompleted||!g.completed(positions))))}
                     }}
@@ -1067,7 +1118,7 @@ private data class DetailSearchReturn(
                             if(!home||personalLanguageMatches(flagged,homeLanguages))add(flagged)
                         }}
                     }
-                    val more:()->Unit={if(home){if(!homeLoading){homeLoading=true;homePage++}}else if(!loading){loading=true;page++}}
+                    val more:()->Unit={if(latest){if(!latestLoading){latestLoading=true;latestPage++}}else if(home){if(!homeLoading){homeLoading=true;homePage++}}else if(!loading){loading=true;page++}}
                     if(!home&&!searchArmed)Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("Enter a search or choose filters",color=MUTED,fontSize=13.sp)}
                     else if(items.isEmpty()&&currentError.isBlank()&&(busy||pendingInitial&&networkEnabled))GallerySkeleton()
                     else {
@@ -1076,8 +1127,8 @@ private data class DetailSearchReturn(
                             if(busy)Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){CircularProgressIndicator()}
                             else if(currentError.isBlank()&&currentPage<lastPage)VelvetAction("Load more",more,Modifier.fillMaxWidth())
                         },onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},
-                        onNearEnd=if(!busy&&currentError.isBlank()&&currentPage<lastPage&&visible.isNotEmpty()&&(if(home)homeAutoMore else searchAutoMore))more else null,
-                        gridState=if(home)homeGrid else searchGrid,layoutInHeader=home,paginationEnabled=true,hiddenAlreadyFiltered=true)
+                        onNearEnd=if(!busy&&currentError.isBlank()&&currentPage<lastPage&&visible.isNotEmpty()&&(if(latest)latestAutoMore else if(home)homeAutoMore else searchAutoMore))more else null,
+                        gridState=if(latest)latestGrid else if(home)homeGrid else searchGrid,layoutInHeader=home,paginationEnabled=true,hiddenAlreadyFiltered=true)
                     }
                     }
                 }
@@ -1114,8 +1165,8 @@ private data class DetailSearchReturn(
                     if(!builder&&!showTagList&&!localSaved){
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal=10.dp)){
                             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=maxHeight),verticalArrangement=Arrangement.Center){
-                                TagOverviewMenus(availableFavorites.count{it.type !in setOf("artist","group")},blockedTags.size,
-                            {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},{openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)})
+                                TagOverviewMenus(availableFavorites.count{it.type !in setOf("artist","group")},blockedTags.size,maxHeight,
+                            {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},{openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)},{activate(Destination.LATEST)})
                             }
                         }
                     }else LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)){
@@ -1126,9 +1177,9 @@ private data class DetailSearchReturn(
                                     if(builder){
                                         BrowseAllTags(false){browseAll=true;scope.launch{tagsList.scrollToItem(0)}}
                                         FavoriteTagWrap(availableFavorites,{it.name},{t->included.any{it.id==t.id}}){quick(it)}
-                                    }else TagOverviewMenus(availableFavorites.count{it.type !in setOf("artist","group")},blockedTags.size,
+                                    }else TagOverviewMenus(availableFavorites.count{it.type !in setOf("artist","group")},blockedTags.size,420.dp,
                                         {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},
-                                        {openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)})
+                                        {openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)},{activate(Destination.LATEST)})
                                 }
                                 if(builder&&browseAll)BrowseAllTags(true){closeTagBrowser()}
                                 if(builder)TagGuide()

@@ -5,6 +5,8 @@ import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import android.os.SystemClock
@@ -37,6 +39,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -460,21 +468,62 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
 }
 
 
+// Soft Pulse: the original vector book, never the wordmark, supplies the expanding outline.
+private const val STARTUP_BOOK_PATH="M29,35 C38,32.8 47,39 54,48.5 C61,38.5 73,34.5 78.5,27.5 L78.5,69.5 C68.5,68.1 60.5,73.1 54,80.5 C47.5,73.1 39.5,68.1 29,69.5 Z M35,46 C42.5,46.3 49,50.8 53,57.0 L53,77.0 C48,68.8 40.3,65.5 35,65.5 Z M72.5,45.5 C65.1,46.7 59.2,51 55,57 L55,77 C60.1,68.9 66.7,65.5 72.5,65.5 Z M23.5,41.5 Q25.8,39.7 27.5,40.5 L27.5,73 C37,71.2 47,75 51.5,80 C42.5,76.2 32,77.3 23.5,80.5 Z M80.2,40.5 Q82,40 84.5,41.5 L84.5,80.5 C76,77.3 65.5,76.2 56.5,80 C61,75 71,71.2 80.2,73 Z"
+private val StartupOut=CubicBezierEasing(0f,0f,.58f,1f)
+private val StartupGlowEase=CubicBezierEasing(.42f,0f,.58f,1f)
+private fun startupEase(from:Float,to:Float,t:Float)=from+(to-from)*t.coerceIn(0f,1f)
+
 /** Shown only while cold-start data is loading; no timer gates navigation. */
 @Composable internal fun StartupSignature(foreground:Boolean=true){
     val context=LocalContext.current
-    val glow=remember{Animatable(.50f)}
+    val phase=remember{Animatable(.12f)}
+    val bookPath=remember{PathParser().parsePathString(STARTUP_BOOK_PATH).toPath()}
     val animate=foreground&&runCatching{android.provider.Settings.Global.getFloat(context.contentResolver,android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0f}.getOrDefault(true)
     LaunchedEffect(animate){
-        if(animate){while(true){glow.animateTo(.76f,tween(950,easing=FastOutSlowInEasing));glow.animateTo(.36f,tween(950,easing=FastOutSlowInEasing))}}
-        else glow.snapTo(.50f)
+        if(animate){
+            // Begin on the visible first beat, then continue at one pulse per two seconds.
+            phase.snapTo(.12f)
+            phase.animateTo(1f,tween(1760,easing=LinearEasing))
+            while(true){phase.snapTo(0f);phase.animateTo(1f,tween(2000,easing=LinearEasing))}
+        }else phase.snapTo(.65f)
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(BG).padding(20.dp),contentAlignment=Alignment.Center){
         val size=minOf(240.dp,maxWidth,maxHeight)
         Box(Modifier.size(size),contentAlignment=Alignment.Center){
-            androidx.compose.foundation.Canvas(Modifier.matchParentSize()){
-                val a=glow.value
-                drawCircle(brush=Brush.radialGradient(0f to Color(0xFF9B466D).copy(alpha=a),.38f to Color(0xFF843656).copy(alpha=a*.78f),.78f to Color(0xFF6C294B).copy(alpha=a*.22f),1f to Color.Transparent,center=center,radius=this.size.minDimension*.50f))
+            // Cache radial brush and vector path; phase is read only in drawing, not composition.
+            Box(Modifier.matchParentSize().drawWithCache{
+                val glow=Brush.radialGradient(0f to Color(0xFFBA568D).copy(alpha=.48f),.45f to Color(0xFF963B75).copy(alpha=.25f),1f to Color.Transparent,center=Offset(this.size.width/2f,this.size.height/2f),radius=this.size.minDimension*.5f)
+                onDrawBehind{
+                    val p=phase.value
+                    val envelope=if(p<=.12f)StartupGlowEase.transform(p/.12f)else if(p<.65f)1f-StartupGlowEase.transform((p-.12f)/.53f)else 0f
+                    val opacity=if(animate)startupEase(.42f,1f,envelope)else .65f
+                    val expansion=if(animate)startupEase(.89f,1.03f,envelope)else 1f
+                    withTransform({scale(expansion,expansion,center)}){drawCircle(glow,radius=this.size.minDimension*.5f,alpha=opacity)}
+                }
+            })
+            if(animate)androidx.compose.foundation.Canvas(Modifier.size(size*.81f)){
+                val p=phase.value
+                if(p<.65f){
+                    val rise=p<=.12f
+                    val t=StartupOut.transform(if(rise)p/.12f else (p-.12f)/.53f)
+                    val opacity=if(rise)startupEase(0f,.85f,t)else startupEase(.85f,0f,t)
+                    val expansion=if(rise)startupEase(1f,1.045f,t)else startupEase(1.045f,1.23f,t)
+                    val sx=this.size.width/108f;val sy=this.size.height/108f
+                    withTransform({
+                        scale(sx,sy,Offset.Zero)
+                        scale(expansion,expansion,Offset(54f,40f))
+                        translate(2.7f,-12f)
+                        scale(.95f,.95f,Offset.Zero)
+                    }){
+                        val pink=Color(0xFFE69ABD)
+                        // Three soft concentric strokes approximate the preview feather
+                        // without expensive per-frame blur or offscreen bitmap allocation.
+                        drawPath(bookPath,pink.copy(alpha=opacity*.14f),style=Stroke(width=2.8f,join=StrokeJoin.Round))
+                        drawPath(bookPath,pink.copy(alpha=opacity*.28f),style=Stroke(width=1.8f,join=StrokeJoin.Round))
+                        drawPath(bookPath,pink.copy(alpha=opacity*.54f),style=Stroke(width=.9f,join=StrokeJoin.Round))
+                    }
+                }
             }
             Image(androidx.compose.ui.res.painterResource(R.drawable.nreader_lock_signature),"nReader",modifier=Modifier.size(size*.81f))
         }
