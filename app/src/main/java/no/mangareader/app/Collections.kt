@@ -89,6 +89,7 @@ internal fun parseCollections(array:JSONArray):List<MangaCollection>{
 
 @Composable internal fun AddToCollectionDialog(g:Gallery,onDismiss:()->Unit){
     val extras=LocalLibraryExtras.current
+	val mediaActive=LocalMediaActive.current
     val rows=extras.data.collections.filter{it.live==g.live}
     var selected by remember(g.id){mutableStateOf(rows.filter{r->r.entries.any{it.id==g.id}}.map{it.id}.toSet())}
     var create by remember{mutableStateOf(false)}
