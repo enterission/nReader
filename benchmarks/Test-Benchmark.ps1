@@ -1,5 +1,14 @@
 #requires -Version 5.1
 $ErrorActionPreference = 'Stop'
+# Parse all benchmark scripts without invoking ADB or executing their bodies.
+foreach ($scriptFile in (Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' -File)) {
+    $tokens = $null
+    $parseErrors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($scriptFile.FullName, [ref]$tokens, [ref]$parseErrors)
+    if ($parseErrors.Count -gt 0) {
+        throw ("PowerShell syntax error in {0}: {1}" -f $scriptFile.Name, ($parseErrors.Message -join '; '))
+    }
+}
 . (Join-Path $PSScriptRoot 'Benchmark.Core.ps1')
 function Assert($Condition, [string]$Message) { if (!$Condition) { throw $Message } }
 # Synthetic parser fixtures only; never written as benchmark results.
