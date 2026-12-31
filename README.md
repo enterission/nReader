@@ -1,14 +1,14 @@
-# nReader — v0.37
+# nReader — v0.38
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Public browsing requires no saved personal API key when the provider permits it. Connect a key to opt into account favorite synchronization.
 
-## Current version — v0.37 (private test candidate)
+## Current version — v0.38 (private release candidate)
 
-Approved Home navigation: Today, Weekly, Monthly, All time and For you share one row. The header contains the conditional refresh action, boxed gallery layout cycle, search and Settings. Latest releases is available from the redesigned Tags landing page, separated from the two saved tag registers and Browse all tags. Latest has its own paging and scroll state; the shared gallery preference and existing language controls remain unchanged.
+Settings now groups reading activity and the personal counter under Statistics, and downloads, disposable cache and backup under Data & storage. Hidden manga remains separate. Home's For you tab retains its language and recommendation state; its Refresh action floats above navigation, with room for the last gallery row. Soft Rose accents unify the boxed gallery cycle, main Search field and Filters button.
 
-Soft Pulse uses the original static nReader book and wordmark, a feathered expanding book outline and synchronized background glow. One pulse every two seconds, beginning at the first visible beat. Startup ends when the existing initial catalogue request resolves; the lock screen remains unchanged. No page-turn animation.
+The original Soft Pulse startup animation and lock screen are unchanged. The image pipeline has a heap-aware strong-cache budget, bounded concurrent decodes, measured-size cover requests, and transient zoom variants. The offline index is built on demand, validates existing files and stores only list metadata; full page URLs/ratios are reconstructed for the opened download. No files, preference formats, signing keys or disk-cache limits change.
 
-VersionCode **40**. See [RELEASE-v0.37.md](RELEASE-v0.37.md). The offline preview can demonstrate the animation via `preview.html?startup=1` (manual exit in the demo only). Android CI, signing and physical-device tests are separate verification steps. The repository remains private; public distribution and update configuration are not enabled.
+VersionCode **41**. See [RELEASE-v0.38.md](RELEASE-v0.38.md). The standard signed workflow remains unshrunk; an optional `r8_candidate` input uses the same isolated signing gate and produces a separately named signed artifact. Run the ordinary release first, then compare the candidate with identical device and settings. Do not publish or enable update discovery until device checks pass. The offline preview's `?startup=1` still demonstrates Soft Pulse.
 
 ## v0.36 (historical)
 

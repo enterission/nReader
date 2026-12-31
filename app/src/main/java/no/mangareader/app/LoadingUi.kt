@@ -14,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -79,15 +81,19 @@ private val LocalCoverShimmer=staticCompositionLocalOf<CoverShimmerClock?>{null}
 /** Draw-only phase, no layout work; soft diagonal band at a stable, dark base shade. */
 @Composable internal fun LoadingCover(modifier:Modifier,pulse:State<Float>?=null){
     val phase=pulse?:rememberCoverShimmer()
-    Box(modifier.clip(RoundedCornerShape(3.dp)).drawBehind{
-        val base=Color(0xFF251E2C)
-        drawRect(base)
+    Box(modifier.clip(RoundedCornerShape(3.dp)).drawWithCache{
         val width=size.width.coerceAtLeast(1f)
-        val center=(-2.0f+phase.value*4.7f)*width
+        val height=size.height
         val band=width*.58f
-        drawRect(Brush.linearGradient(
+        val gradient=Brush.linearGradient(
             colors=listOf(Color.Transparent,Color(0xFF603B5B).copy(alpha=.80f),Color.Transparent),
-            start=Offset(center-band,0f),end=Offset(center+band,width*.77f)))
+            start=Offset(-band,0f),end=Offset(band,width*.77f))
+        onDrawBehind{
+            drawRect(Color(0xFF251E2C))
+            val center=(-2.0f+phase.value*4.7f)*width
+            // Translate the cached gradient, but keep the rectangle covering the same viewport.
+            translate(left=center){drawRect(gradient,topLeft=Offset(-center,0f),size=androidx.compose.ui.geometry.Size(width,height))}
+        }
     })
 }
 @Composable internal fun TagLoadingRows(){

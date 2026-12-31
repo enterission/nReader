@@ -217,19 +217,21 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     var expanded by rememberSaveable{mutableStateOf<String?>(null)}
     val settingsScroll=rememberScrollState()
     LaunchedEffect(expanded){
-        if(expanded=="Appearance"||expanded=="Reader")expanded="Display & reader"
+        expanded=when(expanded){
+            "Appearance","Reader"->"Display & reader"
+            "Reading statistics","Fap counter"->"Statistics"
+            "Storage & cache","Backup"->"Data & storage"
+            else->expanded
+        }
         settingsScroll.scrollTo(0)
     }
-    val counter=LocalPrivateCounter.current
-    LaunchedEffect(counter){counter.load()}
-    val counterCount=remember(counter.rows,counterLive){counterTotal(counter.rows.filter{it.live==counterLive})}
     val extras=LocalLibraryExtras.current
     val hiddenCount=extras.data.hidden.count{(offlineId(it.id)!=null)==counterLive}
     var backupBusy by remember{mutableStateOf(false)}
     val updates=LocalAppUpdates.current
     val updateAvailable=updates.available!=null
     fun toggle(name:String){if(!syncBusy&&!backupBusy)expanded=if(expanded==name)null else name}
-    fun goBack(){if(!syncBusy&&!backupBusy){if(expanded=="Most fapped")expanded="Fap counter" else if(expanded!=null)expanded=null else back()}}
+    fun goBack(){if(!syncBusy&&!backupBusy){if(expanded=="Most fapped")expanded="Statistics" else if(expanded!=null)expanded=null else back()}}
     fun visible(name:String)=expanded==null||expanded==name
     if(forgetKey && disconnect!=null)VelvetConfirmation(
         onDismissRequest={forgetKey=false},destructive=true,
@@ -304,16 +306,29 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
             }
             SettingsGroup("Hidden manga",Icons.Outlined.VisibilityOff,"$hiddenCount hidden",expanded=="Hidden manga",{toggle("Hidden manga")},visible=visible("Hidden manga"),enabled=!backupBusy){HiddenGalleryList(counterLive)}
-            SettingsGroup("Storage & cache",Icons.Outlined.Storage,"Downloads and temporary images",expanded=="Storage & cache",{toggle("Storage & cache")},visible=visible("Storage & cache"),enabled=!backupBusy){StorageCachePanel(onManageDownloads)}
-            SettingsGroup("Reading statistics",Icons.Outlined.BarChart,"Reading history",expanded=="Reading statistics",{toggle("Reading statistics")},visible=visible("Reading statistics"),enabled=!backupBusy){
-                SettingsHero(Icons.Outlined.MenuBook,readingStats.first.toString(),"Manga started")
-                Column(Modifier.fillMaxWidth().padding(vertical=14.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                    Text(readingStats.second.toString(),color=ACCENT,fontSize=28.sp,fontWeight=FontWeight.Bold)
-                    Text("Completed",color=MUTED,fontSize=13.sp)
+            SettingsGroup("Data & storage",Icons.Outlined.Storage,"Downloads, cache and backup",expanded=="Data & storage",{toggle("Data & storage")},visible=visible("Data & storage"),enabled=!backupBusy){
+                StorageCachePanel(onManageDownloads)
+                HorizontalDivider(color=LINE,modifier=Modifier.padding(vertical=8.dp))
+                SettingsSectionLabel("Backup")
+                BackupSettings{backupBusy=it}
+            }
+            SettingsGroup("Statistics",Icons.Outlined.BarChart,"Reading activity and personal counter",expanded=="Statistics",{toggle("Statistics")},visible=visible("Statistics"),enabled=!backupBusy){
+                SettingsSectionLabel("Reading statistics")
+                Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+                        Text(readingStats.first.toString(),color=ACCENT,fontSize=28.sp,fontWeight=FontWeight.Bold)
+                        Text("Manga started",color=MUTED,fontSize=12.sp)
+                    }
+                    Box(Modifier.width(1.dp).height(42.dp).background(LINE))
+                    Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+                        Text(readingStats.second.toString(),color=INK,fontSize=28.sp,fontWeight=FontWeight.Bold)
+                        Text("Completed",color=MUTED,fontSize=12.sp)
+                    }
                 }
-                HorizontalDivider(color=LINE)
-                Text("Based on retained reading history on this device. Clearing history resets these statistics.",color=MUTED,fontSize=12.sp,
-                    textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.fillMaxWidth().padding(vertical=6.dp))
+                Text("Based on retained reading history on this device. Clearing history resets these statistics.",color=MUTED,fontSize=12.sp)
+                HorizontalDivider(color=LINE,modifier=Modifier.padding(vertical=8.dp))
+                SettingsSectionLabel("Fap counter")
+                CounterOverview(counterLive,counterGallery,onCounterOpen,false,{expanded="Most fapped"})
             }
             if(disconnect!=null||onConnectApi!=null)SettingsGroup("Connection & sync",Icons.Outlined.Key,if(disconnect!=null)"API key saved" else if(onReturnLive!=null)"Offline demo" else "API not connected",expanded=="Connection & sync",{toggle("Connection & sync")},visible=visible("Connection & sync"),enabled=!backupBusy){
                 if(disconnect!=null){
@@ -332,11 +347,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 if(onReturnLive!=null)SettingsAction("Return to live browsing",onReturnLive,Modifier.fillMaxWidth())
                 if(BuildConfig.DEBUG&&onOfflineDemo!=null)SettingsAction("Offline demo",onOfflineDemo,Modifier.fillMaxWidth())
             }
-            SettingsGroup("Fap counter",ImageVector.vectorResource(R.drawable.ic_counter_stats),if(counter.ready&&counter.storageReadable)"$counterCount registered" else "Personal statistics",expanded=="Fap counter",{toggle("Fap counter")},visible=visible("Fap counter"),enabled=!backupBusy){
-                CounterOverview(counterLive,counterGallery,onCounterOpen,false,{expanded="Most fapped"})
-            }
             if(expanded=="Most fapped")CounterOverview(counterLive,counterGallery,onCounterOpen,true,{})
-            SettingsGroup("Backup",Icons.Outlined.Save,"Export and import",expanded=="Backup",{toggle("Backup")},visible=visible("Backup"),enabled=!backupBusy){BackupSettings{backupBusy=it}}
             SettingsGroup("Updates",Icons.Outlined.Download,if(updateAvailable)"New version available" else "Version ${BuildConfig.VERSION_NAME}",expanded=="Updates",{toggle("Updates")},status=updateAvailable,visible=visible("Updates"),enabled=!backupBusy){UpdateSettings()}
         }
         }

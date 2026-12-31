@@ -26,11 +26,11 @@ internal fun nextGalleryColumns(columns:Int)=columns.coerceIn(1,4)%4+1
     IconButton(onClick={beforeChange();settings.columns=nextGalleryColumns(columns);settings.save()},modifier=Modifier.size(44.dp)
         .semantics{contentDescription="Gallery layout: $columns ${if(columns==1)"column" else "columns"}. Tap to change"}){
         val shape=RoundedCornerShape(8.dp)
-        Box(if(boxed)Modifier.size(34.dp,30.dp).clip(shape).background(PANEL).border(1.dp,LINE,shape) else Modifier,contentAlignment=Alignment.Center){
+        Box(if(boxed)Modifier.size(34.dp,30.dp).clip(shape).background(SOFT_ROSE_BG).border(1.dp,SOFT_ROSE_BORDER,shape) else Modifier,contentAlignment=Alignment.Center){
         Canvas(Modifier.size(24.dp,18.dp)){
             val gap=2.dp.toPx()
             val width=(size.width-gap*(columns-1))/columns
-            repeat(columns){i->drawRoundRect(ACCENT,topLeft=Offset(i*(width+gap),0f),size=Size(width,size.height),cornerRadius=CornerRadius(1.5.dp.toPx()))}
+            repeat(columns){i->drawRoundRect(if(boxed)SOFT_ROSE_INK else ACCENT,topLeft=Offset(i*(width+gap),0f),size=Size(width,size.height),cornerRadius=CornerRadius(1.5.dp.toPx()))}
         }
         }
     }

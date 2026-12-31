@@ -57,6 +57,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import coil.request.ImageRequest
+import coil.request.CachePolicy
 import coil.size.Precision
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -351,13 +352,13 @@ class MainActivity : FragmentActivity() {
                 Column(Modifier.fillMaxWidth()){
                     Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
                         IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close search")}
-                        EditorialSearchField(query,{query=it},UNIFIED_SEARCH_HINT,{galleryIdInput(query)?.let{id->catalog.firstOrNull{it.id.trimStart('0')==id && it.tags.none{tag->tag in blockedTags}}?.let{openDetail(it)}}},autoFocus=focusSearch,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f))
+                        EditorialSearchField(query,{query=it},UNIFIED_SEARCH_HINT,{galleryIdInput(query)?.let{id->catalog.firstOrNull{it.id.trimStart('0')==id && it.tags.none{tag->tag in blockedTags}}?.let{openDetail(it)}}},autoFocus=focusSearch,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f),softRose=true)
                         SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={draft,reset->openBuilder(draft,reset)},onRandom={draft,reset->keyboard?.hide();catalog.unifiedSearch(query,draft,positions,if(reset)emptySet()else include,(if(reset)emptySet()else exclude)+blockedTags).randomOrNull()?.let{openDetail(it)}},randomEnabled=true){next,reset->if(reset){include=emptySet();exclude=emptySet();advancedSearch=false};filters=next;scope.launch{searchGrid.scrollToItem(0)}}
                     }
                     SearchResultsControls(sort,filters.languages,{sort=it;scope.launch{searchGrid.scrollToItem(0)}},{filters=filters.copy(languages=it);scope.launch{searchGrid.scrollToItem(0)}})
                     SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t},onEdit=if(advancedSearch)({openBuilder()})else null)
                 }
-            }else EditorialHeader(destination,if(destination==Destination.LATEST)"Latest releases" else if(personalOpen)"For you" else "Popular",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=if(savedTagView==SavedTagView.NONE)"Browse tags" else savedTagView.label,personal=personalOpen,onPersonalRefresh={openPersonal()},onLatestBack={destination=Destination.TAGS})},
+            }else EditorialHeader(destination,if(destination==Destination.LATEST)"Latest releases" else if(personalOpen)"For you" else "Popular",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=if(savedTagView==SavedTagView.NONE)"Browse tags" else savedTagView.label,onLatestBack={destination=Destination.TAGS})},
         bottomBar = {if(builderSnapshot==null)EditorialNavigation(destination){keyboard?.hide();focusManager.clearFocus();focusSearch=false;if(it==Destination.HOME){if(personalOpen)personalOpen=false else if(destination==Destination.HOME)scope.launch{homeGrid.scrollToItem(0)}};destination=it;if(it!=Destination.SEARCH)detailReturns.clear()}}
     ) { insets ->
         Column(Modifier.padding(insets).fillMaxSize()) {
@@ -370,8 +371,12 @@ class MainActivity : FragmentActivity() {
                         else HomeLanguageBar(demoHomeLanguages){demoHomeLanguages=it;scope.launch{homeGrid.scrollToItem(0)}}
                     }
                     val rows=if(personalOpen)personalRows.filter{g->g.tags.none{it in blockedTags}&&(!settings.saveHistory||!g.completed(positions))} else catalog.filtered("",emptySet(),blockedTags).filter{personalLanguageMatches(it,demoHomeLanguages)}.ranked(feed)
-                    GalleryGrid(rows, favorites, positions, onOpen = { openDetail(it) }, onFavorite = { toggleFavorite(it) },
-                        empty=if(personalOpen)"No new recommendations yet" else "No matching titles",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=if(personalOpen)personalGrid else homeGrid,layoutInHeader=true)
+                    Box(Modifier.weight(1f).fillMaxWidth()){
+                        GalleryGrid(rows, favorites, positions, onOpen = { openDetail(it) }, onFavorite = { toggleFavorite(it) },
+                            empty=if(personalOpen)"No new recommendations yet" else "No matching titles",onRead={openRead(it)},onMark={g,done->mark(g,done)},
+                            gridState=if(personalOpen)personalGrid else homeGrid,layoutInHeader=true,bottomPadding=if(personalOpen)72.dp else 12.dp)
+                        if(personalOpen)PersonalRefreshButton(false,{openPersonal()},Modifier.align(Alignment.BottomCenter))
+                    }
                 }
                 Destination.LATEST -> {
                     Box(Modifier.padding(horizontal=8.dp)){
@@ -470,7 +475,7 @@ class MainActivity : FragmentActivity() {
     onRead: ((Gallery)->Unit)?=null, onMark: ((Gallery,Boolean)->Unit)?=null,
     onNearEnd:(()->Unit)?=null,gridState:LazyGridState=rememberLazyGridState(),onDeleteDownload:((Gallery)->Unit)?=null,
     recommendationReason:((Gallery)->String)?=null,onRemoveCollection:((Gallery)->Unit)?=null,onRemoveHistory:((Gallery)->Unit)?=null,
-    layoutInHeader:Boolean=false,paginationEnabled:Boolean=onNearEnd!=null,hiddenAlreadyFiltered:Boolean=false) {
+    layoutInHeader:Boolean=false,paginationEnabled:Boolean=onNearEnd!=null,hiddenAlreadyFiltered:Boolean=false,bottomPadding:androidx.compose.ui.unit.Dp=12.dp) {
     val settings=LocalReaderSettings.current
     val extras=LocalLibraryExtras.current
     val visibleGalleries=remember(galleries,extras.hiddenIds,hiddenAlreadyFiltered){
@@ -508,7 +513,7 @@ class MainActivity : FragmentActivity() {
     if(visibleGalleries.isEmpty()&&footer==null){
         Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text(empty,color=MUTED)}
     }else LazyVerticalGrid(state=gridState,columns=GridCells.Fixed(settings.columns),modifier=Modifier.weight(1f).fillMaxWidth(),
-        contentPadding=PaddingValues(start=6.dp,end=6.dp,bottom=12.dp),
+        contentPadding=PaddingValues(start=6.dp,end=6.dp,bottom=bottomPadding),
         horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
         items(visibleGalleries,key={it.id}) { g ->
             GalleryTile(g,g.id in favorites,positions[g.id],onOpen,onFavorite,onLongClick={menu=g})
@@ -627,18 +632,21 @@ class MainActivity : FragmentActivity() {
         val thumbnail=if(largeTile)g.coverUrl?:g.thumbnailUrl else g.thumbnailUrl?:g.coverUrl
         BoxWithConstraints(modifier.clip(RoundedCornerShape(3.dp)).background(PANEL),contentAlignment=Alignment.Center){
             val density=LocalDensity.current
+            val context=LocalContext.current
             val width=with(density){maxWidth.roundToPx()}.coerceAtLeast(1)
             val height=with(density){maxHeight.roundToPx()}.coerceAtLeast(1)
             // Keep the small bitmap visible while upgrading it; never reuse it as a final
             // large cover unless the previous request/decoded dimensions are sufficient.
-            val sizedPreview=remember(g.id,thumbnail,width,height){previews.getForSize(thumbnail,width,height)!=null}
-            var decoded by remember(g.id,thumbnail,width,height){mutableStateOf(previews.get(thumbnail))}
+            var decoded by remember(g.id,thumbnail,width,height){mutableStateOf(previews.getForSize(thumbnail,width,height)?:previews.get(thumbnail))}
             var failed by remember(g.id,thumbnail,width,height){mutableStateOf(thumbnail==null)}
-            var loaded by remember(g.id,thumbnail,width,height){mutableStateOf(sizedPreview&&decoded!=null)}
+            var loaded by remember(g.id,thumbnail,width,height){mutableStateOf(decoded!=null&&previews.getForSize(thumbnail,width,height)===decoded)}
             val bitmap=decoded?.takeUnless{it.isRecycled}
+            val request=remember(context,thumbnail,width,height){
+                thumbnail?.let{ImageRequest.Builder(context).data(it).size(width,height).precision(Precision.INEXACT).build()}
+            }
             if(bitmap!=null)Image(bitmap.asImageBitmap(),contentDescription="Cover",modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
             if(bitmap==null&&mediaActive&&!loaded&&!failed)LoadingCover(Modifier.matchParentSize())
-            if(mediaActive&&thumbnail!=null&&(!loaded||bitmap==null))AsyncImage(model=thumbnail,contentDescription="Cover",modifier=Modifier.fillMaxSize(),
+            if(mediaActive&&thumbnail!=null&&request!=null&&(!loaded||bitmap==null))AsyncImage(model=request,contentDescription="Cover",modifier=Modifier.fillMaxSize(),
                 contentScale=ContentScale.Crop,onSuccess={state->
                     failed=false;loaded=true
                     (state.result.drawable as? BitmapDrawable)?.bitmap?.let{decoded=it;previews.put(thumbnail,it,width,height)}
@@ -1137,7 +1145,7 @@ internal data class EdgeJump(val origin:Int,val target:Int)
         // A strict per-image bound protects memory on high-DPI and unusually tall pages.
         val width=with(density){(maxWidth.toPx()*2f).toInt()}.coerceIn(1,2048)
         val height=with(density){(maxHeight.toPx()*2f).toInt()}.coerceIn(1,2560)
-        val request=remember(context,url,width,height,trim){ImageRequest.Builder(context).data(url).size(width,height).precision(Precision.EXACT).apply{if(trim){allowHardware(false);transformations(WhiteMarginTransformation)}}.build()}
+        val request=remember(context,url,width,height,trim){ImageRequest.Builder(context).data(url).size(width,height).precision(Precision.EXACT).memoryCachePolicy(CachePolicy.READ_ONLY).apply{if(trim){allowHardware(false);transformations(WhiteMarginTransformation)}}.build()}
         var ready by remember(request){mutableStateOf(false)}
         AsyncImage(model=request,contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit,alignment=alignment,alpha=if(ready)1f else 0f,onSuccess={ready=true},onError={ready=false})
     }
@@ -1166,11 +1174,11 @@ internal data class EdgeJump(val origin:Int,val target:Int)
 }
 
 
-@Composable internal fun GallerySkeleton(){
+@Composable internal fun GallerySkeleton(layoutInHeader:Boolean=false){
     val columns=LocalReaderSettings.current.columns
     val pulse=rememberCoverShimmer()
     Column(Modifier.fillMaxSize()){
-    Row(Modifier.fillMaxWidth().padding(end=6.dp),horizontalArrangement=Arrangement.End){GalleryCycleButton()}
+    if(!layoutInHeader)Row(Modifier.fillMaxWidth().padding(end=6.dp),horizontalArrangement=Arrangement.End){GalleryCycleButton()}
     LazyVerticalGrid(columns=GridCells.Fixed(columns),modifier=Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(6.dp),
         horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
         items(columns*4){LoadingCover(Modifier.fillMaxWidth().aspectRatio(.70f),pulse)}

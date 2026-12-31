@@ -41,8 +41,8 @@ import androidx.compose.ui.unit.sp
 @Composable internal fun SearchFilterButton(filters:CatalogFilters,multiLanguage:Boolean=true,tagCount:Int=0,onBuildTags:((CatalogFilters,Boolean)->Unit)?=null,onRandom:((CatalogFilters,Boolean)->Unit)?=null,randomEnabled:Boolean=true,onFilters:(CatalogFilters,Boolean)->Unit){
     var show by remember{mutableStateOf(false)}
     Box{
-        Surface(shape=RoundedCornerShape(5.dp),color=PANEL,modifier=Modifier.size(44.dp).border(1.dp,if(filters.count+tagCount>0)ACCENT else LINE,RoundedCornerShape(5.dp))){
-            IconButton(onClick={show=true}){Icon(Icons.Outlined.FilterList,"Filters (${filters.count+tagCount} active)",tint=if(filters.count+tagCount>0)ACCENT else INK,modifier=Modifier.size(21.dp))}
+        Surface(shape=RoundedCornerShape(8.dp),color=SOFT_ROSE_BG,modifier=Modifier.size(44.dp).border(1.dp,if(filters.count+tagCount>0)ACCENT else SOFT_ROSE_BORDER,RoundedCornerShape(8.dp))){
+            IconButton(onClick={show=true}){Icon(Icons.Outlined.FilterList,"Filters (${filters.count+tagCount} active)",tint=if(filters.count+tagCount>0)ACCENT else SOFT_ROSE_INK,modifier=Modifier.size(21.dp))}
         }
         if(filters.count+tagCount>0)Text((filters.count+tagCount).toString(),color=ACCENT,fontSize=10.sp,modifier=Modifier.align(Alignment.TopEnd).padding(3.dp))
     }

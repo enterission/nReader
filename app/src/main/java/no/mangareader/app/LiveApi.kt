@@ -191,6 +191,11 @@ class LiveApi(private val key: String? = null, contact: String = "", context:and
         withContext(Dispatchers.IO){diskCdn?.save(fresh)}
         fresh
     }}
+    /** The session lists/positions belong to UI; only redundant expired API responses are removed. */
+    internal fun pruneExpiredCaches(){
+        catalogCache.evictExpired();detailCache.evictExpired();relatedCache.evictExpired()
+        tagCache.evictExpired();languageCache.evictExpired()
+    }
     internal fun invalidateCatalog(feed:Feed,query:String,page:Int){catalogCache.remove(BrowseKey(feed,query,page))}
     private val browseMutex=Mutex()
     private val detailMutex=Mutex()

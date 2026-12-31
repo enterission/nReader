@@ -21,7 +21,9 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-internal data class OfflineEntry(val detail:ApiDetail,val bytes:Long,val completedAt:Long)
+internal data class OfflineEntry(val detail:ApiDetail,val bytes:Long,val completedAt:Long){
+    fun asIndex():OfflineEntry=copy(detail=detail.copy(gallery=detail.gallery.copy(pageUrls=emptyList(),pageRatios=emptyList())))
+}
 internal data class OfflineProgress(val id:String,val completed:Int,val total:Int)
 internal data class OfflineUsage(val completeBytes:Long,val incompleteBytes:Long,val incompleteCount:Int)
 internal class OfflineFailure(message:String):IOException(message)
@@ -148,7 +150,7 @@ internal class OfflineDownloads(context:Context) {
     private fun entries(checkActive:()->Unit):List<OfflineEntry> = root.listFiles().orEmpty().mapNotNull{
         checkActive()
         if(!completedDirectory(it))null
-        else try{read(it,checkActive=checkActive)}catch(e:CancellationException){throw e}catch(_:Exception){null}
+        else try{read(it,indexOnly=true,checkActive=checkActive)}catch(e:CancellationException){throw e}catch(_:Exception){null}
     }.sortedByDescending{it.completedAt}
 
     /** Validate a selected completed title independently of a potentially large full scan. */
@@ -231,7 +233,7 @@ internal class OfflineDownloads(context:Context) {
         }
     }
 
-    private fun read(dir:File,expectedId:String="net:"+dir.name,checkActive:()->Unit={}):OfflineEntry{
+    private fun read(dir:File,expectedId:String="net:"+dir.name,indexOnly:Boolean=false,checkActive:()->Unit={}):OfflineEntry{
         val manifest=File(dir,"manifest.json")
         require(manifest.isFile&&manifest.length() in 1..OFFLINE_MANIFEST_LIMIT)
         val obj=JSONObject(manifest.readText(Charsets.UTF_8))
@@ -250,8 +252,9 @@ internal class OfflineDownloads(context:Context) {
         val pageArray=obj.getJSONArray("pages")
         require(pageArray.length() in 1..10000)
         var bytes=0L
-        val urls=ArrayList<String>(pageArray.length())
-        val ratios=ArrayList<Float?>(pageArray.length())
+        val urls=ArrayList<String>(if(indexOnly)0 else pageArray.length())
+        val ratios=ArrayList<Float?>(if(indexOnly)0 else pageArray.length())
+        var firstUrl:String?=null
         val canonicalDir=dir.canonicalFile
         for(i in 0 until pageArray.length()){
             checkActive()
@@ -263,13 +266,16 @@ internal class OfflineDownloads(context:Context) {
             require(bytes<=OFFLINE_GALLERY_LIMIT)
             val ratio=row.getDouble("ratio").toFloat()
             require(ratio.isFinite()&&ratio in .12f..8f)
-            ratios.add(ratio)
-            urls.add(Uri.fromFile(file).toString())
+            if(i==0)firstUrl=Uri.fromFile(file).toString()
+            if(!indexOnly){
+                ratios.add(ratio)
+                urls.add(if(i==0)requireNotNull(firstUrl)else Uri.fromFile(file).toString())
+            }
         }
         val thumb=obj.optString("thumbnail").take(4096)
         fun names(type:String)=tags.filter{it.type==type}.joinToString(", "){it.name}
-        val gallery=Gallery(id,title,names("artist"),tags.map{it.name},urls.size,0,0,0,0,0,0,
-            thumbnailUrl=urls.first(),thumbnailPath=thumb,coverUrl=urls.first(),pageUrls=urls,live=true,
+        val gallery=Gallery(id,title,names("artist"),tags.map{it.name},pageArray.length(),0,0,0,0,0,0,
+            thumbnailUrl=firstUrl,thumbnailPath=thumb,coverUrl=firstUrl,pageUrls=urls,live=true,
             tagIds=tags.map{it.id}.toSet(),language=names("language"),group=names("group"),pageRatios=ratios)
         return OfflineEntry(ApiDetail(gallery,tags),bytes+manifest.length(),obj.getLong("completed_at"))
     }

@@ -1,6 +1,11 @@
 name: nReader signed release
 on:
   workflow_dispatch:
+    inputs:
+      r8_candidate:
+        description: "Build a separate signed R8 optimization candidate for device testing"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -13,6 +18,7 @@ jobs:
       apk_sha: ${{ steps.unsigned.outputs.sha }}
     env:
       ORG_GRADLE_PROJECT_mangaReaderUpdateRepository: ${{ vars.NREADER_UPDATE_REPOSITORY }}
+      ORG_GRADLE_PROJECT_nReaderShrinkRelease: ${{ inputs.r8_candidate && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -137,7 +143,7 @@ jobs:
           (cd "$RUNNER_TEMP/nreader-signed" && sha256sum nReader.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: nreader-signed-release
+          name: ${{ inputs.r8_candidate && 'nreader-signed-r8-candidate' || 'nreader-signed-release' }}
           path: ${{ runner.temp }}/nreader-signed/
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

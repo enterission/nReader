@@ -4,6 +4,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PerformancePolicyTest {
+    @Test fun imageMemoryBudgetAdaptsWithoutExceedingCap(){
+        assertEquals((128L*1024*1024*12/100).toInt(),mediaMemoryBudget(128))
+        assertEquals(40*1024*1024,mediaMemoryBudget(512))
+        assertTrue(mediaMemoryBudget(64)<mediaMemoryBudget(128))
+        assertTrue(mediaMemoryBudget(0)>0)
+    }
+    @Test fun downloadIndexKeepsCoverAndMetadataWithoutPageArrays(){
+        val gallery=Gallery("net:1","Sample","",listOf("fiction"),2,0,0,0,0,0,0,
+            thumbnailUrl="file:///page1",coverUrl="file:///page1",pageUrls=listOf("file:///page1","file:///page2"),
+            pageRatios=listOf(.7f,.8f),tagIds=setOf(1L),live=true)
+        val source=OfflineEntry(ApiDetail(gallery,emptyList()),35L,42L)
+        val index=source.asIndex()
+        assertEquals(gallery.copy(pageUrls=emptyList(),pageRatios=emptyList()),index.detail.gallery)
+        assertEquals(35L,index.bytes);assertEquals(42L,index.completedAt)
+        assertEquals(2,source.detail.gallery.pageUrls.size)
+    }
+    @Test fun pruningExpiredEntriesDoesNotEvictUnexpiredEntries(){
+        var now=0L
+        val cache=SessionCache<String,String>(3,10L){now}
+        cache.put("old","a");now=5;cache.put("new","b");now=11
+        cache.evictExpired()
+        assertNull(cache.get("old"));assertEquals("b",cache.get("new"))
+    }
     @Test fun layoutReflowDoesNotRequestMoreUntilScrollingResumes(){
         val guard=GalleryPaginationGuard(2)
         assertFalse(guard.accept(GalleryPaginationSample(2,false,20,false)))

@@ -67,7 +67,7 @@ internal object OfflineTransfer{
         val old=mutable.value
         if(old.token!=token)return
         request=null;cancelAction=null;cancelled=false
-        mutable.value=old.copy(progress=null,note=note,completion=if(completed!=null)old.completion+1 else old.completion,completedEntry=completed?:old.completedEntry)
+        mutable.value=old.copy(progress=null,note=note,completion=if(completed!=null)old.completion+1 else old.completion,completedEntry=completed?.asIndex()?:old.completedEntry)
     }
 }
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.38 — Release candidate, Soft Rose & memory
+
+- Combine Reading statistics and Fap counter into Statistics; preserve Most fapped and explicit counter reset. Combine Storage & cache and Backup into Data & storage; keep Hidden manga separate.
+- Put the sparkle after For you and move Refresh to a small floating button with bottom clearance on For you only.
+- Soft Rose for the boxed gallery cycle, main Search field and Filters; retain existing actions, language bar and touch targets.
+- Heap-aware decoded-image cache budget, bounded parallel decoding/transformation, explicit cover request dimensions, cached shimmer gradient, and no strong-cache writes for zoom upgrades.
+- Defer whole offline index until needed and hold only validated list metadata; resolve full local pages on selection; prune expired redundant API cache on resume. Defer optional language metadata further.
+- Add separate optional signed R8 candidate and numeric-only local memory breakdown script. VersionCode 41. No public release, signing change, storage migration or baseline change.
+
 ## v0.37 — Home navigation, Tags & Soft Pulse
 
 - Move gallery layout to the Home header in a small Velvet Noir box, left of Search and Settings; show Refresh only on For you, immediately to its left.

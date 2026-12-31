@@ -50,8 +50,11 @@ import androidx.compose.ui.unit.sp
 
 internal val LINE = Color(0xFF382E41)
 internal val INK = Color(0xFFF1EDF4)
+internal val SOFT_ROSE_BG = Color(0xFF35222F)
+internal val SOFT_ROSE_BORDER = Color(0xFF694356)
+internal val SOFT_ROSE_INK = Color(0xFFE39ABB)
 
-@Composable internal fun EditorialHeader(destination:Destination,subtitle:String,onSearch:()->Unit,onCloseSearch:()->Unit,onSettings:()->Unit,builderOpen:Boolean=false,onBuilderBack:()->Unit={},tagBrowserOpen:Boolean=false,onTagBrowserBack:()->Unit={},tagBrowserTitle:String="Browse tags",personal:Boolean=false,personalBusy:Boolean=false,onPersonalRefresh:()->Unit={},onLatestBack:()->Unit={}) {
+@Composable internal fun EditorialHeader(destination:Destination,subtitle:String,onSearch:()->Unit,onCloseSearch:()->Unit,onSettings:()->Unit,builderOpen:Boolean=false,onBuilderBack:()->Unit={},tagBrowserOpen:Boolean=false,onTagBrowserBack:()->Unit={},tagBrowserTitle:String="Browse tags",onLatestBack:()->Unit={}) {
     if(destination==Destination.SEARCH)return
     Surface(color=BG,modifier=Modifier.fillMaxWidth()) {
         Row(Modifier.statusBarsPadding().height(48.dp).padding(start=10.dp,end=5.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -72,10 +75,6 @@ internal val INK = Color(0xFFF1EDF4)
                 }
             } else Text(if(builderOpen)"Advanced search" else if(tagBrowserOpen&&destination==Destination.TAGS)tagBrowserTitle else destination.label,
                 color=INK,fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=(-0.4).sp,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(destination==Destination.HOME&&personal)
-                IconButton(onClick=onPersonalRefresh,enabled=!personalBusy,modifier=Modifier.size(44.dp)){
-                    Icon(Icons.Outlined.Sync,"Refresh recommendations",tint=if(personalBusy)MUTED else ACCENT,modifier=Modifier.size(21.dp))
-                }
             if(destination==Destination.HOME||destination==Destination.LATEST)GalleryCycleButton(boxed=true)
             if(builderOpen)IconButton(onClick=onBuilderBack){Icon(Icons.Outlined.Close,"Cancel tag selection",tint=INK,modifier=Modifier.size(22.dp))}
             else if(destination!=Destination.SEARCH)IconButton(onClick=onSearch,modifier=if(destination==Destination.HOME||destination==Destination.LATEST)Modifier.size(44.dp)else Modifier){Icon(Icons.Outlined.Search,"Search",tint=if(destination==Destination.HOME)ACCENT else INK,modifier=Modifier.size(22.dp))}
@@ -137,15 +136,15 @@ internal val INK = Color(0xFFF1EDF4)
 }
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable internal fun EditorialSearchField(value:String,onChange:(String)->Unit,placeholder:String,onSubmit:()->Unit,
-    autoFocus:Boolean=false,showSubmit:Boolean=false,onAutoFocusConsumed:()->Unit={},modifier:Modifier=Modifier,onClear:()->Unit={onChange("")}) {
+    autoFocus:Boolean=false,showSubmit:Boolean=false,onAutoFocusConsumed:()->Unit={},modifier:Modifier=Modifier,onClear:()->Unit={onChange("")},softRose:Boolean=false) {
     val requester=remember { FocusRequester() }
     val keyboard=LocalSoftwareKeyboardController.current
-    val shape=RoundedCornerShape(5.dp)
+    val shape=RoundedCornerShape(if(softRose)8.dp else 5.dp)
     LaunchedEffect(autoFocus){
         if(autoFocus){requester.requestFocus();keyboard?.show();onAutoFocusConsumed()}
     }
     Row(modifier.padding(horizontal=4.dp,vertical=3.dp).fillMaxWidth().height(44.dp)
-        .clip(shape).background(PANEL).border(1.dp,LINE,shape).padding(start=2.dp,end=2.dp),
+        .clip(shape).background(if(softRose)SOFT_ROSE_BG else PANEL).border(1.dp,if(softRose)SOFT_ROSE_BORDER else LINE,shape).padding(start=2.dp,end=2.dp),
         verticalAlignment=Alignment.CenterVertically) {
         if(showSubmit)IconButton(onClick={onSubmit();keyboard?.hide()},modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Search,"Search",tint=ACCENT,modifier=Modifier.size(18.dp))}
         else Icon(Icons.Outlined.Search,null,tint=MUTED,modifier=Modifier.size(18.dp))
@@ -177,8 +176,8 @@ internal val INK = Color(0xFFF1EDF4)
 @Composable private fun HomeFeedTab(label:String,selected:Boolean,width:androidx.compose.ui.unit.Dp,sparkle:Boolean,onClick:()->Unit){
     Box(Modifier.width(width).fillMaxHeight().selectable(selected,onClick=onClick,role=Role.Tab)){
         Row(Modifier.align(Alignment.Center).offset(y=(-3).dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-            if(sparkle)Icon(Icons.Outlined.AutoAwesome,null,tint=if(selected)ACCENT else MUTED,modifier=Modifier.size(12.dp))
             Text(label,color=if(selected)ACCENT else MUTED,fontSize=13.sp,fontWeight=if(selected)FontWeight.Bold else FontWeight.Medium,maxLines=1)
+            if(sparkle)Icon(Icons.Outlined.AutoAwesome,null,tint=if(selected)ACCENT else MUTED,modifier=Modifier.size(12.dp))
         }
         if(selected)Box(Modifier.align(Alignment.BottomCenter).padding(bottom=5.dp).fillMaxWidth(.68f).height(2.dp).clip(RoundedCornerShape(1.dp)).background(ACCENT))
     }
@@ -191,6 +190,21 @@ internal val INK = Color(0xFFF1EDF4)
                 Text(label,color=if(selected)ACCENT else MUTED,fontSize=12.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal,maxLines=1)
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(if(selected)ACCENT else LINE))
             }
+        }
+    }
+}
+
+/** Compact floating action above the existing bottom navigation; only the For you grid reserves space. */
+@Composable internal fun PersonalRefreshButton(busy:Boolean,onRefresh:()->Unit,modifier:Modifier=Modifier){
+    Surface(modifier=modifier.padding(bottom=12.dp).heightIn(min=44.dp),
+        shape=RoundedCornerShape(24.dp),color=SOFT_ROSE_BG,
+        border=androidx.compose.foundation.BorderStroke(1.dp,SOFT_ROSE_BORDER),shadowElevation=5.dp,
+        onClick=onRefresh,enabled=!busy){
+        Row(Modifier.padding(horizontal=20.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            if(busy)CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp,color=MUTED)
+            else Icon(Icons.Outlined.Sync,null,tint=SOFT_ROSE_INK,modifier=Modifier.size(18.dp))
+            Text("Refresh",color=if(busy)MUTED else SOFT_ROSE_INK,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
         }
     }
 }

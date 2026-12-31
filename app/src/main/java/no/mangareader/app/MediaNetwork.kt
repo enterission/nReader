@@ -1,6 +1,8 @@
 package no.mangareader.app
 
 import android.app.Application
+import android.app.ActivityManager
+import kotlinx.coroutines.Dispatchers
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.memory.MemoryCache
@@ -74,11 +76,23 @@ internal object MediaAddressPolicy {
     }
 }
 
+/** Use at most 12% of the normal heap class and never more than 40 MiB.
+ *  Visible painters and weak previews are not counted by Coil's strong cache. */
+internal fun mediaMemoryBudget(heapMiB:Int):Int =
+    (heapMiB.coerceAtLeast(1).toLong()*1024*1024*12/100).coerceIn(1L,40L*1024*1024).toInt()
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ReaderApplication: Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         // Use the existing app-private Coil directory (no second disk cache).
         // Keep the heap budget conservative alongside the small cover buffer.
-        .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.18).build() }
+        .memoryCache {
+            val heap=(getSystemService(ACTIVITY_SERVICE) as ActivityManager).memoryClass
+            MemoryCache.Builder(this).maxSizeBytes(mediaMemoryBudget(heap)).build()
+        }
+        // Keep fetches independent; only decoding/transformation work is bounded.
+        .decoderDispatcher(Dispatchers.IO.limitedParallelism(2))
+        .transformationDispatcher(Dispatchers.Default.limitedParallelism(1))
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(128L*1024*1024).build() }
         .okHttpClient {
             newMediaClient()
