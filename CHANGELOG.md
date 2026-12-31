@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.34 — Private UI and update-readiness test
+
+- Center top-level Tags and Appearance without scaling controls; preserve scroll fallback.
+- Add one-column gallery mode, 2×2 layout selector, and compatible backup import/export; prefer full cover in single-column tiles.
+- Order language controls All, JP, CN, EN; unified visible style; consistent LTR/RTL and Details fallback header; Back from Search.
+- Reset also clears included/excluded tags and advanced search on Apply; cancellation remains transactional.
+- Pulse existing lock signature only during actual cold-start loading, respecting reduced motion.
+- Cache confirmed update notices across restart; opt-in public release repository, left unset for private testing.
+- VersionCode 37; no public release, Obtainium integration, or signing/key changes.
+
 ## v0.33 — Performance and maintenance
 
 - Optional counter loads independently in the background; unreadable counter data is retained. Short-lived validated CDN configuration reuse on cold start.

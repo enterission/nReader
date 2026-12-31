@@ -132,7 +132,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.33"));
+assert($("#app").innerHTML.includes("Installed version · v0.34"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -298,7 +298,7 @@ click({editTags:""});assert.equal(state.tab,"Tags");click({clear:""});click({bui
 click({filters:""});draftLanguages=["english"];$("#min-pages").value="0";$("#max-pages").value="100";$("#hide-completed").checked=false;click({addTags:""});assert.equal(state.max,100);click({builderBack:""});assert.equal(state.max,50);assert.equal(state.languages[0],"japanese");assert(state.hideCompleted);
 assert.equal(relatedLayout(5,2).count,4);assert.equal(relatedLayout(6,2).count,6);assert.equal(relatedLayout(5,3).columns,2);assert.equal(relatedLayout(6,4).count,4);
 state.settingsOpen=false;state.detail=null;state.tab="Home";state.feed="today";state.blockedTags=[];state.limit=6;render();assert(grid(data).includes("data-more"));loadMore();assert(state.limit>6);
-settings.vertical=true;state.settingsSection="Reader";assert(!settingsMarkup().includes("Swipe direction"));settings.vertical=false;assert(settingsMarkup().includes("Swipe direction"));
+settings.vertical=true;state.settingsSection="Reader";assert(!settingsMarkup().includes("Reading direction"));settings.vertical=false;assert(settingsMarkup().includes("Reading direction"));
 console.log("PASS: v0.22 compact Advanced search, row toggles, filter transaction, related layouts, Today preview and Swipe-only direction");
 
 // v0.23: paired filter actions, lower unlock, and nonzero page handoff.
@@ -420,4 +420,15 @@ state.detail="01";render();openHeldTarget({dataset:{}});assert($("#app").innerHT
 state.reading=true;openHeldTarget({dataset:{}});assert.equal(state.menu,null);state.reading=false;state.detail=null;
 console.log("PASS: v0.32 creator locations, detail long press, collection actions, hidden visibility and non-destructive removal");
 
+
+// v0.34 — Reset is transactional and includes Advanced search.
+state.tab="Search";state.detail=null;state.settingsOpen=false;state.filtersOpen=false;state.include=["fantasy"];state.exclude=["drama"];state.advancedSearch=true;state.languages=["english"];state.min=20;state.max=50;render();
+click({filters:""});click({resetFilters:""});assert.equal(state.include.length,1);click({filters:""});assert.equal(state.include.length,1);
+click({filters:""});click({resetFilters:""});click({applyFilters:""});assert.deepEqual(state.include,[]);assert.deepEqual(state.exclude,[]);assert.equal(state.advancedSearch,false);assert.equal(state.min,0);assert.equal(state.max,1000);
+assert.deepEqual(languageOptions.map(x=>x[0]),["all","japanese","chinese","english"]);
+assert(searchLanguages().indexOf('data-search-language="japanese"')<searchLanguages().indexOf('data-search-language="english"'));
+state.settingsOpen=true;state.settingsSection="Appearance";render();assert(settingsMarkup().includes('data-value="1"'));assert(settingsMarkup().includes("center-appearance"));
+click({choice:"columns",value:"1"});assert.equal(settings.columns,1);assert(grid(data).includes('grid one'));
+state.settingsOpen=false;state.tab="Tags";state.builderReturn=null;state.browseAll=false;state.savedTagView=null;state.tagQuery="";render();assert(tagBrowserMarkup().includes("center-tag-overview"));
+console.log("PASS: v0.34 reset/cancel transaction, language order, one-column gallery and centered menus");
 `,ctx)

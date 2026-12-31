@@ -169,7 +169,7 @@ class MainActivity : FragmentActivity() {
     var builderFiltersSnapshot by remember{mutableStateOf<CatalogFilters?>(null)}
     var builderTagView by remember{mutableStateOf<TagBrowserView?>(null)}
     fun restoreTagView(){builderTagView?.let{browseAll=it.browseAll;tagDraft=it.query;tagLetter=it.letter;tagSort=it.sort;savedTagView=it.saved};builderTagView=null}
-    fun openBuilder(draft:CatalogFilters=filters){builderSnapshot=include to exclude;builderFiltersSnapshot=filters;filters=draft;builderTagView=TagBrowserView(browseAll,tagDraft,tagLetter,tagSort,savedTagView);savedTagView=SavedTagView.NONE;browseAll=false;focusTagSearch=true;tagDraft="";tagLetter="All";destination=Destination.TAGS;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
+    fun openBuilder(draft:CatalogFilters=filters,resetTags:Boolean=false){builderSnapshot=include to exclude;builderFiltersSnapshot=filters;if(resetTags){include=emptySet();exclude=emptySet()};filters=draft;builderTagView=TagBrowserView(browseAll,tagDraft,tagLetter,tagSort,savedTagView);savedTagView=SavedTagView.NONE;browseAll=false;focusTagSearch=true;tagDraft="";tagLetter="All";destination=Destination.TAGS;keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     fun cancelBuilder(){builderSnapshot?.let{include=it.first-blockedTags;exclude=it.second-blockedTags};builderFiltersSnapshot?.let{filters=it};builderFiltersSnapshot=null;builderSnapshot=null;restoreTagView();destination=Destination.SEARCH}
 
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())!!.toSet()) }
@@ -323,9 +323,9 @@ class MainActivity : FragmentActivity() {
             if(destination==Destination.SEARCH)Surface(color=BG,modifier=Modifier.fillMaxWidth().statusBarsPadding()){
                 Column(Modifier.fillMaxWidth()){
                     Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
-                        IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close search")}
+                        IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Filled.ArrowBack,"Back from search")}
                         EditorialSearchField(query,{query=it},UNIFIED_SEARCH_HINT,{galleryIdInput(query)?.let{id->catalog.firstOrNull{it.id.trimStart('0')==id && it.tags.none{tag->tag in blockedTags}}?.let{openDetail(it)}}},autoFocus=focusSearch,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f))
-                        SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={draft->openBuilder(draft)},onRandom={draft->keyboard?.hide();catalog.unifiedSearch(query,draft,positions,include,exclude+blockedTags).randomOrNull()?.let{openDetail(it)}},randomEnabled=true){filters=it;scope.launch{searchGrid.scrollToItem(0)}}
+                        SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={draft,reset->openBuilder(draft,reset)},onRandom={draft,reset->keyboard?.hide();catalog.unifiedSearch(query,draft,positions,if(reset)emptySet()else include,(if(reset)emptySet()else exclude)+blockedTags).randomOrNull()?.let{openDetail(it)}},randomEnabled=true){next,reset->if(reset){include=emptySet();exclude=emptySet();advancedSearch=false};filters=next;scope.launch{searchGrid.scrollToItem(0)}}
                     }
                     SearchResultsControls(sort,filters.languages,{sort=it;scope.launch{searchGrid.scrollToItem(0)}},{filters=filters.copy(languages=it);scope.launch{searchGrid.scrollToItem(0)}})
                     SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t},onEdit=if(advancedSearch)({openBuilder()})else null)
@@ -361,7 +361,14 @@ class MainActivity : FragmentActivity() {
                     // Keep search above the scrolling list, including in the tag builder.
                     EditorialSearchField(tagDraft,{tagDraft=it;tagLetter="All";scope.launch{tagsList.scrollToItem(0)}},when(savedTagView){SavedTagView.FAVORITES->"Search favorite tags…";SavedTagView.BLOCKED->"Search blocked tags…";else->"Find tags…"}, {},
                         autoFocus=focusTagSearch,onAutoFocusConsumed={focusTagSearch=false})
-                    LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(start=10.dp,end=10.dp,bottom=8.dp)){
+                    if(!builder&&!showTagList&&!localSaved){
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal=10.dp)){
+                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=maxHeight),verticalArrangement=Arrangement.Center){
+                                TagOverviewMenus((favoriteTags-blockedTags).size,blockedTags.size,
+                            {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},{openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)})
+                            }
+                        }
+                    }else LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(start=10.dp,end=10.dp,bottom=8.dp)){
                         item(key="tag-tools"){
                             Column{
                                 if(builder)TagBuilderPanel(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t})
@@ -506,7 +513,7 @@ class MainActivity : FragmentActivity() {
     val tileColumns=displayColumns?:settings.columns
     Column(modifier.combinedClickable(onClick={onOpen(g)},onLongClick=onLongClick)) {
                 BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(0.70f).clip(RoundedCornerShape(if(tileColumns==4)2.dp else 3.dp))) {
-                    Cover(g, Modifier.matchParentSize(),showTitle=false)
+                    Cover(g, Modifier.matchParentSize(),showTitle=false,largeTile=tileColumns==1)
                     val heartPulse=remember(g.id){androidx.compose.animation.core.Animatable(1f)}
                     var lastFavorite by remember(g.id){mutableStateOf(favorite)}
                     LaunchedEffect(favorite){val active=favorite;if(active&&!lastFavorite){heartPulse.snapTo(1.22f);heartPulse.animateTo(1f,androidx.compose.animation.core.tween(190))};lastFavorite=active}
@@ -555,13 +562,13 @@ class MainActivity : FragmentActivity() {
             }
 }
 
-@Composable internal fun Cover(g: Gallery,modifier: Modifier=Modifier,showTitle:Boolean=true,fit:Boolean=false) {
+@Composable internal fun Cover(g: Gallery,modifier: Modifier=Modifier,showTitle:Boolean=true,fit:Boolean=false,largeTile:Boolean=false) {
     if(LocalLibraryExtras.current.isHidden(g.id)){Box(modifier.background(BG));return}
     if(g.live){
         if(fit){DetailCover(g,modifier);return}
         val previews=LocalCoverPreviews.current
         val mediaActive=LocalMediaActive.current
-        val thumbnail=g.thumbnailUrl?:g.coverUrl
+        val thumbnail=if(largeTile)g.coverUrl?:g.thumbnailUrl else g.thumbnailUrl?:g.coverUrl
         BoxWithConstraints(modifier.clip(RoundedCornerShape(3.dp)).background(PANEL),contentAlignment=Alignment.Center){
             val density=LocalDensity.current
             val width=with(density){maxWidth.roundToPx()}.coerceAtLeast(1)

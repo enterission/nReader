@@ -1,8 +1,14 @@
-# nReader — v0.33
+# nReader — v0.34
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Public browsing requires no saved personal API key when the provider permits it. Connect a key to opt into account favorite synchronization.
 
-## Current version — v0.33 (Android and offline preview)
+## Current version — v0.34 (private test candidate)
+
+Centered Tags and Appearance menus; 1–4 gallery columns with an adaptive 2×2 selector; common language tabs, consistent navigation and reader direction labels, transactional Advanced search reset, startup logo during actual loading. No new provider, no telemetry, no change to application ID or signing key.
+
+VersionCode **37**. See [RELEASE-v0.34.md](RELEASE-v0.34.md) for verification status. The repository stays private. Public GitHub Releases and the live update end-to-end test are deferred. Leave repository variable `NREADER_UPDATE_REPOSITORY` unset for private test builds (including the signed workflow). Only set it to the official public owner/repository when the public release is approved; attach the signed `nReader.apk` to a stable numeric release tag. No access token is required or embedded.
+
+## v0.33 (historical)
 
 Maintenance-focused release: compact New collection action, size-aware thumbnails, short-lived validated CDN configuration cache, background optional counter load, incremental result indexing and private-library serialization reuse. Download status observes changes separately from the main gallery; the verified service result avoids an extra complete-title scan. Existing application ID, signing certificate, downloaded files, preference and backup formats, API rate limits and reader gestures remain unchanged.
 

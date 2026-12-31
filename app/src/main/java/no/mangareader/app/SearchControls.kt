@@ -38,7 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@Composable internal fun SearchFilterButton(filters:CatalogFilters,multiLanguage:Boolean=true,tagCount:Int=0,onBuildTags:((CatalogFilters)->Unit)?=null,onRandom:((CatalogFilters)->Unit)?=null,randomEnabled:Boolean=true,onFilters:(CatalogFilters)->Unit){
+@Composable internal fun SearchFilterButton(filters:CatalogFilters,multiLanguage:Boolean=true,tagCount:Int=0,onBuildTags:((CatalogFilters,Boolean)->Unit)?=null,onRandom:((CatalogFilters,Boolean)->Unit)?=null,randomEnabled:Boolean=true,onFilters:(CatalogFilters,Boolean)->Unit){
     var show by remember{mutableStateOf(false)}
     Box{
         Surface(shape=RoundedCornerShape(5.dp),color=PANEL,modifier=Modifier.size(44.dp).border(1.dp,if(filters.count+tagCount>0)ACCENT else LINE,RoundedCornerShape(5.dp))){
@@ -46,12 +46,12 @@ import androidx.compose.ui.unit.sp
         }
         if(filters.count+tagCount>0)Text((filters.count+tagCount).toString(),color=ACCENT,fontSize=10.sp,modifier=Modifier.align(Alignment.TopEnd).padding(3.dp))
     }
-    if(show)FilterDialog(filters,multiLanguage,{show=false},tagCount,onBuildTags?.let{action->{draft:CatalogFilters->show=false;action(draft)}},onRandom?.let{action->{draft:CatalogFilters->show=false;action(draft)}},randomEnabled){onFilters(it);show=false}
+    if(show)FilterDialog(filters,multiLanguage,{show=false},tagCount,onBuildTags?.let{action->{draft:CatalogFilters,reset:Boolean->show=false;action(draft,reset)}},onRandom?.let{action->{draft:CatalogFilters,reset:Boolean->show=false;action(draft,reset)}},randomEnabled){draft,reset->onFilters(draft,reset);show=false}
 }
 
 /** Same language state as the full filter sheet; single choice matches the live API semantics. */
 @Composable internal fun SearchLanguageBar(selected:Set<String>,onSelect:(Set<String>)->Unit){
-    FlatLanguageChoices(selected,false,toggleActive=false,onSelect=onSelect)
+    HomeLanguageBar(selected,onLanguage=onSelect)
 }
 
 @Composable private fun FlatLanguageChoices(selected:Set<String>,multiple:Boolean,toggleActive:Boolean=true,segmented:Boolean=false,onSelect:(Set<String>)->Unit){
@@ -94,12 +94,14 @@ import androidx.compose.ui.unit.sp
     }
 }
 
-@Composable private fun FilterDialog(current:CatalogFilters,multiLanguage:Boolean,dismiss:()->Unit,tagCount:Int,onBuildTags:((CatalogFilters)->Unit)?,onRandom:((CatalogFilters)->Unit)?,randomEnabled:Boolean,apply:(CatalogFilters)->Unit){
+@Composable private fun FilterDialog(current:CatalogFilters,multiLanguage:Boolean,dismiss:()->Unit,tagCount:Int,onBuildTags:((CatalogFilters,Boolean)->Unit)?,onRandom:((CatalogFilters,Boolean)->Unit)?,randomEnabled:Boolean,apply:(CatalogFilters,Boolean)->Unit){
     var languages by remember{mutableStateOf(current.languages)}
     var min by remember{mutableStateOf(current.min.toString())}
     var max by remember{mutableStateOf(current.max.toString())}
     var hide by remember{mutableStateOf(current.hideCompleted)}
     var customOpen by remember{mutableStateOf(false)}
+    var resetAdvanced by remember{mutableStateOf(false)}
+    val visibleTagCount=if(resetAdvanced)0 else tagCount
     val a=min.toIntOrNull();val b=max.toIntOrNull()
     val valid=a!=null&&b!=null&&a in 0..1000&&b in a..1000
     val custom=pagePresets.none{(lo,hi,_)->a==lo&&b==hi}
@@ -114,7 +116,7 @@ import androidx.compose.ui.unit.sp
             Column(Modifier.padding(12.dp).imePadding()){
                 Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(2.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){Text("Filters",fontSize=18.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.weight(1f));IconButton(onClick=dismiss,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close filters")}}
-                    if(onBuildTags!=null)FlatFilterAction(if(tagCount>0)"Advanced search ($tagCount tags)" else "Advanced search",Icons.Outlined.PlaylistAdd,{if(valid)onBuildTags(draft())},valid)
+                    if(onBuildTags!=null)FlatFilterAction(if(visibleTagCount>0)"Advanced search ($visibleTagCount tags)" else "Advanced search",Icons.Outlined.PlaylistAdd,{if(valid){onBuildTags(draft(),resetAdvanced)}},valid)
                     HorizontalDivider(color=LINE)
                     Text("Language",color=MUTED,fontSize=12.sp)
                     FlatLanguageChoices(languages,multiLanguage,segmented=true){languages=it}
@@ -144,7 +146,7 @@ import androidx.compose.ui.unit.sp
                                 modifier,active=custom||customOpen,trailing=if(customOpen)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore)
                         }
                         val randomAction:@Composable (Modifier)->Unit={modifier->
-                            if(onRandom!=null)CompactFilterAction("Random manga",Icons.Outlined.Casino,{if(valid)onRandom(draft())},
+                            if(onRandom!=null)CompactFilterAction("Random manga",Icons.Outlined.Casino,{if(valid){onRandom(draft(),resetAdvanced)}},
                                 modifier,enabled=randomEnabled&&valid)
                         }
                         if(stacked||onRandom==null)Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
@@ -169,8 +171,8 @@ import androidx.compose.ui.unit.sp
                 }
                 HorizontalDivider(color=LINE)
                 Row(Modifier.padding(top=5.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
-                    TextButton(onClick={languages=emptySet();min="0";max="1000";hide=false;customOpen=false},modifier=Modifier.weight(1f)){Text("Reset",color=MUTED)}
-                    VelvetAction("Apply filters",{if(valid)apply(draft())},Modifier.weight(3f),primary=true,enabled=valid)
+                    TextButton(onClick={languages=emptySet();min="0";max="1000";hide=false;customOpen=false;resetAdvanced=true},modifier=Modifier.weight(1f)){Text("Reset",color=MUTED)}
+                    VelvetAction("Apply filters",{if(valid){apply(draft(),resetAdvanced)}},Modifier.weight(3f),primary=true,enabled=valid)
                 }
             }
         }

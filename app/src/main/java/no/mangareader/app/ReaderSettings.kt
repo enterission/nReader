@@ -55,7 +55,7 @@ import androidx.compose.ui.platform.LocalDensity
 
 internal class ReaderSettings(context:Context) {
     private val prefs=context.getSharedPreferences("reader_settings",Context.MODE_PRIVATE)
-    var columns by mutableIntStateOf(prefs.getInt("columns",2).coerceIn(2,4))
+    var columns by mutableIntStateOf(prefs.getInt("columns",2).coerceIn(1,4))
     var showTitles by mutableStateOf(prefs.getBoolean("titles",true))
     var showPages by mutableStateOf(prefs.getBoolean("pages",true))
     var saveHistory by mutableStateOf(prefs.getBoolean("history",true))
@@ -139,7 +139,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
         if(foreground&&settings.autoUpdates && (!locked || !settings.deviceLock)){delay(8000);updates.check(automatic=true)}
     }
     val libraryExtras=loadedExtras
-    if(libraryExtras==null){Box(Modifier.fillMaxSize().background(BG));return}
+    if(libraryExtras==null){StartupSignature(foreground);return}
     CompositionLocalProvider(LocalReaderSettings provides settings, LocalAppUpdates provides updates,LocalPrivateCounter provides privateCounter,LocalLibraryExtras provides libraryExtras){
         // Retain the active session in memory but remove the reader's visual/accessibility
         // content while the full-screen authentication dialog is active.
@@ -227,9 +227,11 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
         CompactBackHeader(expanded?:"Settings",{goBack()},enabled=!syncBusy&&!backupBusy)
         if(expanded!=null)HorizontalDivider(color=LINE)
     }}){p->
-        Column(Modifier.padding(p).fillMaxSize().verticalScroll(settingsScroll)
+        BoxWithConstraints(Modifier.padding(p).fillMaxSize()){
+        val viewportHeight=maxHeight
+        Column(Modifier.fillMaxSize().verticalScroll(settingsScroll).then(if(expanded=="Appearance")Modifier.heightIn(min=viewportHeight) else Modifier)
             .padding(horizontal=if(expanded==null)10.dp else 18.dp)
-            .padding(top=if(expanded==null)6.dp else 22.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+            .padding(top=if(expanded==null)6.dp else 22.dp,bottom=20.dp),verticalArrangement=if(expanded=="Appearance")Arrangement.Center else Arrangement.spacedBy(5.dp)){
             if(syncBusy){
                 SettingsGroup("Connection & sync",Icons.Outlined.Sync,"Synchronizing favorites",true,{},enabled=false){accountSync?.invoke()}
                 return@Column
@@ -252,7 +254,8 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 if(!settings.vertical){
                     HorizontalDivider(color=LINE)
                     SettingsSectionLabel("Reading direction")
-                    ReaderModeChoices(listOf("Swipe left","Swipe right"),listOf(Icons.Outlined.ArrowBack,Icons.Outlined.ArrowForward),if(settings.rtl)1 else 0){settings.rtl=it==1;settings.save()}
+                    ReaderModeChoices(listOf("LTR","RTL"),listOf(Icons.Outlined.ArrowBack,Icons.Outlined.ArrowForward),if(settings.rtl)1 else 0){settings.rtl=it==1;settings.save()}
+                    Text("LTR: left to right. RTL: right to left.",fontSize=12.sp,color=MUTED)
                 }
             }
             SettingsGroup("Privacy",Icons.Outlined.Security,"App lock and reading history",expanded=="Privacy",{toggle("Privacy")},visible=visible("Privacy"),enabled=!backupBusy){
@@ -306,6 +309,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
             if(expanded=="Most fapped")CounterOverview(counterLive,counterGallery,onCounterOpen,true,{})
             SettingsGroup("Backup",Icons.Outlined.Save,"Export and import",expanded=="Backup",{toggle("Backup")},visible=visible("Backup"),enabled=!backupBusy){BackupSettings{backupBusy=it}}
             SettingsGroup("Updates",Icons.Outlined.Download,if(updateAvailable)"New version available" else "Version ${BuildConfig.VERSION_NAME}",expanded=="Updates",{toggle("Updates")},status=updateAvailable,visible=visible("Updates"),enabled=!backupBusy){UpdateSettings()}
+        }
         }
     }
 }
@@ -373,8 +377,10 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
 }
 
 @Composable private fun GalleryLayoutChoices(value:Int,onChange:(Int)->Unit){
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-        (2..4).forEach{n->
+    Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+        (1..4).chunked(2).forEach{row->
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        row.forEach{n->
             val selected=n==value
             Box(Modifier.weight(1f).heightIn(min=66.dp).clip(VELVET_RADIUS).background(if(selected)ACTIVE else BG)
                 .border(1.dp,if(selected)VELVET_ACCENT_BORDER else LINE,VELVET_RADIUS)
@@ -388,6 +394,8 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                     }
                 }
             }
+        }
+        }
         }
     }
 }
@@ -426,5 +434,27 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
             drawCircle(brush=Brush.radialGradient(0f to Color(0xFF9B466D).copy(alpha=a),.38f to Color(0xFF843656).copy(alpha=a*.78f),.78f to Color(0xFF6C294B).copy(alpha=a*.22f),1f to Color.Transparent,center=center,radius=size.minDimension*.50f))
         }
         Image(image,"nReader",modifier=Modifier.size(if(roomy)148.dp else 116.dp))
+    }
+}
+
+
+/** Shown only while cold-start data is loading; no timer gates navigation. */
+@Composable internal fun StartupSignature(foreground:Boolean=true){
+    val context=LocalContext.current
+    val glow=remember{Animatable(.50f)}
+    val animate=foreground&&runCatching{android.provider.Settings.Global.getFloat(context.contentResolver,android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0f}.getOrDefault(true)
+    LaunchedEffect(animate){
+        if(animate){while(true){glow.animateTo(.76f,tween(950,easing=FastOutSlowInEasing));glow.animateTo(.36f,tween(950,easing=FastOutSlowInEasing))}}
+        else glow.snapTo(.50f)
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(BG).padding(20.dp),contentAlignment=Alignment.Center){
+        val size=minOf(240.dp,maxWidth,maxHeight)
+        Box(Modifier.size(size),contentAlignment=Alignment.Center){
+            androidx.compose.foundation.Canvas(Modifier.matchParentSize()){
+                val a=glow.value
+                drawCircle(brush=Brush.radialGradient(0f to Color(0xFF9B466D).copy(alpha=a),.38f to Color(0xFF843656).copy(alpha=a*.78f),.78f to Color(0xFF6C294B).copy(alpha=a*.22f),1f to Color.Transparent,center=center,radius=this.size.minDimension*.50f))
+            }
+            Image(androidx.compose.ui.res.painterResource(R.drawable.nreader_lock_signature),"nReader",modifier=Modifier.size(size*.81f))
+        }
     }
 }

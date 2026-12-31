@@ -79,7 +79,15 @@ internal object GitHubUpdates {
 internal class AppUpdateController(context: Context, private val scope: CoroutineScope) {
     private val prefs = context.getSharedPreferences("reader_updates", Context.MODE_PRIVATE)
     val configured = ReleasePolicy.validRepository(BuildConfig.UPDATE_REPOSITORY)
-    var result by mutableStateOf<UpdateResult>(if (configured) UpdateResult.Idle else UpdateResult.Unconfigured)
+    private fun cachedResult():UpdateResult{
+        if(!configured)return UpdateResult.Unconfigured
+        if(prefs.getString("cached_repo",null)!=BuildConfig.UPDATE_REPOSITORY)return UpdateResult.Idle
+        val tag=prefs.getString("cached_tag",null)?:return UpdateResult.Idle
+        if(!ReleasePolicy.isNewer(BuildConfig.VERSION_NAME,tag))return UpdateResult.Idle
+        val url=ReleasePolicy.releaseUrl(BuildConfig.UPDATE_REPOSITORY,tag)?:return UpdateResult.Idle
+        return UpdateResult.Available(AppRelease(tag,prefs.getString("cached_changes","").orEmpty().take(16000),url,prefs.getBoolean("cached_apk",false)))
+    }
+    var result by mutableStateOf<UpdateResult>(cachedResult())
         private set
     var showDialog by mutableStateOf(false)
     fun check(automatic: Boolean = false) {
@@ -98,7 +106,17 @@ internal class AppUpdateController(context: Context, private val scope: Coroutin
             } catch (_: Exception) {
                 UpdateResult.Failed("Could not check for updates. Try again later.")
             }
-            if (result is UpdateResult.Available) showDialog = true
+            val checked=result
+            when(checked){
+                is UpdateResult.Available->{
+                    prefs.edit().putString("cached_repo",BuildConfig.UPDATE_REPOSITORY)
+                        .putString("cached_tag",checked.release.tag).putString("cached_changes",checked.release.changes)
+                        .putBoolean("cached_apk",checked.release.hasApk).apply()
+                    showDialog=true
+                }
+                UpdateResult.Latest->prefs.edit().remove("cached_repo").remove("cached_tag").remove("cached_changes").remove("cached_apk").apply()
+                else->Unit
+            }
         }
     }
 }
@@ -119,7 +137,10 @@ internal val LocalAppUpdates = staticCompositionLocalOf<AppUpdateController> { e
     SettingsHero(icon,"v"+BuildConfig.VERSION_NAME,status,tint)
     VelvetAction("Check for updates",{updates.check()},Modifier.fillMaxWidth(),icon=Icons.Outlined.Sync,primary=true,
         enabled=updates.configured&&result!=UpdateResult.Checking)
-    if(result is UpdateResult.Available)SettingsAction("What's new",{updates.showDialog=true},Modifier.fillMaxWidth(),Icons.Outlined.Info)
+    if(result is UpdateResult.Available){
+        SettingsAction("What's new",{updates.showDialog=true},Modifier.fillMaxWidth(),Icons.Outlined.Info)
+        SettingsAction(if(result.release.hasApk)"Download update" else "View release",{updates.showDialog=true},Modifier.fillMaxWidth(),Icons.Outlined.Download)
+    }
     HorizontalDivider(color=LINE)
     VelvetSwitch("Check automatically",settings.autoUpdates,enabled=updates.configured){settings.autoUpdates=it;settings.save()}
     Text("At most once a day when the app opens. Checks use GitHub without your API key.", color=MUTED,style=MaterialTheme.typography.bodySmall)

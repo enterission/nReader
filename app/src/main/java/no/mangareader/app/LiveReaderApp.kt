@@ -107,7 +107,9 @@ import org.json.JSONObject
     val covers=remember(api,demo){CoverPreviews()}
     CompositionLocalProvider(LocalCoverPreviews provides covers){ SharedCoverShimmer {
     SideEffect { onCredentialScreenChanged(!initialized||busy||showCredentialForm) }
-    if(!initialized||busy){
+    if(!initialized){
+        StartupSignature(LocalMediaActive.current)
+    } else if(busy){
         Surface(color=BG,modifier=Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
                 CircularProgressIndicator()
@@ -125,7 +127,7 @@ import org.json.JSONObject
             }
             val loaded=initial
             if(loaded==null){
-                Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){CircularProgressIndicator()}
+                StartupSignature(LocalMediaActive.current)
             }else if(loaded.isFailure||!LocalLibraryExtras.current.storageReadable){
                 LocalLibraryRecovery()
             }else{
@@ -497,7 +499,7 @@ private data class DetailSearchReturn(
         favoriteTags=changeFavoriteTag(favoriteTags,blockedTags,t){it.id}
         prefs.edit().putString("tag_favorites",encodeRows(favoriteTags.map{tagJson(it)})).apply()
     }
-    fun buildQuery(activeFilters:CatalogFilters=filters):String{
+    fun buildQuery(activeFilters:CatalogFilters=filters,ignoreTags:Boolean=false):String{
         // The upstream schema documents keyword search, exact tag filters, language and numeric predicates.
         // It does not promise a title-only or order-independent server-side search.
         val term=query.trim()
@@ -506,11 +508,12 @@ private data class DetailSearchReturn(
             if(activeFilters.min>0)add("pages:>="+activeFilters.min)
             if(activeFilters.max<1000)add("pages:<="+activeFilters.max)
         }
-        return (listOf(term)+included.filter{activeFilters.languages.isEmpty()||it.type!="language"}.map{it.term()}+excluded.map{"-"+it.term()}+extra).filter{it.isNotBlank()}.joinToString(" ")
+        return (listOf(term)+(if(ignoreTags)emptyList()else included).filter{activeFilters.languages.isEmpty()||it.type!="language"}.map{it.term()}+(if(ignoreTags)emptyList()else excluded).map{"-"+it.term()}+extra).filter{it.isNotBlank()}.joinToString(" ")
     }
-    fun openBuilder(draft:CatalogFilters=filters){
+    fun openBuilder(draft:CatalogFilters=filters,resetTags:Boolean=false){
         randomJob?.cancel();focusTagSearch=true
         builderSnapshot=included to excluded;builderFiltersSnapshot=filters
+        if(resetTags){included=emptyList();excluded=emptyList()}
         if(draft.languages!=filters.languages){
             included=included.filter{it.type!="language"};excluded=excluded.filterNot{it.type=="language"&&it.name.lowercase() in draft.languages}
         }
@@ -668,10 +671,10 @@ private data class DetailSearchReturn(
         // Do not require a network round trip for a completed local copy.
         localDetail(g.id)?.let{if(hiddenOffline(it.gallery)){previewGallery=null;detail=null}else selectedThumbnail=it.gallery.thumbnailUrl}
     }
-    fun randomManga(activeFilters:CatalogFilters){
+    fun randomManga(activeFilters:CatalogFilters,resetTags:Boolean=false){
         if(randomBusy||loading||tab!=Destination.SEARCH||!networkEnabled)return
         keyboard?.hide();focusManager.clearFocus()
-        val q=(listOf(buildQuery(activeFilters))+blockedTags.map{"-"+it.term()}).filter{it.isNotBlank()}.joinToString(" ").ifBlank{"pages:>0"}
+        val q=(listOf(buildQuery(activeFilters,ignoreTags=resetTags))+blockedTags.map{"-"+it.term()}).filter{it.isNotBlank()}.joinToString(" ").ifBlank{"pages:>0"}
         val chosenSort=sort;val blocked=blockedTags.map{it.id}.toSet()
         val knownTotal=if(searchLoadedKey==(chosenSort to q)&&searchLoadedPage>0)totalPages else null
         randomBusy=true;error=""
@@ -929,7 +932,7 @@ private data class DetailSearchReturn(
             if(preview!=null){
                 DetailScreen(preview.copy(coverUrl=null,pageUrls=emptyList()),preview.id in favIds,positions[preview.id]?:0,{closeDetail()},{},{},{},
                     metadata=emptyList(),listState=detailList,loading=detailError.isBlank(),failure=detailError,retry={detailRetry++},hasProgress=settings.saveHistory&&positions.containsKey(preview.id))
-            }else Scaffold(containerColor=BG,topBar={TopAppBar(title={Text("Gallery")},navigationIcon={IconButton(onClick={closeDetail()}){Icon(Icons.Filled.ArrowBack,"Back")}})}) { insets ->
+            }else Scaffold(containerColor=BG,topBar={CompactBackHeader("Details",{closeDetail()})}) { insets ->
                 Column(Modifier.padding(insets).fillMaxSize().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                     if(detailError.isNotBlank()){
                         Text(detailError,color=ACCENT)
@@ -973,9 +976,10 @@ private data class DetailSearchReturn(
             Surface(color=BG,modifier=Modifier.fillMaxWidth().statusBarsPadding()){
                 Column(Modifier.fillMaxWidth()){
                 Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
-                    IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(androidx.compose.material.icons.Icons.Outlined.Close,"Close search")}
+                    IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Filled.ArrowBack,"Back from search")}
                     EditorialSearchField(query,{query=it;randomJob?.cancel()},UNIFIED_SEARCH_HINT,{submitUnified()},autoFocus=focusSearch,showSubmit=true,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f),onClear={query="";applySearch()})
-                    SearchFilterButton(filters,false,tagCount=included.size+excluded.size,onBuildTags={draft->openBuilder(draft)},onRandom={draft->randomManga(draft)},randomEnabled=!randomBusy&&!loading){next->
+                    SearchFilterButton(filters,false,tagCount=included.size+excluded.size,onBuildTags={draft,reset->openBuilder(draft,reset)},onRandom={draft,reset->randomManga(draft,reset)},randomEnabled=!randomBusy&&!loading){next,reset->
+                        if(reset){included=emptyList();excluded=emptyList();advancedSearch=false}
                         if(next.languages!=filters.languages){included=included.filter{it.type!="language"};excluded=excluded.filterNot{it.type=="language"&&it.name.lowercase() in next.languages}}
                         filters=next;applySearch()
                     }
@@ -1086,7 +1090,14 @@ private data class DetailSearchReturn(
                     },if(localSaved)if(savedTagView==SavedTagView.FAVORITES)"Search favorite tags…" else "Search blocked tags…" else "Find tags…",{
                         if(!localSaved){tagSubmitted=tagPrefix(tagDraft,tagLetter);tagPage=1;tagsRefresh++;tagInputReady=true};scope.launch{tagsList.scrollToItem(0)}
                     },autoFocus=focusTagSearch,onAutoFocusConsumed={focusTagSearch=false})
-                    LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)){
+                    if(!builder&&!showTagList&&!localSaved){
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal=10.dp)){
+                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=maxHeight),verticalArrangement=Arrangement.Center){
+                                TagOverviewMenus(availableFavorites.count{it.type !in setOf("artist","group")},blockedTags.size,
+                            {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},{openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)})
+                            }
+                        }
+                    }else LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)){
                         item(key="tag-tools"){
                             Column{
                                 if(builder)TagBuilderPanel(included,excluded,{it.name},{t,positive->if(positive)included=included.filter{it.id!=t.id}else excluded=excluded.filter{it.id!=t.id}})

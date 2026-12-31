@@ -69,7 +69,7 @@ object DemoSource : GallerySource {
     ) }
 }
 
-val languageOptions = listOf("all" to "All", "english" to "English", "japanese" to "Japanese", "chinese" to "Chinese")
+val languageOptions = listOf("all" to "All", "japanese" to "Japanese", "chinese" to "Chinese", "english" to "English")
 val pagePresets = listOf(Triple(0,1000,"Any"),Triple(0,50,"0–50"),Triple(0,100,"0–100"),Triple(101,1000,"100+"))
 fun toggleLanguage(selected:Set<String>, language:String, multiple:Boolean):Set<String> {
     if(language=="all")return emptySet()

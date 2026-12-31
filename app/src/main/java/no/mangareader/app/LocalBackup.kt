@@ -86,7 +86,7 @@ private fun exportBackup(context:Context):String{
     val settings=JSONObject()
     val reader=pref(context,"reader_settings").all
     appearanceBooleans.forEach{k->(reader[k] as? Boolean)?.let{settings.put(k,it)}}
-    settings.put("columns",(reader["columns"] as? Int ?: 2).coerceIn(2,4))
+    settings.put("columns",(reader["columns"] as? Int ?: 2).coerceIn(1,4))
     val demo=JSONObject()
     val library=pref(context,"reader_library").all
     demoSets.forEach{k->demo.put(k,JSONArray((library[k] as? Set<*>)?.filterIsInstance<String>()?:emptyList<String>()))}
@@ -131,7 +131,7 @@ private fun restoreBackup(context:Context,text:String){
     // Validate all values before touching any prefs. Ignore unknown fields, never
     // read or modify credential, app-lock, token or arbitrary preference namespaces.
     val booleans=appearanceBooleans.filter{settings.has(it)}.associateWith{k->val v=settings.get(k);require(v is Boolean);v}
-    val columns=validInt(settings.get("columns"),4);require(columns>=2)
+    val columns=validInt(settings.get("columns"),4);require(columns>=1)
     val incomingExtras=if(root.has("extras")){
         val incoming=root.getJSONObject("extras")
         val parsed=parseExtras(incoming)
