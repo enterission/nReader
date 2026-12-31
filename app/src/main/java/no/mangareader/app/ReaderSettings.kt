@@ -84,7 +84,14 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     val ctx=LocalContext.current
     val settings=remember{ReaderSettings(ctx)}
     val privateCounter=remember{PrivateCounter(ctx)}
-    val loadedExtras by produceState<LibraryExtras?>(null,ctx.applicationContext){value=withContext(Dispatchers.IO){LibraryExtras(ctx.applicationContext)}}
+var loadedExtras by remember(ctx.applicationContext){
+    mutableStateOf<LibraryExtras?>(null)
+}
+LaunchedEffect(ctx.applicationContext){
+    loadedExtras=withContext(Dispatchers.IO){
+        LibraryExtras(ctx.applicationContext)
+    }
+}
     val activity=ctx as? FragmentActivity
     val updateScope=rememberCoroutineScope()
     val updates=remember{AppUpdateController(ctx.applicationContext,updateScope)}
