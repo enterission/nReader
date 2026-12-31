@@ -105,24 +105,23 @@ internal enum class Destination(val label:String, val icon: ImageVector) {
 class MainActivity : FragmentActivity() {
     internal var readerVolumeAction:((Int)->Unit)?=null
     private val consumedVolumeKeys=mutableSetOf<Int>()
-    override fun dispatchKeyEvent(event:KeyEvent):Boolean {
-        val key=event.keyCode
-        if(key==KeyEvent.KEYCODE_VOLUME_UP||key==KeyEvent.KEYCODE_VOLUME_DOWN){
-            if(event.action==KeyEvent.ACTION_UP&&consumedVolumeKeys.remove(key))return true
-            if(event.action==KeyEvent.ACTION_DOWN){
-                val action=readerVolumeAction
-                if(event.repeatCount==0)consumedVolumeKeys.remove(key)
-                if(action!=null&&hasWindowFocus()){
-                    consumedVolumeKeys.add(key)
-                    if(event.repeatCount==0)action(if(key==KeyEvent.KEYCODE_VOLUME_DOWN)1 else -1)
-                    return true
-                }
-                if(key in consumedVolumeKeys)return true
+    override fun onKeyDown(keyCode:Int,event:KeyEvent):Boolean {
+        if(keyCode==KeyEvent.KEYCODE_VOLUME_UP||keyCode==KeyEvent.KEYCODE_VOLUME_DOWN){
+            val action=readerVolumeAction
+            if(event.repeatCount==0)consumedVolumeKeys.remove(keyCode)
+            if(action!=null&&hasWindowFocus()){
+                consumedVolumeKeys.add(keyCode)
+                if(event.repeatCount==0)action(if(keyCode==KeyEvent.KEYCODE_VOLUME_DOWN)1 else -1)
+                return true
             }
+            if(keyCode in consumedVolumeKeys)return true
         }
-        return super.dispatchKeyEvent(event)
+        return super.onKeyDown(keyCode,event)
     }
-
+    override fun onKeyUp(keyCode:Int,event:KeyEvent):Boolean {
+        if(consumedVolumeKeys.remove(keyCode))return true
+        return super.onKeyUp(keyCode,event)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Protect credential restoration before the first frame.
