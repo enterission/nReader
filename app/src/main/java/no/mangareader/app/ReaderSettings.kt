@@ -241,7 +241,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
         CompactBackHeader(expanded?:"Settings",{goBack()},enabled=!syncBusy&&!backupBusy)
         if(expanded!=null)HorizontalDivider(color=LINE)
     }}){p->
-        BoxWithConstraints(Modifier.padding(p).fillMaxSize()){
+        Box(Modifier.padding(p).fillMaxSize()){
         Column(Modifier.fillMaxSize().verticalScroll(settingsScroll)
             .padding(horizontal=if(expanded==null)10.dp else 18.dp)
             .padding(top=if(expanded==null)6.dp else 22.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
