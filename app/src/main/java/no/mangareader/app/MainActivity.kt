@@ -399,8 +399,9 @@ class MainActivity : FragmentActivity() {
                         autoFocus=focusTagSearch,onAutoFocusConsumed={focusTagSearch=false})
                     if(!builder&&!showTagList&&!localSaved){
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal=10.dp)){
-                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=maxHeight),verticalArrangement=Arrangement.Center){
-                                TagOverviewMenus((favoriteTags-blockedTags).size,blockedTags.size,maxHeight,
+                            val landingHeight=maxHeight
+                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=landingHeight),verticalArrangement=Arrangement.Center){
+                                TagOverviewMenus((favoriteTags-blockedTags).size,blockedTags.size,landingHeight,
                             {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},{openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)},{destination=Destination.LATEST})
                             }
                         }

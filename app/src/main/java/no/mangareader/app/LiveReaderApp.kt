@@ -1164,8 +1164,9 @@ private data class DetailSearchReturn(
                     },autoFocus=focusTagSearch,onAutoFocusConsumed={focusTagSearch=false})
                     if(!builder&&!showTagList&&!localSaved){
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal=10.dp)){
-                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=maxHeight),verticalArrangement=Arrangement.Center){
-                                TagOverviewMenus(availableFavorites.count{it.type !in setOf("artist","group")},blockedTags.size,maxHeight,
+                            val landingHeight=maxHeight
+                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=landingHeight),verticalArrangement=Arrangement.Center){
+                                TagOverviewMenus(availableFavorites.count{it.type !in setOf("artist","group")},blockedTags.size,landingHeight,
                             {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},{openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)},{activate(Destination.LATEST)})
                             }
                         }
