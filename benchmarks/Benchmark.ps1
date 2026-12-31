@@ -123,7 +123,7 @@ for ($i=1; $i -le $Iterations; $i++) {
     $time = Get-LaunchTime $launch 'COLD'
     if ($null -ne $time) { $cold += $time }
     Wait-Settle
-    if (!(Test-Foreground)) { $notes.Add("Iteration $i: app not foreground after launch."); continue }
+    if (!(Test-Foreground)) { $notes.Add("Iteration ${i}: app not foreground after launch."); continue }
     $pidBefore = Get-Pid
     $mem = Invoke-Adb @('shell','dumpsys','meminfo',$package) -Optional
     $pss = Get-NumberCapture $mem '(?m)^\s*TOTAL PSS:\s*(\d+)'
