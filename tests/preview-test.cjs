@@ -132,7 +132,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.38"));
+assert($("#app").innerHTML.includes("Installed version · v0.39"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -494,4 +494,16 @@ state.settingsSection="Data & storage";assert(settingsMarkup().includes("storage
 state.settingsOpen=false;state.settingsSection="";state.tab="Search";state.personal=true;render();assert(!personalRefreshMarkup());assert(searchTop().includes("filter-trigger"));
 state.tab="Home";state.personal=false;assert(!personalRefreshMarkup());state.personal=true;assert(personalRefreshMarkup().includes('aria-label="Refresh"'));
 console.log("PASS: v0.38 merged settings, floating refresh and unchanged search actions");
+
+// v0.39: Design B is scoped to the catalogue header; existing actions remain.
+for(const tab of ["Home","Latest"]){
+    state.tab=tab;state.personal=false;
+    const markup=header("nReader");
+    assert(markup.includes('class="header-actions boxed-actions"'));
+    for(const action of ["data-gallery-cycle","data-search-focus","data-settings"])assert.equal((markup.match(new RegExp(action,"g"))||[]).length,1);
+}
+for(const tab of ["Tags","Favorites","History"]){state.tab=tab;assert(!header(tab).includes("boxed-actions"));}
+state.tab="Home";assert(!header("Details",true).includes("boxed-actions"));
+console.log("PASS: v0.39 shared catalogue header actions with scoped Design B");
+
 `,ctx)

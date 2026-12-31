@@ -1,14 +1,20 @@
-# nReader — v0.38
+# nReader — v0.39
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Public browsing requires no saved personal API key when the provider permits it. Connect a key to opt into account favorite synchronization.
 
-## Current version — v0.38 (private release candidate)
+## Current version — v0.39 (private release candidate)
+
+The approved Design B makes Gallery layout, Search and Settings share a subdued Velvet Noir background and border in the Home/For you and Latest releases headers. The existing pink gallery icon, button positions, dimensions and touch targets are retained. The Search field, Filters and floating Refresh retain their v0.38 Soft Rose style.
+
+VersionCode **42**. See [RELEASE-v0.39.md](RELEASE-v0.39.md). Signed releases always use the normal unshrunk build after the v0.38 benchmark comparison; R8 remains available only as an optional unsigned test. No signing, application ID, permission, dependency, data schema or cache changes. Do not publish or enable update discovery until device checks and explicit release approval.
+
+## v0.38 (historical)
 
 Settings now groups reading activity and the personal counter under Statistics, and downloads, disposable cache and backup under Data & storage. Hidden manga remains separate. Home's For you tab retains its language and recommendation state; its Refresh action floats above navigation, with room for the last gallery row. Soft Rose accents unify the boxed gallery cycle, main Search field and Filters button.
 
 The original Soft Pulse startup animation and lock screen are unchanged. The image pipeline has a heap-aware strong-cache budget, bounded concurrent decodes, measured-size cover requests, and transient zoom variants. The offline index is built on demand, validates existing files and stores only list metadata; full page URLs/ratios are reconstructed for the opened download. No files, preference formats, signing keys or disk-cache limits change.
 
-VersionCode **41**. See [RELEASE-v0.38.md](RELEASE-v0.38.md). The standard signed workflow remains unshrunk; an optional `r8_candidate` input uses the same isolated signing gate and produces a separately named signed artifact. Run the ordinary release first, then compare the candidate with identical device and settings. Do not publish or enable update discovery until device checks pass. The offline preview's `?startup=1` still demonstrates Soft Pulse.
+VersionCode **41**. See [RELEASE-v0.38.md](RELEASE-v0.38.md) for historical release and benchmark preparation. The optional signed R8 candidate was discontinued in v0.39. The offline preview's `?startup=1` still demonstrates Soft Pulse.
 
 ## v0.36 (historical)
 

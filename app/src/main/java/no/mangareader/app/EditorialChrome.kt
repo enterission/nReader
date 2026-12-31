@@ -53,9 +53,18 @@ internal val INK = Color(0xFFF1EDF4)
 internal val SOFT_ROSE_BG = Color(0xFF35222F)
 internal val SOFT_ROSE_BORDER = Color(0xFF694356)
 internal val SOFT_ROSE_INK = Color(0xFFE39ABB)
+private val HEADER_ACTION_BG = Color(0xFF211A26)
+private val HEADER_ACTION_INK = Color(0xFFBAAABE)
+
+/** Shared compact header surface; the surrounding IconButton retains its 44dp hit target. */
+internal fun Modifier.headerActionSurface(): Modifier {
+    val shape = RoundedCornerShape(8.dp)
+    return size(34.dp, 30.dp).clip(shape).background(HEADER_ACTION_BG).border(1.dp, LINE, shape)
+}
 
 @Composable internal fun EditorialHeader(destination:Destination,subtitle:String,onSearch:()->Unit,onCloseSearch:()->Unit,onSettings:()->Unit,builderOpen:Boolean=false,onBuilderBack:()->Unit={},tagBrowserOpen:Boolean=false,onTagBrowserBack:()->Unit={},tagBrowserTitle:String="Browse tags",onLatestBack:()->Unit={}) {
     if(destination==Destination.SEARCH)return
+    val boxedActions=destination==Destination.HOME||destination==Destination.LATEST
     Surface(color=BG,modifier=Modifier.fillMaxWidth()) {
         Row(Modifier.statusBarsPadding().height(48.dp).padding(start=10.dp,end=5.dp),verticalAlignment=Alignment.CenterVertically) {
             if(tagBrowserOpen&&!builderOpen&&destination==Destination.TAGS)
@@ -75,11 +84,19 @@ internal val SOFT_ROSE_INK = Color(0xFFE39ABB)
                 }
             } else Text(if(builderOpen)"Advanced search" else if(tagBrowserOpen&&destination==Destination.TAGS)tagBrowserTitle else destination.label,
                 color=INK,fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=(-0.4).sp,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(destination==Destination.HOME||destination==Destination.LATEST)GalleryCycleButton(boxed=true)
+            if(boxedActions)GalleryCycleButton(boxed=true)
             if(builderOpen)IconButton(onClick=onBuilderBack){Icon(Icons.Outlined.Close,"Cancel tag selection",tint=INK,modifier=Modifier.size(22.dp))}
-            else if(destination!=Destination.SEARCH)IconButton(onClick=onSearch,modifier=if(destination==Destination.HOME||destination==Destination.LATEST)Modifier.size(44.dp)else Modifier){Icon(Icons.Outlined.Search,"Search",tint=if(destination==Destination.HOME)ACCENT else INK,modifier=Modifier.size(22.dp))}
+            else if(destination!=Destination.SEARCH)IconButton(onClick=onSearch,modifier=if(boxedActions)Modifier.size(44.dp)else Modifier){
+                Box(if(boxedActions)Modifier.headerActionSurface()else Modifier,contentAlignment=Alignment.Center){
+                    Icon(Icons.Outlined.Search,"Search",tint=if(boxedActions)HEADER_ACTION_INK else INK,modifier=Modifier.size(22.dp))
+                }
+            }
             else IconButton(onClick=onCloseSearch){Icon(Icons.Outlined.Close,"Close search",tint=INK,modifier=Modifier.size(22.dp))}
-            if(!builderOpen)IconButton(onClick=onSettings,modifier=if(destination==Destination.HOME||destination==Destination.LATEST)Modifier.size(44.dp)else Modifier){Icon(Icons.Outlined.Settings,"Settings",tint=MUTED,modifier=Modifier.size(21.dp))}
+            if(!builderOpen)IconButton(onClick=onSettings,modifier=if(boxedActions)Modifier.size(44.dp)else Modifier){
+                Box(if(boxedActions)Modifier.headerActionSurface()else Modifier,contentAlignment=Alignment.Center){
+                    Icon(Icons.Outlined.Settings,"Settings",tint=if(boxedActions)HEADER_ACTION_INK else MUTED,modifier=Modifier.size(21.dp))
+                }
+            }
         }
     }
 }

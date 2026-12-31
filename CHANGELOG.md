@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.39 — Consistent header & release preparation
+
+- Design B: matching subdued Velvet Noir surfaces for Gallery layout, Search and Settings in the Home/For you and Latest releases header. Existing icon sizes, positions, hit targets, gallery cycle and navigation remain.
+- Keep Soft Rose in the actual Search field and Filters, and retain the floating Refresh and Soft Pulse startup unchanged.
+- Signed release builds always use the normal unshrunk configuration; retain optional unsigned R8 experiments only. VersionCode 42. No public release or update configuration change.
+
 ## v0.38 — Release candidate, Soft Rose & memory
 
 - Combine Reading statistics and Fap counter into Statistics; preserve Most fapped and explicit counter reset. Combine Storage & cache and Backup into Data & storage; keep Hidden manga separate.
