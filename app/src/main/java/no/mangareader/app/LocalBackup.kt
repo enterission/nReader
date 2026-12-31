@@ -25,7 +25,8 @@ import org.json.JSONObject
 
 private const val BACKUP_LIMIT=4*1024*1024
 private const val BACKUP_FORMAT="mangareader-local-backup"
-private val appearanceBooleans=setOf("titles","pages","history","rtl","vertical","immersive","awake","auto_hide","auto_updates")
+private val appearanceBooleans=setOf("titles","pages","history","rtl","vertical","immersive","awake","auto_hide","auto_updates","volume_paging","trim_margins","tap_zones")
+private val tapActionKeys=setOf("tap_left","tap_right")
 private val demoSets=setOf("favorites","favorite_tags","blocked_tags")
 private val demoStrings=setOf("favorite_order","history")
 private val liveArrays=setOf("favorites","history","tag_favorites","blocked_tags")
@@ -86,6 +87,7 @@ private fun exportBackup(context:Context):String{
     val settings=JSONObject()
     val reader=pref(context,"reader_settings").all
     appearanceBooleans.forEach{k->(reader[k] as? Boolean)?.let{settings.put(k,it)}}
+    tapActionKeys.forEach{k->(reader[k] as? String)?.let{settings.put(k,TapAction.parse(it).name)}}
     settings.put("columns",(reader["columns"] as? Int ?: 2).coerceIn(1,4))
     val demo=JSONObject()
     val library=pref(context,"reader_library").all
@@ -131,6 +133,7 @@ private fun restoreBackup(context:Context,text:String){
     // Validate all values before touching any prefs. Ignore unknown fields, never
     // read or modify credential, app-lock, token or arbitrary preference namespaces.
     val booleans=appearanceBooleans.filter{settings.has(it)}.associateWith{k->val v=settings.get(k);require(v is Boolean);v}
+    val actions=tapActionKeys.filter{settings.has(it)}.associateWith{k->val v=settings.getString(k);require(TapAction.entries.any{it.name==v});v}
     val columns=validInt(settings.get("columns"),4);require(columns>=1)
     val incomingExtras=if(root.has("extras")){
         val incoming=root.getJSONObject("extras")
@@ -156,6 +159,7 @@ private fun restoreBackup(context:Context,text:String){
     val cleanLiveFavorites=JSONArray(cleanFavoriteTags(tagRows(safeLive.getValue("tag_favorites")),tagRows(safeLive.getValue("blocked_tags"))){it.getLong("id")}).toString()
     val rp=pref(context,"reader_settings").edit().putInt("columns",columns)
     booleans.forEach{(k,v)->rp.putBoolean(k,v)}
+    actions.forEach{(k,v)->rp.putString(k,v)}
     val demoPrefs=pref(context,"reader_library")
     val de=demoPrefs.edit().putString("favorite_sort",demoSort)
     demoPrefs.all.keys.filter{it.startsWith("page_")}.forEach{de.remove(it)}

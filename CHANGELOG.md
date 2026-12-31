@@ -8,7 +8,11 @@
 - Reset also clears included/excluded tags and advanced search on Apply; cancellation remains transactional.
 - Pulse existing lock signature only during actual cold-start loading, respecting reduced motion.
 - Cache confirmed update notices across restart; opt-in public release repository, left unset for private testing.
-- VersionCode 37; no public release, Obtainium integration, or signing/key changes.
+- Optional volume buttons for previous/next page in the active reader; normal volume elsewhere.
+- Optional conservative white-margin trimming on displayed reader images, including offline and zoom, with originals kept intact.
+- Optional configurable left/right tap zones; center toggles controls, double-tap still zooms.
+- Long-press History: Remove from history with confirmation, clearing the selected reading position only.
+- VersionCode 37; no public release, Obtainium integration, FapWrap, automatic backup or signing/key changes.
 
 ## v0.33 — Performance and maintenance
 

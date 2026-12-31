@@ -705,6 +705,10 @@ private data class DetailSearchReturn(
         else{positions.remove(g.id);prefs.edit().remove("position_"+g.id).apply();history=history.filter{it.id!=g.id}}
         prefs.edit().putString("history",encodeSavedRows(history)).apply()
     }
+    fun removeHistory(g:Gallery){
+        history=history.filter{it.id!=g.id};positions.remove(g.id)
+        prefs.edit().putString("history",encodeSavedRows(history)).remove("position_"+g.id).apply()
+    }
     val favIds=remember(saved){saved.map{it.id}.toSet()}
 
     // Profile identity is local and immutable; retain a session only while its inputs match.
@@ -1199,7 +1203,7 @@ private data class DetailSearchReturn(
                 Destination.HISTORY->GalleryGrid(remember(history,cdn,downloads,blockedTags,extras.hiddenIds){history.mapNotNull{row->
                     val local=localDetail(row.id)
                     if(local!=null)local.gallery.takeUnless{hiddenOffline(it)} else row.withCdn(cdn).takeUnless{hiddenOffline(it)}
-                }},favIds,positions,{showDetail(it)},{favorite(it)},"No reading history yet",onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=historyGrid)
+                }},favIds,positions,{showDetail(it)},{favorite(it)},"No reading history yet",onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=historyGrid,onRemoveHistory={removeHistory(it)})
             }
         }
     }

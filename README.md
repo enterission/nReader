@@ -4,7 +4,7 @@ An independent open-source Android reader prototype, built with Kotlin and Jetpa
 
 ## Current version — v0.34 (private test candidate)
 
-Centered Tags and Appearance menus; 1–4 gallery columns with an adaptive 2×2 selector; common language tabs, consistent navigation and reader direction labels, transactional Advanced search reset, startup logo during actual loading. No new provider, no telemetry, no change to application ID or signing key.
+Centered Tags and Appearance menus; 1–4 gallery columns with an adaptive 2×2 selector; common language tabs, consistent navigation and reader direction labels, transactional Advanced search reset, startup logo during actual loading. Optional volume-button paging, white-margin trimming and configurable side tap zones in Reader settings; confirmed individual removal from History without affecting favorites, bookmarks, collections or downloads. No new provider, no telemetry, no change to application ID or signing key.
 
 VersionCode **37**. See [RELEASE-v0.34.md](RELEASE-v0.34.md) for verification status. The repository stays private. Public GitHub Releases and the live update end-to-end test are deferred. Leave repository variable `NREADER_UPDATE_REPOSITORY` unset for private test builds (including the signed workflow). Only set it to the official public owner/repository when the public release is approved; attach the signed `nReader.apk` to a stable numeric release tag. No access token is required or embedded.
 

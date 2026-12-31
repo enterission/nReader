@@ -431,4 +431,17 @@ state.settingsOpen=true;state.settingsSection="Appearance";render();assert(setti
 click({choice:"columns",value:"1"});assert.equal(settings.columns,1);assert(grid(data).includes('grid one'));
 state.settingsOpen=false;state.tab="Tags";state.builderReturn=null;state.browseAll=false;state.savedTagView=null;state.tagQuery="";render();assert(tagBrowserMarkup().includes("center-tag-overview"));
 console.log("PASS: v0.34 reset/cancel transaction, language order, one-column gallery and centered menus");
+state.tab="History";state.detail=null;state.history=["01","02"];state.positions={"01":7,"02":4};state.favorites=["01"];state.downloads=["01"];state.bookmarks={"01":[3]};state.collections=[{id:"t",name:"Test",ids:["01"]}];state.menu="01";render();
+assert(quickMenu(data[0]).includes("Remove from history"));
+click({removeHistory:"01"});click({confirmCancel:""});assert(state.history.includes("01"));assert.equal(state.positions["01"],7);
+click({removeHistory:"01"});click({confirmAccept:""});assert.deepEqual(state.history,["02"]);assert.equal(state.positions["01"],undefined);assert.equal(state.positions["02"],4);
+assert(state.favorites.includes("01"));assert(state.downloads.includes("01"));assert.deepEqual(state.bookmarks["01"],[3]);assert(state.collections[0].ids.includes("01"));
+state.settingsOpen=true;state.settingsSection="Reader";assert(settingsMarkup().includes("Volume buttons turn pages"));assert(settingsMarkup().includes("Trim white margins"));assert(settingsMarkup().includes("Tap zones"));assert(!settingsMarkup().includes("Left zone"));
+settings.tapZones=true;settings.volumePaging=true;settings.trimMargins=true;assert(settingsMarkup().includes("Left zone"));assert(settingsMarkup().includes("Right zone"));assert(pageMarkup(data[0],0).includes("trimmed-preview"));
+state.vertical=false;state.zoom=false;settings.rtl=false;settings.tapLeft="AUTO";settings.tapRight="AUTO";
+assert.equal(tapAction(.1),"PREVIOUS");assert.equal(tapAction(.9),"NEXT");assert.equal(tapAction(.5),"CONTROLS");
+settings.rtl=true;assert.equal(tapAction(.1),"NEXT");assert.equal(tapAction(.9),"PREVIOUS");settings.tapRight="NONE";assert.equal(tapAction(.9),"NONE");
+state.zoom=true;assert.equal(tapAction(.9),"CONTROLS");state.zoom=false;settings.tapZones=false;assert.equal(tapAction(.1),"CONTROLS");
+console.log("PASS: v0.34 history removal with cancellation, protected saved data, tap zones, trim preview, volume preference");
+
 `,ctx)

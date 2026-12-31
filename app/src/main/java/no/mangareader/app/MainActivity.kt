@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import android.view.WindowManager
+import android.view.KeyEvent
 import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clipToBounds
 import android.graphics.drawable.BitmapDrawable
@@ -102,6 +103,26 @@ internal enum class Destination(val label:String, val icon: ImageVector) {
 }
 
 class MainActivity : FragmentActivity() {
+    internal var readerVolumeAction:((Int)->Unit)?=null
+    private val consumedVolumeKeys=mutableSetOf<Int>()
+    override fun dispatchKeyEvent(event:KeyEvent):Boolean {
+        val key=event.keyCode
+        if(key==KeyEvent.KEYCODE_VOLUME_UP||key==KeyEvent.KEYCODE_VOLUME_DOWN){
+            if(event.action==KeyEvent.ACTION_UP&&consumedVolumeKeys.remove(key))return true
+            if(event.action==KeyEvent.ACTION_DOWN){
+                val action=readerVolumeAction
+                if(event.repeatCount==0)consumedVolumeKeys.remove(key)
+                if(action!=null&&hasWindowFocus()){
+                    consumedVolumeKeys.add(key)
+                    if(event.repeatCount==0)action(if(key==KeyEvent.KEYCODE_VOLUME_DOWN)1 else -1)
+                    return true
+                }
+                if(key in consumedVolumeKeys)return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Protect credential restoration before the first frame.
@@ -258,6 +279,10 @@ class MainActivity : FragmentActivity() {
         if(done){positions[g.id]=g.pages-1;history=listOf(g.id)+history.filter{it!=g.id};prefs.edit().putInt("page_"+g.id,g.pages-1).apply()}
         else{positions.remove(g.id);history=history.filter{it!=g.id};prefs.edit().remove("page_"+g.id).apply()}
         prefs.edit().putString("history",history.joinToString(",")).apply()
+    }
+    fun removeHistory(g:Gallery){
+        history=history.filter{it!=g.id};positions.remove(g.id)
+        prefs.edit().putString("history",history.joinToString(",")).remove("page_"+g.id).apply()
     }
     fun openRead(g:Gallery){openDetail(g);startReading(g)}
     fun savePosition(id: String, page: Int) {
@@ -420,7 +445,7 @@ class MainActivity : FragmentActivity() {
                     FavoriteSortBar(favoriteSort,ordered.size){favoriteSort=it;prefs.edit().putString("favorite_sort",it.name).apply();scope.launch{favoritesGrid.scrollToItem(0)}}
                     GalleryGrid(sortFavorites(ordered,favoriteSort,history),favorites,positions,{openDetail(it)},{toggleFavorite(it)},"No favorites yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=favoritesGrid)}
                 }
-                Destination.HISTORY -> GalleryGrid(history.mapNotNull{ id -> catalog.find{ it.id==id&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags) } },favorites,positions,{openDetail(it)},{ toggleFavorite(it) },"No reading history yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=historyGrid)
+                Destination.HISTORY -> GalleryGrid(history.mapNotNull{ id -> catalog.find{ it.id==id&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags) } },favorites,positions,{openDetail(it)},{ toggleFavorite(it) },"No reading history yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=historyGrid,onRemoveHistory={removeHistory(it)})
             }
         }
     }
@@ -432,7 +457,7 @@ class MainActivity : FragmentActivity() {
     footer: (@Composable ()->Unit)? = null,
     onRead: ((Gallery)->Unit)?=null, onMark: ((Gallery,Boolean)->Unit)?=null,
     onNearEnd:(()->Unit)?=null,gridState:LazyGridState=rememberLazyGridState(),onDeleteDownload:((Gallery)->Unit)?=null,
-    recommendationReason:((Gallery)->String)?=null,onRemoveCollection:((Gallery)->Unit)?=null) {
+    recommendationReason:((Gallery)->String)?=null,onRemoveCollection:((Gallery)->Unit)?=null,onRemoveHistory:((Gallery)->Unit)?=null) {
     val settings=LocalReaderSettings.current
     val extras=LocalLibraryExtras.current
     val visibleGalleries=remember(galleries,extras.hiddenIds){galleries.filterNot{extras.isHidden(it.id)}}
@@ -454,6 +479,7 @@ class MainActivity : FragmentActivity() {
             onRead={if(onRead!=null)onRead(chosen)else onOpen(chosen)},onDetails={onOpen(chosen)},
             onFavorite={onFavorite(chosen)},onMark=onMark?.let{mark->{done:Boolean->mark(chosen,done)}},
             onRemoveCollection=onRemoveCollection?.let{remove->{remove(chosen)}},
+            onRemoveHistory=onRemoveHistory?.let{remove->{remove(chosen)}},
             reason=recommendationReason?.invoke(chosen),onDeleteDownload=onDeleteDownload?.let{remove->{remove(chosen)}})
     }
     LazyVerticalGrid(state=gridState,columns=GridCells.Fixed(settings.columns),modifier=Modifier.fillMaxSize(),
@@ -470,7 +496,7 @@ class MainActivity : FragmentActivity() {
 /** Shared long-press actions for the gallery and the detail cover. Never installed in ReaderScreen. */
 @Composable private fun GalleryActions(g:Gallery,favorite:Boolean,position:Int?,onDismiss:()->Unit,
     onRead:()->Unit,onFavorite:()->Unit,onDetails:(()->Unit)?=null,onMark:((Boolean)->Unit)?=null,
-    onRemoveCollection:(()->Unit)?=null,reason:String?=null,onDeleteDownload:(()->Unit)?=null,onHide:(()->Unit)?=null){
+    onRemoveCollection:(()->Unit)?=null,reason:String?=null,onDeleteDownload:(()->Unit)?=null,onHide:(()->Unit)?=null,onRemoveHistory:(()->Unit)?=null){
     val extras=LocalLibraryExtras.current
     val settings=LocalReaderSettings.current
     var stage by remember(g.id){mutableStateOf("menu")}
@@ -482,6 +508,9 @@ class MainActivity : FragmentActivity() {
         "collection"->AddToCollectionDialog(g,onDismiss)
         "reason"->VelvetConfirmation(onDismissRequest=onDismiss,title={Text("Why was this recommended?")},
             text={Text(reason.orEmpty())},confirmButton={TextButton(onClick=onDismiss){Text("Done")}},dismissButton={})
+        "remove_history"->VelvetConfirmation(onDismissRequest=onDismiss,destructive=true,title={Text("Remove from history?")},
+            text={Text("Reading progress for this manga will be removed. Favorites, bookmarks, collections and downloads are kept.")},
+            confirmButton={ConfirmAction("Remove",{onRemoveHistory?.let{finish(it)}},destructive=true)},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
         "error"->VelvetConfirmation(onDismissRequest=onDismiss,title={Text("Could not hide manga")},
             text={Text("Private hidden manga storage is full or unavailable.")},confirmButton={TextButton(onClick=onDismiss){Text("Close")}},dismissButton={})
         else->AlertDialog(onDismissRequest=onDismiss,title={Text(g.title,maxLines=3,overflow=TextOverflow.Ellipsis)},containerColor=Color(0xFF1B1620),shape=RoundedCornerShape(10.dp),text={
@@ -496,6 +525,7 @@ class MainActivity : FragmentActivity() {
                     VelvetMenuRow("Mark as completed",Icons.Outlined.CheckCircle,{finish{onMark(true)}},VELVET_GREEN)
                     VelvetMenuRow("Mark as unread",Icons.Outlined.Refresh,{finish{onMark(false)}})
                 }
+                if(onRemoveHistory!=null)VelvetMenuRow("Remove from history",Icons.Outlined.DeleteOutline,{stage="remove_history"},EXCLUDE_COLOR)
                 HorizontalDivider(color=LINE)
                 VelvetMenuRow("Hide manga",Icons.Outlined.VisibilityOff,{if(extras.hide(g)){if(onHide!=null)finish(onHide)else onDismiss()}else stage="error"},EXCLUDE_COLOR)
                 if(onDeleteDownload!=null)VelvetMenuRow("Delete download",Icons.Outlined.Delete,{finish(onDeleteDownload)},EXCLUDE_COLOR)
@@ -781,7 +811,7 @@ internal data class EdgeJump(val origin:Int,val target:Int)
     var jumpJob by remember{mutableStateOf<Job?>(null)}
     var jumpSequence by remember{mutableIntStateOf(0)}
     var pendingAnchor by remember{mutableStateOf<Int?>(mode.anchor)}
-    val measuredRatios=remember(g.id){mutableStateMapOf<Int,Float>()}
+    val measuredRatios=remember(g.id,settings.trimMargins){mutableStateMapOf<Int,Float>()}
     DisposableEffect(activity,chrome,immersive){
         val controller=activity?.let{WindowCompat.getInsetsController(it.window,view)}
         if(immersive&&!chrome){
@@ -846,6 +876,25 @@ internal data class EdgeJump(val origin:Int,val target:Int)
         val result=readerTransform(zoom,offset,factor,centroid,pan,w,h,ratio,centered=!vertical)
         zoom=result.scale;offset=result.offset
     }
+    val stepPage by rememberUpdatedState<(Int)->Unit>{delta->
+        if(mediaActive&&!transformActive){
+            val target=readerStep(page,delta,pageCount)
+            if(target!=page){controlActivity++;jump(target)}
+        }
+    }
+    DisposableEffect(activity,mediaActive,settings.volumePaging){
+        val owner=activity as? MainActivity
+        if(mediaActive&&settings.volumePaging)owner?.readerVolumeAction={stepPage(it)}
+        onDispose{owner?.readerVolumeAction=null}
+    }
+    val tapPage by rememberUpdatedState<(Float)->Unit>{fraction->
+        if(mediaActive)when(readerTapAction(fraction,settings.tapZones,zoom>1f,rtl,vertical,settings.tapLeft,settings.tapRight)){
+            TapAction.PREVIOUS->stepPage(-1)
+            TapAction.NEXT->stepPage(1)
+            TapAction.CONTROLS->{chrome=!chrome;controlActivity++}
+            else->Unit
+        }
+    }
     // One recognizer owns taps, pinch and zoomed panning. Intercept a second
     // pointer in the Initial pass before the pager/list can start another scroll.
     val gestures=Modifier.pointerInput(g.id,vertical){
@@ -892,7 +941,8 @@ internal data class EdgeJump(val origin:Int,val target:Int)
                                 }else{
                                     tapJob?.cancel()
                                     lastTapTime=last.uptimeMillis;lastTapPoint=point
-                                    tapJob=scope.launch{delay(290);chrome=!chrome;controlActivity++}
+                                    val fraction=(point.x/size.width.coerceAtLeast(1)).coerceIn(0f,1f)
+                                    tapJob=scope.launch{delay(290);tapPage(fraction)}
                                 }
                             }
                         }
@@ -912,13 +962,13 @@ internal data class EdgeJump(val origin:Int,val target:Int)
             LazyColumn(state=list,modifier=viewport,userScrollEnabled=zoom<=1f&&!transformActive&&pendingAnchor==null,
                 contentPadding=PaddingValues(bottom=trailing),verticalArrangement=Arrangement.spacedBy(if(g.live)0.dp else 5.dp)){
                 items(pageCount){i->
-                    if(g.live)NaturalScrollPage(g,i,measuredRatios[i]?:g.pageRatios.getOrNull(i)?:.70f,highRes=i==page&&zoom>=1.5f){ratio->measuredRatios[i]=ratio}
+                    if(g.live)NaturalScrollPage(g,i,measuredRatios[i]?:g.pageRatios.getOrNull(i)?:.70f,highRes=i==page&&zoom>=1.5f,trim=settings.trimMargins){ratio->measuredRatios[i]=ratio}
                     else SamplePage(g,i,Modifier.fillMaxWidth().aspectRatio(.70f))
                 }
             }
         }else HorizontalPager(state=pager,modifier=viewport,reverseLayout=rtl,userScrollEnabled=zoom<=1f&&!transformActive&&pendingAnchor==null,beyondViewportPageCount=if(zoom>1f||!mediaActive)0 else 1){i->
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
-                if(g.live)DisplayPage(g,i,Modifier.fillMaxSize(),highRes=i==page&&zoom>=1.5f,priority=i==page){ratio->measuredRatios[i]=ratio}
+                if(g.live)DisplayPage(g,i,Modifier.fillMaxSize(),highRes=i==page&&zoom>=1.5f,priority=i==page,trim=settings.trimMargins){ratio->measuredRatios[i]=ratio}
                 else SamplePage(g,i,Modifier.fillMaxWidth().aspectRatio(.70f))
             }
         }
@@ -997,7 +1047,7 @@ internal data class EdgeJump(val origin:Int,val target:Int)
     }
 }
 
-@Composable private fun DisplayPage(g:Gallery,index:Int,modifier:Modifier,highRes:Boolean,priority:Boolean,onRatio:(Float)->Unit) {
+@Composable private fun DisplayPage(g:Gallery,index:Int,modifier:Modifier,highRes:Boolean,priority:Boolean,trim:Boolean,onRatio:(Float)->Unit) {
     val url=g.pageUrls.getOrNull(index)
     val mediaActive=LocalMediaActive.current
     var preloadReady by remember(url){mutableStateOf(false)}
@@ -1005,46 +1055,53 @@ internal data class EdgeJump(val origin:Int,val target:Int)
         if(mediaActive&&!priority&&!preloadReady){delay(120);preloadReady=true}
     }
     var retry by remember(g.id,index,url){mutableIntStateOf(0)}
-    key(retry){
+    key(retry,trim){
     var failed by remember(g.id,index,url){mutableStateOf(false)}
     var loaded by remember(g.id,index,url){mutableStateOf(false)}
     Box(modifier.background(Color.Black),contentAlignment=Alignment.Center) {
-        if(mediaActive&&(priority||preloadReady)&&url!=null)AsyncImage(model=url,contentDescription="Page ${index+1}",contentScale=ContentScale.Fit,
+        if(mediaActive&&(priority||preloadReady)&&url!=null)AsyncImage(model=readerPageModel(url,trim),contentDescription="Page ${index+1}",contentScale=ContentScale.Fit,
             alignment=Alignment.Center,modifier=Modifier.fillMaxSize(),onSuccess={state->
                 val dimensions=state.painter.intrinsicSize
                 if(dimensions!=Size.Unspecified)pageAspectRatio(dimensions.width,dimensions.height)?.let(onRatio)
                 loaded=true;failed=false
             },onError={failed=true})
-        if(mediaActive&&url!=null&&loaded&&!failed&&highRes)ZoomImageOverlay(url,Alignment.Center)
+        if(mediaActive&&url!=null&&loaded&&!failed&&highRes)ZoomImageOverlay(url,Alignment.Center,trim)
         if(url==null||failed)Column(horizontalAlignment=Alignment.CenterHorizontally){Text("Page unavailable",color=MUTED);if(url!=null)TextButton(onClick={retry++}){Text("Retry")}}
         else if(!loaded)CircularProgressIndicator(Modifier.size(26.dp),strokeWidth=2.dp)
     }
     }
 }
-@Composable private fun NaturalScrollPage(g:Gallery,index:Int,ratio:Float,highRes:Boolean,onRatio:(Float)->Unit){
+@Composable private fun NaturalScrollPage(g:Gallery,index:Int,ratio:Float,highRes:Boolean,trim:Boolean,onRatio:(Float)->Unit){
     val url=g.pageUrls.getOrNull(index)
     val mediaActive=LocalMediaActive.current
     var retry by remember(g.id,index,url){mutableIntStateOf(0)}
-    key(retry){
+    key(retry,trim){
     var failed by remember(g.id,index,url){mutableStateOf(false)}
     var loaded by remember(g.id,index,url){mutableStateOf(false)}
     Box(Modifier.fillMaxWidth().aspectRatio(ratio).background(Color.Black),contentAlignment=Alignment.Center){
-        if(mediaActive&&url!=null)AsyncImage(model=url,contentDescription="Page ${index+1}",modifier=Modifier.fillMaxSize(),
+        if(mediaActive&&url!=null)AsyncImage(model=readerPageModel(url,trim),contentDescription="Page ${index+1}",modifier=Modifier.fillMaxSize(),
             contentScale=ContentScale.Fit,alignment=Alignment.TopCenter,
             onSuccess={state->
                 val size=state.painter.intrinsicSize
                 if(size!=Size.Unspecified)pageAspectRatio(size.width,size.height)?.let{if(kotlin.math.abs(it-ratio)>.01f)onRatio(it)}
                 loaded=true;failed=false
             },onError={failed=true})
-        if(mediaActive&&url!=null&&loaded&&!failed&&highRes)ZoomImageOverlay(url)
+        if(mediaActive&&url!=null&&loaded&&!failed&&highRes)ZoomImageOverlay(url,trim=trim)
         if(url==null||failed)Column(horizontalAlignment=Alignment.CenterHorizontally){Text("Page unavailable",color=MUTED);if(url!=null)TextButton(onClick={retry++}){Text("Retry")}}
         else if(!loaded)CircularProgressIndicator(Modifier.size(26.dp),strokeWidth=2.dp)
     }
     }
 }
 
+@Composable private fun readerPageModel(url:String,trim:Boolean):Any {
+    val context=LocalContext.current
+    return remember(context,url,trim){
+        if(trim)ImageRequest.Builder(context).data(url).allowHardware(false).transformations(WhiteMarginTransformation).build() else url
+    }
+}
+
 /** Decode at most one larger image after zoom settles. Keep the original visible, even if upgrade fails. */
-@Composable private fun ZoomImageOverlay(url:String,alignment:Alignment=Alignment.TopCenter){
+@Composable private fun ZoomImageOverlay(url:String,alignment:Alignment=Alignment.TopCenter,trim:Boolean=false){
     val context=LocalContext.current
     var requested by remember(url){mutableStateOf(false)}
     LaunchedEffect(url){delay(220);requested=true}
@@ -1053,14 +1110,14 @@ internal data class EdgeJump(val origin:Int,val target:Int)
         // A strict per-image bound protects memory on high-DPI and unusually tall pages.
         val width=with(density){(maxWidth.toPx()*2f).toInt()}.coerceIn(1,2048)
         val height=with(density){(maxHeight.toPx()*2f).toInt()}.coerceIn(1,2560)
-        val request=remember(context,url,width,height){ImageRequest.Builder(context).data(url).size(width,height).precision(Precision.EXACT).build()}
+        val request=remember(context,url,width,height,trim){ImageRequest.Builder(context).data(url).size(width,height).precision(Precision.EXACT).apply{if(trim){allowHardware(false);transformations(WhiteMarginTransformation)}}.build()}
         var ready by remember(request){mutableStateOf(false)}
         AsyncImage(model=request,contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit,alignment=alignment,alpha=if(ready)1f else 0f,onSuccess={ready=true},onError={ready=false})
     }
 }
 
 @Composable private fun SamplePage(g:Gallery,index:Int,modifier:Modifier) {
-    Column(modifier.background(Color(0xFFF1EEE9)).padding(24.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    Column(modifier.background(Color(0xFFF1EEE9)).padding(if(LocalReaderSettings.current.trimMargins)8.dp else 24.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text(g.title.uppercase(),fontSize=12.sp,color=Color(0xFF34343B),fontWeight=FontWeight.Bold)
         Canvas(Modifier.weight(1f).fillMaxWidth()) {
             val ink=Color(0xFF34343B)

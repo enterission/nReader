@@ -64,6 +64,11 @@ internal class ReaderSettings(context:Context) {
     var immersive by mutableStateOf(prefs.getBoolean("immersive",true))
     var awake by mutableStateOf(prefs.getBoolean("awake",true))
     var autoHide by mutableStateOf(prefs.getBoolean("auto_hide",true))
+    var volumePaging by mutableStateOf(prefs.getBoolean("volume_paging",false))
+    var trimMargins by mutableStateOf(prefs.getBoolean("trim_margins",false))
+    var tapZones by mutableStateOf(prefs.getBoolean("tap_zones",false))
+    var tapLeft by mutableStateOf(TapAction.parse(prefs.getString("tap_left",null)))
+    var tapRight by mutableStateOf(TapAction.parse(prefs.getString("tap_right",null)))
     var autoUpdates by mutableStateOf(prefs.getBoolean("auto_updates",true))
     var showCounter by mutableStateOf(prefs.getBoolean("show_counter",true))
     // New installs only: opt in by default if the exact Android authentication
@@ -75,7 +80,7 @@ internal class ReaderSettings(context:Context) {
     var lockDelay by mutableIntStateOf(validLockDelay(prefs.getInt("lock_delay",5)))
     fun save(){prefs.edit().putInt("columns",columns).putBoolean("titles",showTitles).putBoolean("pages",showPages)
         .putBoolean("history",saveHistory).putBoolean("rtl",rtl).putBoolean("vertical",vertical).putBoolean("immersive",immersive)
-        .putBoolean("awake",awake).putBoolean("auto_hide",autoHide).remove("protect").putBoolean("lock",deviceLock).putInt("lock_delay",lockDelay).putBoolean("auto_updates",autoUpdates).putBoolean("show_counter",showCounter).apply()}
+        .putBoolean("awake",awake).putBoolean("auto_hide",autoHide).remove("protect").putBoolean("lock",deviceLock).putInt("lock_delay",lockDelay).putBoolean("auto_updates",autoUpdates).putBoolean("show_counter",showCounter).putBoolean("volume_paging",volumePaging).putBoolean("trim_margins",trimMargins).putBoolean("tap_zones",tapZones).putString("tap_left",tapLeft.name).putString("tap_right",tapRight.name).apply()}
 }
 internal val LocalReaderSettings=staticCompositionLocalOf<ReaderSettings>{error("ReaderSettings missing")}
 private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -248,6 +253,15 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 VelvetSwitch("Start with controls hidden",settings.immersive){settings.immersive=it;settings.save()}
                 VelvetSwitch("Keep screen awake",settings.awake){settings.awake=it;settings.save()}
                 VelvetSwitch("Auto-hide reading controls",settings.autoHide){settings.autoHide=it;settings.save()}
+                VelvetSwitch("Volume buttons turn pages",settings.volumePaging){settings.volumePaging=it;settings.save()}
+                if(settings.volumePaging)Text("Volume up: previous page. Volume down: next page. Only while reading.",fontSize=12.sp,color=MUTED)
+                VelvetSwitch("Trim white margins",settings.trimMargins){settings.trimMargins=it;settings.save()}
+                VelvetSwitch("Tap zones",settings.tapZones){settings.tapZones=it;settings.save()}
+                if(settings.tapZones){
+                    TapZoneChoice("Left zone",settings.tapLeft){settings.tapLeft=it;settings.save()}
+                    TapZoneChoice("Right zone",settings.tapRight){settings.tapRight=it;settings.save()}
+                    Text("Center: show or hide controls. Double-tap still zooms.",fontSize=12.sp,color=MUTED)
+                }
                 HorizontalDivider(color=LINE)
                 SettingsSectionLabel("Default reading mode")
                 ReaderModeChoices(listOf("Swipe","Scroll"),listOf(Icons.Outlined.Swipe,Icons.Outlined.ViewDay),if(settings.vertical)1 else 0){settings.vertical=it==1;settings.save()}
@@ -455,6 +469,16 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 drawCircle(brush=Brush.radialGradient(0f to Color(0xFF9B466D).copy(alpha=a),.38f to Color(0xFF843656).copy(alpha=a*.78f),.78f to Color(0xFF6C294B).copy(alpha=a*.22f),1f to Color.Transparent,center=center,radius=this.size.minDimension*.50f))
             }
             Image(androidx.compose.ui.res.painterResource(R.drawable.nreader_lock_signature),"nReader",modifier=Modifier.size(size*.81f))
+        }
+    }
+}
+
+@Composable private fun TapZoneChoice(label:String,value:TapAction,onChange:(TapAction)->Unit){
+    var open by remember{mutableStateOf(false)}
+    Box(Modifier.fillMaxWidth()){
+        SettingsAction("$label: ${value.label}",{open=true},Modifier.fillMaxWidth(),Icons.Outlined.TouchApp)
+        DropdownMenu(expanded=open,onDismissRequest={open=false}){
+            TapAction.entries.forEach{action->DropdownMenuItem(text={Text(action.label,color=if(action==value)ACCENT else INK)},onClick={open=false;onChange(action)})}
         }
     }
 }

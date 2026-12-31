@@ -7,7 +7,10 @@
 - Reset is a draft: Apply commits filter and both tag resets; close without Apply discards draft. Opening the builder uses cleared draft but Back restores the previous selection; Random uses draft filters without changing the underlying search.
 - Startup animation fills real startup loading only, no minimum splash timer. The offline preview can replay the illustration with ?startup=1; the preview animation is not a timing benchmark.
 - The signed workflow still creates private artifacts with the same APK name/signature policy. Set NREADER_UPDATE_REPOSITORY only when public releases are approved; no release publication or visibility change in this candidate. Public preflight/history audit and end-to-end update remain deferred.
-- No postponed features included.
+- Additional approved scope: volume buttons (up previous/down next, one page per press), optional margin trimming and configurable side tap zones, all off by default. Center always toggles controls; default side mapping follows reading direction.
+- Remove from history clears the selected history entry and reading progress after confirmation; favorites, collections, bookmarks and downloads remain intact.
+- White margin trimming is a local Coil transformation, conservative full-line near-white edge detection with a small retained buffer, bounded to images up to 12 MP and borders below 20% per side. No original file changes. Preview uses reduced placeholder padding; actual image crop requires native testing.
+- Manual backup includes new reader preferences; old backups retain options they do not contain. No automatic backup or FapWrap.
 
 ## Verification
 - Offline preview regression suite, mocked PC UI suite and dependency scanner unit tests: run locally.
