@@ -18,8 +18,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -47,7 +45,8 @@ internal class OfflineDownloads(context:Context) {
     suspend fun scan():List<OfflineEntry> = withContext(Dispatchers.IO){
         if(!root.isDirectory&&!root.mkdirs()&&!root.isDirectory)throw OfflineFailure("Private download storage is unavailable.")
         // Scan only completed directories; interrupted stages are handled by explicit cleanup.
-        entries()
+        val owner=currentCoroutineContext()
+        entries{owner.ensureActive()}
     }
 
     /** Inspect only known app-private directory formats. Never traverse arbitrary paths or delete a completed gallery. */
@@ -144,10 +143,21 @@ internal class OfflineDownloads(context:Context) {
         return verified
     }
 
-    private fun entries():List<OfflineEntry> = root.listFiles().orEmpty().mapNotNull{
-        if(offlineId("net:"+it.name)==null||!it.isDirectory||it.canonicalFile.parentFile!=root.canonicalFile)null
-        else runCatching{read(it)}.getOrNull()
+    private fun completedDirectory(dir:File):Boolean=offlineId("net:"+dir.name)!=null&&dir.isDirectory&&
+        dir.canonicalFile.parentFile==root.canonicalFile&&dir.canonicalFile.name==dir.name
+    private fun entries(checkActive:()->Unit):List<OfflineEntry> = root.listFiles().orEmpty().mapNotNull{
+        checkActive()
+        if(!completedDirectory(it))null
+        else try{read(it,checkActive=checkActive)}catch(e:CancellationException){throw e}catch(_:Exception){null}
     }.sortedByDescending{it.completedAt}
+
+    /** Validate a selected completed title independently of a potentially large full scan. */
+    suspend fun findCompleted(id:String):OfflineEntry?=withContext(Dispatchers.IO){
+        val owner=currentCoroutineContext()
+        val dir=directory(id)
+        if(!completedDirectory(dir))null
+        else try{read(dir,id){owner.ensureActive()}}catch(e:CancellationException){throw e}catch(_:Exception){null}
+    }
 
     suspend fun remove(id:String) = gate.withLock{
         withContext(Dispatchers.IO){
@@ -221,7 +231,7 @@ internal class OfflineDownloads(context:Context) {
         }
     }
 
-    private fun read(dir:File,expectedId:String="net:"+dir.name):OfflineEntry{
+    private fun read(dir:File,expectedId:String="net:"+dir.name,checkActive:()->Unit={}):OfflineEntry{
         val manifest=File(dir,"manifest.json")
         require(manifest.isFile&&manifest.length() in 1..OFFLINE_MANIFEST_LIMIT)
         val obj=JSONObject(manifest.readText(Charsets.UTF_8))
@@ -242,11 +252,13 @@ internal class OfflineDownloads(context:Context) {
         var bytes=0L
         val urls=ArrayList<String>(pageArray.length())
         val ratios=ArrayList<Float?>(pageArray.length())
+        val canonicalDir=dir.canonicalFile
         for(i in 0 until pageArray.length()){
+            checkActive()
             val file=File(dir,offlinePageName(i))
             val row=pageArray.getJSONObject(i)
             val length=row.getLong("bytes")
-            require(file.isFile&&file.canonicalFile.parentFile==dir.canonicalFile&&length in 1..MAX_MEDIA_BYTES&&file.length()==length)
+            require(file.isFile&&file.canonicalFile.parentFile==canonicalDir&&length in 1..MAX_MEDIA_BYTES&&file.length()==length)
             bytes+=length
             require(bytes<=OFFLINE_GALLERY_LIMIT)
             val ratio=row.getDouble("ratio").toFloat()
@@ -273,12 +285,7 @@ internal class OfflineDownloads(context:Context) {
                 try{
                     response.use{
                         if(it.code==429||it.code==503){
-                            val value=it.header("Retry-After")
-                            val seconds=value?.toLongOrNull()?.coerceAtLeast(0)
-                                ?:runCatching{(ZonedDateTime.parse(value.orEmpty(),DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()-System.currentTimeMillis()).coerceAtLeast(0)/1000}.getOrDefault(60L)
-                            val now=SystemClock.elapsedRealtime()
-                            val wait=seconds.coerceAtLeast(30).coerceAtMost((Long.MAX_VALUE-now)/1000)
-                            retryAt=now+wait*1000
+                            retryAt=maxOf(retryAt,retryDeadline(it.header("Retry-After"),SystemClock.elapsedRealtime(),System.currentTimeMillis()))
                             throw OfflineFailure("The image server requested a wait. Try again later.")
                         }
                         if(!it.isSuccessful)throw OfflineFailure("The image server refused the download. Retry when permitted.")

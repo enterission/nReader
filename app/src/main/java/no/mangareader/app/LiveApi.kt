@@ -93,6 +93,8 @@ class LiveApi(private val key: String? = null, contact: String = "") {
             .callTimeout(40,TimeUnit.SECONDS).build()
     }
     private val guestMutex=Mutex()
+    private val anonymousSearch= RequestWindow(10)
+    private val authenticatedSearch= RequestWindow(20)
     private var lastGuestRequest:Long?=null
     private val cdnMutex=Mutex()
     private var cdn: ApiCdn? = null
@@ -100,17 +102,26 @@ class LiveApi(private val key: String? = null, contact: String = "") {
     private data class TagKey(val query:String,val sort:TagSort,val page:Int)
     private val catalogCache=SessionCache<BrowseKey,ApiPage>(16,45_000L)
     private val detailCache=SessionCache<String,ApiDetail>(6,120_000L)
-    private val relatedCache=SessionCache<String,List<Gallery>>(20,Long.MAX_VALUE)
+    private val relatedCache=SessionCache<String,List<Gallery>>(20,10*60_000L)
     private val relatedMutex=Mutex()
     private val tagCache=SessionCache<TagKey,ApiTagPage>(12,120_000L)
     private val languageCache=SessionCache<Unit,Map<Long,String>>(1,15*60_000L)
     private val languageMutex=Mutex()
     private var languageRetryAfter=0L
     private suspend fun request(path: String, params: Map<String,String> = emptyMap(), body: JSONObject? = null, auth: Boolean = true, method:String = if(body!=null) "POST" else "GET"): String {
-        if(hasApiKey)return performRequest(path,params,body,auth,method)
+        val authenticated=hasApiKey&&auth
+        fun reserveSearch(){
+            if(path=="/api/v2/search"){
+                val wait=(if(authenticated)authenticatedSearch else anonymousSearch).reserve(SystemClock.elapsedRealtime())
+                if(wait>0)throw ApiException("Search request limit reached. Wait before trying again.")
+            }
+        }
+        if(authenticated){reserveSearch();return performRequest(path,params,body,auth,method)}
         return guestMutex.withLock {
             if(SystemClock.elapsedRealtime()<backoff.get())throw ApiException("Rate limit reached. Wait before trying again.")
             lastGuestRequest?.let{delay((2000L-(SystemClock.elapsedRealtime()-it)).coerceAtLeast(0))}
+            if(SystemClock.elapsedRealtime()<backoff.get())throw ApiException("Rate limit reached. Wait before trying again.")
+            reserveSearch()
             lastGuestRequest=SystemClock.elapsedRealtime()
             performRequest(path,params,body,auth,method)
         }
@@ -139,8 +150,8 @@ class LiveApi(private val key: String? = null, contact: String = "") {
                         response.use { reply->
                             val status=reply.code
                             if(status==429){
-                                val wait=(reply.header("Retry-After")?.toLongOrNull()?:60).coerceIn(30,3600)
-                                backoff.set(SystemClock.elapsedRealtime()+wait*1000)
+                                val until=retryDeadline(reply.header("Retry-After"),SystemClock.elapsedRealtime(),System.currentTimeMillis())
+                                backoff.updateAndGet{maxOf(it,until)}
                                 throw ApiException("Rate limit reached. Wait before retrying.")
                             }
                             if(status==401||status==403)throw ApiException(if(hasApiKey&&auth)"API denied access. Check the key and account permissions." else "Public API access denied. You can connect your own API key in Settings if required.")
@@ -191,8 +202,15 @@ class LiveApi(private val key: String? = null, contact: String = "") {
         val titles=result.getJSONObject("title")
         val pageArray=result.optJSONArray("pages")?:throw ApiException("Gallery pages are missing.")
         if(pageArray.length() !in 1..10000)throw ApiException("Invalid gallery page count.")
-        val pageRows=objects(pageArray).sortedBy{it.optInt("number")}
-        if(pageRows.all{it.has("number")}&&pageRows.map{it.optInt("number")}.distinct().size!=pageRows.size)throw ApiException("Duplicate gallery page metadata.")
+        val rawRows=objects(pageArray)
+        val numbered=rawRows.count{it.has("number")&&!it.isNull("number")}
+        if(numbered!=0&&numbered!=rawRows.size)throw ApiException("Incomplete gallery page numbering.")
+        val pageRows=if(numbered==0)rawRows else rawRows.sortedBy{it.optInt("number",-1)}
+        if(numbered>0){
+            val numbers=pageRows.map{it.optInt("number",-1)}
+            val first=numbers.first()
+            if(first !in 0..1||numbers.withIndex().any{(i,n)->n!=first+i})throw ApiException("Invalid gallery page numbering.")
+        }
         val pages=pageRows.map{provider.url(it.optString("path"),false)}
         val ratios=pageRows.map{
             // These are optional size hints only. Missing/invalid values are harmless;
@@ -201,7 +219,7 @@ class LiveApi(private val key: String? = null, contact: String = "") {
         }
         val gallery=Gallery(id="net:"+result.getLong("id"),title=titles.optString("english").ifBlank{titles.optString("pretty","Untitled")}.filterNot{it.isISOControl()}.take(2048).ifBlank{"Untitled"},
             artist=tags.filter{it.type=="artist"}.joinToString(", "){it.name},group=tags.filter{it.type=="group"}.joinToString(", "){it.name},tags=tags.map{it.name},
-            pages=result.optInt("num_pages"),added=0,today=0,weekly=0,monthly=0,allTime=0,palette=0,
+            pages=pageRows.size,added=0,today=0,weekly=0,monthly=0,allTime=0,palette=0,
             thumbnailUrl=provider.url(result.getJSONObject("thumbnail").getString("path"),true),
             thumbnailPath=result.getJSONObject("thumbnail").getString("path"),
             coverUrl=result.optJSONObject("cover")?.optString("path")?.let{provider.url(it,false)} ?: provider.url(result.getJSONObject("thumbnail").getString("path"),true),pageUrls=pages,pageRatios=ratios,live=true,tagIds=tags.map{it.id}.toSet(),language=tags.filter{it.type=="language"}.joinToString(", "){it.name})
@@ -292,11 +310,12 @@ class LiveApi(private val key: String? = null, contact: String = "") {
         currentCoroutineContext().ensureActive()
         return languageCache.put(Unit,result.toMap())
     }
-    internal fun cachedTags(query:String,sort:TagSort,page:Int=1):ApiTagPage?=tagCache.get(TagKey(query,sort,page))
+    private fun tagKey(query:String,sort:TagSort,page:Int)=if(query.isNotBlank())TagKey(query.take(100),TagSort.POPULAR,1)else TagKey("",sort,page)
+    internal fun cachedTags(query:String,sort:TagSort,page:Int=1):ApiTagPage?=tagCache.get(tagKey(query,sort,page))
     suspend fun tags(query:String,sort:TagSort=TagSort.POPULAR,page:Int=1):ApiTagPage =
-        tagCache.get(TagKey(query,sort,page)) ?: tagMutex.withLock{withContext(Dispatchers.Default){tagsInternal(query,sort,page)}}
+        tagCache.get(tagKey(query,sort,page)) ?: tagMutex.withLock{withContext(Dispatchers.Default){tagsInternal(query,sort,page)}}
     private suspend fun tagsInternal(query:String,sort:TagSort,page:Int):ApiTagPage {
-        val cacheKey=TagKey(query,sort,page)
+        val cacheKey=tagKey(query,sort,page)
         tagCache.get(cacheKey)?.let{return it}
         // OpenAPI v2: list by type is paginated and accepts name/popular; autocomplete is prefix-only, max 50.
         if(query.isNotBlank()){

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.32 — Maintenance and refinement
+
+- Separate Artists and Groups buttons under Favorites; no extra bottom-navigation tabs.
+- Shared detail-cover long press, collection rename/delete long press, horizontal reader direction control.
+- Shared pending-only shimmer, retained Home state, optimized local download lookup and incremental index updates.
+- Cached tag-prefix requests, conservative rolling search limits, HTTP-date Retry-After, bounded recommendation and pagination work.
+- Background initial library parsing and merge work, indexed bookmarks, guarded malformed registers and backup recovery on failed commits.
+- Keep release signing, application ID, private storage and existing settings/backup formats. No color filter or new provider.
+- VersionCode 35. Device and native build verification still required.
+
 ## v0.31 — More personal, same compact reader
 
 - Shared compact Home/For you language control; preserve matching Home rows and scroll over quick lock/resume, refresh existing loaded catalog after longer absence.

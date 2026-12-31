@@ -37,10 +37,10 @@ internal data class BookmarkedGallery(val id:String,val title:String,val thumbna
 }
 internal data class ExtrasData(val hidden:List<HiddenGallery> = emptyList(),val bookmarks:List<BookmarkedGallery> = emptyList(),val collections:List<MangaCollection> = emptyList())
 internal fun extrasValidId(id:String)=offlineId(id)!=null||id.matches(Regex("[A-Za-z0-9_-]{1,40}"))
+internal fun galleryIdentityAllowed(id:String,live:Boolean,tagIds:Set<Long>,hidden:Set<String>,blockedIds:Set<Long>):Boolean =
+    id !in hidden && tagIds.none{it in blockedIds} && (!live||blockedIds.isEmpty()||tagIds.isNotEmpty())
 internal fun galleryAllowed(g:Gallery,hidden:Set<String>,blockedIds:Set<Long> = emptySet(),blockedNames:Set<String> = emptySet()):Boolean =
-    g.id !in hidden && g.tagIds.none{it in blockedIds} &&
-        (!g.live||blockedIds.isEmpty()||g.tagIds.isNotEmpty()) &&
-        g.tags.none{tag->blockedNames.any{it.equals(tag,true)}}
+    galleryIdentityAllowed(g.id,g.live,g.tagIds,hidden,blockedIds)&&g.tags.none{tag->blockedNames.any{it.equals(tag,true)}}
 internal fun readingSummary(rows:List<Gallery>,positions:Map<String,Int>):Pair<Int,Int>{
     val known=rows.distinctBy{it.id}.filter{it.pages>0&&positions.containsKey(it.id)}
     return known.size to known.count{it.completed(positions)}
@@ -82,15 +82,24 @@ internal fun parseExtras(raw:JSONObject):ExtrasData{
 /** One private register, reused by all screens. Never used for account sync or media URLs. */
 internal class LibraryExtras(context:Context){
     private val prefs=context.applicationContext.getSharedPreferences(EXTRAS_PREF,Context.MODE_PRIVATE)
-    var data by mutableStateOf(runCatching{parseExtras(JSONObject(prefs.getString(EXTRAS_KEY,extrasJson(ExtrasData()).toString())!!))}.getOrDefault(ExtrasData()))
+    private val initial=runCatching{parseExtras(JSONObject(prefs.getString(EXTRAS_KEY,extrasJson(ExtrasData()).toString())!!))}
+    val storageReadable=initial.isSuccess
+    var data by mutableStateOf(initial.getOrDefault(ExtrasData()))
         private set
+    private val markIndex by derivedStateOf{data.bookmarks.associate{it.id to it.marks}}
     val hiddenIds by derivedStateOf{data.hidden.map{it.id}.toSet()}
     fun isHidden(id:String)=id in hiddenIds
-    fun marks(id:String)=data.bookmarks.firstOrNull{it.id==id}?.marks.orEmpty()
+    fun marks(id:String)=markIndex[id].orEmpty()
     private fun clean(s:String,max:Int)=s.filterNot{it.isISOControl()}.take(max)
     private fun write(next:ExtrasData):Boolean{
+        if(!storageReadable)return false
+        if(next==data)return true
         val raw=extrasJson(next).toString()
         if(next.hidden.size>MAX_EXTRAS||next.bookmarks.size>MAX_EXTRAS||next.collections.size>MAX_COLLECTIONS||next.collections.sumOf{it.entries.size}>MAX_COLLECTION_MEMBERS||raw.length>MAX_EXTRAS_BYTES)return false
+        val bytes=raw.toByteArray(Charsets.UTF_8).size
+        // Legacy versions bounded UTF-16 characters. Permit reducing a legacy oversized
+        // register, but never silently discard it or enlarge it further.
+        if(bytes>MAX_EXTRAS_BYTES&&bytes>=(prefs.getString(EXTRAS_KEY,"")?: "").toByteArray(Charsets.UTF_8).size)return false
         prefs.edit().putString(EXTRAS_KEY,raw).apply();data=next;return true
     }
     fun createCollection(name:String,live:Boolean):String? {
@@ -123,7 +132,7 @@ internal class LibraryExtras(context:Context){
         val others=data.bookmarks.filterNot{it.id==g.id}
         if(next.isEmpty())return write(data.copy(bookmarks=others))
         val row=BookmarkedGallery(g.id,clean(g.title,2048),if(g.live)clean(g.thumbnailPath,4096)else "",g.pages,
-            g.tagIds.filter{it>0}.take(2048).toSet(),g.tags.map{clean(it,256)}.take(2048).toSet(),g.palette.coerceIn(0,5),next)
+            g.tagIds.takeIf{it.size<=MAX_SAVED_TAG_IDS}?.filter{it>0}?.toSet().orEmpty(),g.tags.map{clean(it,256)}.take(2048).toSet(),g.palette.coerceIn(0,5),next)
         return write(data.copy(bookmarks=listOf(row)+others))
     }
     fun remove(id:String,index:Int):Boolean{

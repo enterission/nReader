@@ -35,4 +35,12 @@ class CollectionsTest {
         assertEquals("language:english -tag:\"Example blocked\"",homeCatalogQuery(setOf("english"),listOf(blocked)))
         assertEquals("-tag:\"Example blocked\"",homeCatalogQuery(emptySet(),listOf(blocked)))
     }
+    @Test fun largeTagSetsAreNeverTrustedAsPartialMetadata(){
+        val all=(1L..MAX_SAVED_TAG_IDS.toLong()).toSet()
+        val full=collectionSnapshot(row.copy(tagIds=all).gallery(null))
+        assertEquals(all,full.tagIds)
+        val oversized=collectionSnapshot(row.copy(tagIds=all+999999L).gallery(null))
+        assertTrue(oversized.tagIds.isEmpty())
+        assertFalse(galleryIdentityAllowed(oversized.id,true,oversized.tagIds,emptySet(),setOf(999999L)))
+    }
 }

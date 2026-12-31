@@ -1,4 +1,14 @@
-# nReader security review — v0.31
+# nReader security review — v0.32
+
+## v0.32 focused delta
+
+No new permissions, network origins, account endpoints, signing material, API-key format or external storage paths. Artist/group views and shared actions reuse existing typed preferences; collection deletion remains independent of favorites, downloads and reading progress. No menu is installed in the reader viewport. Local-media state closes the new dialogs.
+
+Search has a bounded per-client rolling budget (10 anonymous/20 authenticated requests per minute), not a guarantee of the provider's current limits; public requests retain pacing even with a key. Cached prefix responses are shared across local sort orders. Server Retry-After accepts numeric or HTTP-date delays, uses monotonic time and never intentionally shortens a valid wait. No automatic retry or parallel download increase. Related cache is bounded and expires. A selected offline title is validated independently; canonical paths, manifest and page sizes remain checked. Completed download updates can index just the completed title; full scans remain the fallback. Cancellation propagates during scans.
+
+Unreadable private registers are preserved rather than automatically replaced; recovery requires a valid backup. Backup import validates before writing; if a preference commit fails, attempted stores are restored from an in-memory snapshot on a best-effort basis. This is not a crash-atomic transaction across stores. Backup schema remains version 1; older backups preserve registers not included. API key and lock settings are not exported or imported. New saved gallery metadata permits up to 2,048 tag IDs; oversized/invalid sets are treated as unknown rather than trusted partial sets. The legacy aggregate extras character limit remains readable; new writes also enforce a UTF-8 budget, permitting reductions of older oversized data.
+
+Existing credential and media controls are retained. R8 remains an opt-in comparison build; no dependency or signing configuration changes without verification. Native compilation, signed APK update, physical-device profiling and restore/lock/download tests remain release gates. No runtime security guarantee or measured speedup is claimed.
 
 ## v0.31 focused delta
 

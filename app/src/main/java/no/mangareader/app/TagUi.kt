@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -304,10 +305,10 @@ private val EXCLUDE_BG=Color(0xFF40232F)
 }
 
 // Compact normal tag menus; builder uses the same visual hierarchy.
-@Composable internal fun TagOverviewMenus(favorites:Int,blocked:Int,onBrowse:()->Unit,onFavorites:()->Unit,onBlocked:()->Unit,creators:Boolean=false){
+@Composable internal fun TagOverviewMenus(favorites:Int,blocked:Int,onBrowse:()->Unit,onFavorites:()->Unit,onBlocked:()->Unit){
     Column(Modifier.fillMaxWidth().padding(top=6.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
         TagOverviewMenu("Browse all tags",Icons.Outlined.LocalOffer,ACCENT,null,true,onBrowse)
-        TagOverviewMenu(if(creators)"Favorite tags & creators" else "Favorite tags",Icons.Outlined.StarBorder,GOLD,favorites,false,onFavorites)
+        TagOverviewMenu("Favorite tags",Icons.Outlined.StarBorder,GOLD,favorites,false,onFavorites)
         TagOverviewMenu("Blocked tags",Icons.Outlined.Block,MUTED,blocked,false,onBlocked)
     }
 }
@@ -328,14 +329,34 @@ private val EXCLUDE_BG=Color(0xFF40232F)
 }
 
 
-@Composable internal fun CreatorCategoryBar(selected:String,onSelect:(String)->Unit){
-    Row(Modifier.fillMaxWidth().padding(horizontal=10.dp)){
-        listOf("tag" to "Tags","artist" to "Artists","group" to "Groups").forEach{(id,label)->
-            val active=id==selected
-            Box(Modifier.weight(1f).heightIn(min=44.dp).selectable(active,role=Role.Tab,onClick={onSelect(id)}),contentAlignment=Alignment.Center){
-                Text(label,color=if(active)ACCENT else MUTED,fontSize=13.sp,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Normal)
-                if(active)Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(.6f).height(2.dp).background(ACCENT))
+/** Artists and groups are library destinations, not new top-level tabs. */
+@Composable internal fun FavoriteCreatorButtons(artists:Int,groups:Int,onOpen:(String)->Unit){
+    Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        listOf(Triple("artist","Artists",artists),Triple("group","Groups",groups)).forEach{(kind,label,count)->
+            Row(Modifier.weight(1f).heightIn(min=44.dp).clip(VELVET_RADIUS).background(PANEL)
+                .clickable(role=Role.Button){onOpen(kind)}.padding(horizontal=8.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                Icon(if(kind=="artist")Icons.Outlined.Person else Icons.Outlined.Group,null,tint=ACCENT,modifier=Modifier.size(18.dp))
+                Text(label,color=INK,fontSize=13.sp,modifier=Modifier.weight(1f),maxLines=1)
+                Text(count.toString(),color=MUTED,fontSize=11.sp)
+                Icon(Icons.Outlined.ChevronRight,null,tint=ACCENT,modifier=Modifier.size(17.dp))
             }
+        }
+    }
+}
+
+@Composable internal fun SavedCreatorRegister(kind:String,all:List<ApiTag>,blocked:Set<Long>,onBrowse:(ApiTag)->Unit,onUnstar:(ApiTag)->Unit){
+    var query by remember(kind){mutableStateOf("")}
+    val rows=remember(kind,all,blocked,query){all.filter{it.type==kind&&it.id !in blocked&&it.name.contains(query.trim(),true)}.distinctBy{it.id}.sortedBy{it.name.lowercase()}}
+    Column(Modifier.fillMaxSize()){
+        EditorialSearchField(query,{query=it},if(kind=="artist")"Search favorite artists…" else "Search favorite groups…",{})
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)){
+            items(rows,key={it.id}){t->
+                TagRegisterRow(t.name,t.count,false,false,{onBrowse(t)},kind=t.type,compactSaved=true){
+                    TagIconButton(Icons.Filled.Star,"Remove favorite "+t.name,true,GOLD,ACTIVE){onUnstar(t)}
+                }
+            }
+            if(rows.isEmpty())item{Text(if(query.isBlank())"No favorite "+(if(kind=="artist")"artists" else "groups")+" yet." else "No matching creators.",color=MUTED,modifier=Modifier.padding(16.dp))}
         }
     }
 }

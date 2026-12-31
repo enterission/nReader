@@ -49,6 +49,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalDensity
 
 internal class ReaderSettings(context:Context) {
@@ -82,7 +84,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     val ctx=LocalContext.current
     val settings=remember{ReaderSettings(ctx)}
     val privateCounter=remember{PrivateCounter(ctx)}
-    val libraryExtras=remember{LibraryExtras(ctx)}
+    val loadedExtras by produceState<LibraryExtras?>(null,ctx.applicationContext){value=withContext(Dispatchers.IO){LibraryExtras(ctx.applicationContext)}}
     val activity=ctx as? FragmentActivity
     val updateScope=rememberCoroutineScope()
     val updates=remember{AppUpdateController(ctx.applicationContext,updateScope)}
@@ -131,6 +133,8 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     LaunchedEffect(settings.autoUpdates,locked,settings.deviceLock,foregroundEntry,foreground){
         if(foreground&&settings.autoUpdates && (!locked || !settings.deviceLock)){delay(8000);updates.check(automatic=true)}
     }
+    val libraryExtras=loadedExtras
+    if(libraryExtras==null){Box(Modifier.fillMaxSize().background(BG));return}
     CompositionLocalProvider(LocalReaderSettings provides settings, LocalAppUpdates provides updates,LocalPrivateCounter provides privateCounter,LocalLibraryExtras provides libraryExtras){
         // Retain the active session in memory but remove the reader's visual/accessibility
         // content while the full-screen authentication dialog is active.

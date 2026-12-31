@@ -1,6 +1,7 @@
 package no.mangareader.app
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,7 +33,7 @@ internal const val MAX_COLLECTION_MEMBERS=5000
 internal fun collectionSnapshot(g:Gallery):CollectionGallery {
     fun clean(s:String,n:Int)=s.filterNot{it.isISOControl()}.take(n)
     return CollectionGallery(g.id,clean(g.title,2048),if(g.live)clean(g.thumbnailPath,4096)else "",g.pages,
-        g.tagIds.filter{it>0}.take(2048).toSet(),g.tags.map{clean(it,256)}.take(2048).toSet(),g.palette.coerceIn(0,5),clean(g.language,100))
+        g.tagIds.takeIf{it.size<=MAX_SAVED_TAG_IDS}?.filter{it>0}?.toSet().orEmpty(),g.tags.map{clean(it,256)}.take(2048).toSet(),g.palette.coerceIn(0,5),clean(g.language,100))
 }
 internal fun validCollectionGalleryId(id:String,live:Boolean)=if(live)id.matches(Regex("net:[1-9][0-9]{0,18}"))&&id.substringAfter(':').toLongOrNull()!=null else extrasValidId(id)&&offlineId(id)==null
 internal fun validCollectionName(name:String)=name.isNotBlank()&&name.length<=80&&name.none{it.isISOControl()}
@@ -110,37 +111,50 @@ internal fun parseCollections(array:JSONArray):List<MangaCollection>{
         }
     },confirmButton={ConfirmAction("Done",{if(extras.setMembership(g,selected)){onDismiss()}else failed=true})},
         dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
-    if(create)CollectionNameDialog(title="New collection",onDismiss={create=false}){name->
+    if(create&&mediaActive)CollectionNameDialog(title="New collection",onDismiss={create=false}){name->
         val id=extras.createCollection(name,g.live)
         if(id!=null){selected=selected+id;true}else false
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable internal fun CollectionLibrary(live:Boolean,selectedId:String?,onSelect:(String?)->Unit,
     resolve:(CollectionGallery)->Gallery?,favorites:Set<String>,positions:Map<String,Int>,
-    onOpen:(Gallery)->Unit,onFavorite:(Gallery)->Unit,onRead:(Gallery)->Unit,onMark:(Gallery,Boolean)->Unit){
+    onOpen:(Gallery)->Unit,onFavorite:(Gallery)->Unit,onRead:(Gallery)->Unit,onMark:(Gallery,Boolean)->Unit,canShow:((CollectionGallery)->Boolean)?=null){
     val extras=LocalLibraryExtras.current
     val rows=extras.data.collections.filter{it.live==live}
     val chosen=rows.firstOrNull{it.id==selectedId}
     var edit by remember{mutableStateOf(false)}
+    var actionId by remember{mutableStateOf<String?>(null)}
+    var editId by remember{mutableStateOf<String?>(null)}
+    var removeId by remember{mutableStateOf<String?>(null)}
     var create by remember{mutableStateOf(false)}
     var remove by remember{mutableStateOf(false)}
     var note by remember{mutableStateOf("")}
     val mediaActive=LocalMediaActive.current
-    LaunchedEffect(mediaActive){if(!mediaActive){edit=false;create=false;remove=false}}
-    if(create)CollectionNameDialog(title="New collection",onDismiss={create=false}){extras.createCollection(it,live)!=null}
-    if(edit&&chosen!=null)CollectionNameDialog(initial=chosen.name,title="Rename collection",onDismiss={edit=false}){extras.renameCollection(chosen.id,it)}
-    if(remove&&chosen!=null)VelvetConfirmation(onDismissRequest={remove=false},destructive=true,
-        title={Text("Delete collection?")},text={Text("Only this collection is removed. Favorites, downloads and reading progress are kept.")},
-        confirmButton={ConfirmAction("Delete",{if(extras.deleteCollection(chosen.id)){onSelect(null);note=""}else note="Could not delete collection.";remove=false},true)},
-        dismissButton={TextButton(onClick={remove=false}){Text("Cancel")}})
+    LaunchedEffect(mediaActive){if(!mediaActive){edit=false;create=false;remove=false;actionId=null;editId=null;removeId=null}}
+    if(create&&mediaActive)CollectionNameDialog(title="New collection",onDismiss={create=false}){extras.createCollection(it,live)!=null}
+    val action=rows.firstOrNull{it.id==actionId}
+    val editing=rows.firstOrNull{it.id==editId}
+    val removing=rows.firstOrNull{it.id==removeId}
+    if(mediaActive&&action!=null)VelvetConfirmation(onDismissRequest={actionId=null},title={Text(action.name)},text={
+        Column{
+            VelvetMenuRow("Rename collection",Icons.Outlined.Edit,{editId=action.id;edit=true;actionId=null})
+            VelvetMenuRow("Delete collection",Icons.Outlined.DeleteOutline,{removeId=action.id;remove=true;actionId=null},EXCLUDE_COLOR)
+        }
+    },confirmButton={TextButton(onClick={actionId=null}){Text("Cancel")}},dismissButton={})
+    if(edit&&editing!=null&&mediaActive)CollectionNameDialog(initial=editing.name,title="Rename collection",onDismiss={edit=false;editId=null}){extras.renameCollection(editing.id,it)}
+    if(remove&&removing!=null&&mediaActive)VelvetConfirmation(onDismissRequest={remove=false;removeId=null},destructive=true,
+        title={Text("Delete collection?")},text={Text("Only this collection is removed. Favorites, downloads, other collections and reading progress are kept.")},
+        confirmButton={ConfirmAction("Delete",{if(extras.deleteCollection(removing.id)){if(selectedId==removing.id)onSelect(null);note=""}else note="Could not delete collection.";remove=false;removeId=null},true)},
+        dismissButton={TextButton(onClick={remove=false;removeId=null}){Text("Cancel")}})
     if(chosen==null){
         Column(Modifier.fillMaxSize().padding(horizontal=10.dp)){
             LazyColumn(Modifier.weight(1f)){
                 if(rows.isEmpty())item{Text("No collections yet.",color=MUTED,modifier=Modifier.padding(16.dp))}
                 items(rows,key={it.id}){row->
-                    val count=row.entries.count{resolve(it)!=null}
-                    Row(Modifier.fillMaxWidth().heightIn(min=60.dp).clip(VELVET_RADIUS).clickable{onSelect(row.id)}.padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    val count=remember(row.entries,resolve,canShow){row.entries.count{entry->canShow?.invoke(entry)?: (resolve(entry)!=null)}}
+                    Row(Modifier.fillMaxWidth().heightIn(min=60.dp).clip(VELVET_RADIUS).combinedClickable(role=Role.Button,onClick={onSelect(row.id)},onLongClick={actionId=row.id}).padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                         Icon(Icons.Outlined.FolderOpen,null,tint=ACCENT,modifier=Modifier.size(30.dp))
                         Column(Modifier.weight(1f)){Text(row.name,fontWeight=FontWeight.Medium);Text("$count manga",fontSize=12.sp,color=MUTED)}
                         Icon(Icons.Outlined.ChevronRight,null,tint=ACCENT)
@@ -148,14 +162,15 @@ internal fun parseCollections(array:JSONArray):List<MangaCollection>{
                     HorizontalDivider(color=LINE)
                 }
             }
+            if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
             SettingsAction("New collection",{create=true},Modifier.fillMaxWidth(),Icons.Outlined.Add)
         }
     }else{
         Row(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick={onSelect(null)}){Icon(Icons.Outlined.ArrowBack,"Back to collections")}
             Text(chosen.name,modifier=Modifier.weight(1f),fontWeight=FontWeight.SemiBold,maxLines=2)
-            IconButton(onClick={edit=true}){Icon(Icons.Outlined.Edit,"Rename collection",tint=ACCENT)}
-            IconButton(onClick={remove=true}){Icon(Icons.Outlined.DeleteOutline,"Delete collection",tint=MUTED)}
+            IconButton(onClick={editId=chosen.id;edit=true}){Icon(Icons.Outlined.Edit,"Rename collection",tint=ACCENT)}
+            IconButton(onClick={removeId=chosen.id;remove=true}){Icon(Icons.Outlined.DeleteOutline,"Delete collection",tint=MUTED)}
         }
         if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
         key(chosen.id){

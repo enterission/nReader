@@ -43,20 +43,38 @@ import kotlinx.coroutines.delay
 internal fun Modifier.loadingShade(pulse:State<Float>)=drawBehind{
     drawRect(lerp(PANEL,ACTIVE,pulse.value*.68f))
 }
-@Composable internal fun rememberCoverShimmer():State<Float>{
-    val value=remember{mutableFloatStateOf(0f)}
+private class CoverShimmerClock {
+    val phase=mutableFloatStateOf(0f)
+    var users by mutableIntStateOf(0)
+}
+private val LocalCoverShimmer=staticCompositionLocalOf<CoverShimmerClock?>{null}
+@Composable internal fun SharedCoverShimmer(content:@Composable ()->Unit){
+    val clock=remember{CoverShimmerClock()}
+    CoverShimmerDriver(clock.phase,clock.users>0)
+    CompositionLocalProvider(LocalCoverShimmer provides clock,content=content)
+}
+@Composable private fun CoverShimmerDriver(value:MutableFloatState,pending:Boolean){
     val context=LocalContext.current
     val active=LocalMediaActive.current
-    val scale=runCatching{android.provider.Settings.Global.getFloat(context.contentResolver,android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)}.getOrDefault(1f)
-    LaunchedEffect(active,scale){
+    val scale=remember(context,active){runCatching{android.provider.Settings.Global.getFloat(context.contentResolver,android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)}.getOrDefault(1f)}
+    LaunchedEffect(active,scale,pending){
         value.floatValue=0f
-        if(active&&scale>0f){
+        if(active&&scale>0f&&pending){
             delay(100)
             val period=(1_400_000_000L*scale).toLong().coerceAtLeast(1L)
             while(true)withFrameNanos{nanos->value.floatValue=(nanos%period).toFloat()/period}
         }
     }
-    return value
+}
+@Composable internal fun rememberCoverShimmer():State<Float>{
+    val shared=LocalCoverShimmer.current
+    if(shared!=null){
+        DisposableEffect(shared){shared.users++;onDispose{shared.users--}}
+        return shared.phase
+    }
+    val local=remember{mutableFloatStateOf(0f)}
+    CoverShimmerDriver(local,true)
+    return local
 }
 /** Draw-only phase, no layout work; soft diagonal band at a stable, dark base shade. */
 @Composable internal fun LoadingCover(modifier:Modifier,pulse:State<Float>?=null){

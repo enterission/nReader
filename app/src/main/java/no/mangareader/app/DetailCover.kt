@@ -50,7 +50,7 @@ internal val LocalCoverPreviews=staticCompositionLocalOf{CoverPreviews()}
     var retry by remember(g.id){mutableIntStateOf(0)}
     var base by remember(g.id,thumb){mutableStateOf(previews.get(thumb))}
     var full by remember(g.id,first){mutableStateOf<Bitmap?>(null)}
-    var thumbDone by remember(g.id,thumb,retry){mutableStateOf(thumb==null||base!=null)}
+    var thumbDone by remember(g.id,thumb,retry){mutableStateOf(thumb==null||thumb==first||base!=null)}
     var fullDone by remember(g.id,first,retry){mutableStateOf(first==null)}
     BoxWithConstraints(modifier.clip(RoundedCornerShape(3.dp)).background(PANEL),contentAlignment=Alignment.Center){
         val density=LocalDensity.current
@@ -60,9 +60,9 @@ internal val LocalCoverPreviews=staticCompositionLocalOf{CoverPreviews()}
             val result=context.imageLoader.execute(ImageRequest.Builder(context).data(url).size(width,height).build())
             return ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap?.takeUnless{it.isRecycled}
         }
-        LaunchedEffect(g.id,thumb,retry,width,height,mediaActive){
+        LaunchedEffect(g.id,thumb,first,retry,width,height,mediaActive){
             if(!mediaActive)return@LaunchedEffect
-            if(thumb!=null&&base==null){
+            if(thumb!=null&&thumb!=first&&base==null){
                 base=previews.get(thumb)?:load(thumb)
                 base?.let{previews.put(thumb,it)}
             }
@@ -70,7 +70,7 @@ internal val LocalCoverPreviews=staticCompositionLocalOf{CoverPreviews()}
         }
         LaunchedEffect(g.id,first,retry,width,height,mediaActive){
             if(!mediaActive)return@LaunchedEffect
-            if(first!=null&&full==null){delay(150);full=load(first)}
+            if(first!=null&&full==null){if(thumb!=first)delay(150);full=load(first)}
             fullDone=true
         }
         val image=full?:base

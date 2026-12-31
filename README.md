@@ -1,8 +1,18 @@
-# nReader — v0.31
+# nReader — v0.32
 
 An independent open-source Android reader prototype, built with Kotlin and Jetpack Compose. MIT license; no analytics or advertising. Live mode uses the documented nhentai.net API v2. Public browsing requires no saved personal API key when the provider permits it. Connect a key to opt into account favorite synchronization.
 
-## Current version — v0.31 (Android and offline preview)
+## Current version — v0.32 (Android and offline preview)
+
+- Favorites now links to separate artist and group registers; tag favorites remain under Tags. Existing typed preferences and recommendation weights are retained.
+- Long press on a detail cover reuses gallery actions, except View details. Long press on a collection offers Rename and Delete. Reader pages do not gain a menu; the direction label and arrow share one horizontal row.
+- Short app returns reuse Home state; revalidate after a longer absence. Pending cover shimmer shares one lifecycle-aware frame clock; no added content delay.
+- Cold-start library decoding, pagination merges and sync preparation move off the UI thread. Downloads use indexed lookups, independent selected-title verification and incremental updates after a completed transfer.
+- Cache identical tag-prefix requests; respect Retry-After dates/deltas and conservative per-client search budgets. Existing network origins, permissions and signing remain unchanged.
+- Guard unreadable registers against accidental overwrite, keep full tag IDs within validated bounds and roll back attempted preference writes on import failure when possible.
+- VersionCode **35**. See [RELEASE-v0.32.md](RELEASE-v0.32.md). Physical-device benchmarking, Kotlin compilation and signed release verification remain required.
+
+## v0.31 (historical)
 
 - Home has the same compact language bar as For you. Session memory retains loaded rows, scroll and decoded visible thumbnails on quick lock/resume. Longer absence revalidates without blanking the grid. Pending covers use a reduced-motion-aware diagonal shimmer, never a content delay.
 - Favorites → Collections: named local lists, multi-list membership, create/rename/delete. Open the existing gallery actions via long press or Details overflow. Collection membership and creator preferences are included in manual backups; they are not synced to an account.

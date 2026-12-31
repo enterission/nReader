@@ -134,7 +134,7 @@ internal class PersonalFeedSession(
     private fun language(g:Gallery)=if(g.language.isNotBlank())g else g.copy(language=g.tagIds.mapNotNull{resolvedLanguages[it]}.joinToString(", "))
     private fun enrich(g:Gallery)=language(if(g.tagIds.isEmpty())known[g.id]?.copy(language=g.language.ifBlank{known[g.id]?.language.orEmpty()})?:g else g)
     private val stars=favoriteTags.filter{t->blockedTags.none{it.id==t.id}}.distinctBy{it.id}
-    private val profile=personalProfile(stars.map{it.name}.toSet(),stars.map{it.id}.toSet(),favorites.filterNot{it.id in hiddenIds}.map(::enrich),recent.filterNot{it.id in hiddenIds}.map(::enrich),
+    private val profile=personalProfile(stars.map{it.name}.toSet(),stars.map{it.id}.toSet(),favorites.asSequence().filterNot{it.id in hiddenIds}.take(30).map(::enrich).toList(),recent.asSequence().filterNot{it.id in hiddenIds}.take(20).map(::enrich).toList(),
         languages,blockedTags.map{it.name}.toSet(),blockedTags.map{it.id}.toSet()).let{it.copy(saved=it.saved+hiddenIds+favorites.map{g->g.id})}
     fun explanation(g:Gallery):String=personalExplanation(g,stars,profile)
     private val pool=mutableListOf<PersonalCandidate>().apply{addAll(base.take(240).map{PersonalCandidate(language(it))})}
@@ -162,13 +162,15 @@ internal class PersonalFeedSession(
     }
     private suspend fun takeRows(limit:Int=24):List<Gallery>{
         // Only immutable snapshots cross dispatchers; cursor/seen state changes on the owner thread.
+        val available=(1200-seen.size).coerceAtLeast(0)
+        if(available==0)return emptyList()
         val snapshot=pool.toList()
         val emitted=seen.toSet()
         val (eligible,rows)=withContext(Dispatchers.Default){
             val merged=mergePersonal(snapshot.map{it.copy(gallery=language(it.gallery))}).filter{personalEligible(it.gallery,profile,positions)&&
                 personalLanguageMatches(it.gallery,languages)&&
                 (profile.tags.isEmpty()&&profile.tagIds.isEmpty()||personalAffinity(it,profile)>0)}.take(1200)
-            merged to diversePersonal(merged,profile,positions,languages,emitted,recentlyShown,seed+batch*7919,limit)
+            merged to diversePersonal(merged,profile,positions,languages,emitted,recentlyShown,seed+batch*7919,minOf(limit,available))
         }
         currentCoroutineContext().ensureActive()
         seen.addAll(rows.map{it.id})
@@ -176,7 +178,7 @@ internal class PersonalFeedSession(
         return rows
     }
     suspend fun next(initial:Boolean=false):PersonalLoad{
-        if(exhausted)return PersonalLoad(emptyList())
+        if(exhausted||seen.size>=1200)return PersonalLoad(emptyList())
         batch++
         var budget=2
         var note=""
@@ -216,7 +218,7 @@ internal class PersonalFeedSession(
                         val result=api.browse(source.feed,source.query,source.page)
                         currentCoroutineContext().ensureActive()
                         val buffered=pool.mapTo(hashSetOf()){it.gallery.id}
-                        val novel=result.items.any{it.id !in seen&&it.id !in buffered&&it.id !in hiddenIds}
+                        val novel=result.items.any{it.id !in seen&&it.id !in buffered&&personalEligible(it,profile,positions)}
                         source.emptyPages=if(novel)0 else source.emptyPages+1
                         pool.addAll(result.items.take(100).map{PersonalCandidate(language(it),source.weight,source.discovery)})
                         val end=source.page>=result.numPages||result.items.isEmpty()||source.emptyPages>=2

@@ -59,7 +59,7 @@ private fun checkedGalleryRows(array:JSONArray):JSONArray{
                 .put("pages",validInt(o.get("pages"),10000)).put("thumbnail",path)
                 .put("language",validText(o.opt("language")?:"",100))
             if(o.has("tag_ids")){
-                val tags=o.getJSONArray("tag_ids");require(tags.length()<=128)
+                val tags=o.getJSONArray("tag_ids");require(tags.length()<=MAX_SAVED_TAG_IDS)
                 row.put("tag_ids",JSONArray((0 until tags.length()).map{validLong(tags.get(it))}.distinct()))
             }
             put(row)
@@ -109,6 +109,19 @@ private fun validatedPositions(obj:JSONObject,live:Boolean):Map<String,Int>{
     require(obj.length()<=20000)
     return obj.keys().asSequence().associateWith{id->require(validId(id,live));validInt(obj.get(id),10000)}
 }
+private fun restorePreferenceSnapshot(store:SharedPreferences,snapshot:Map<String,*>):Boolean{
+    val editor=store.edit().clear()
+    snapshot.forEach{(k,v)->when(v){
+        is String->editor.putString(k,v)
+        is Boolean->editor.putBoolean(k,v)
+        is Int->editor.putInt(k,v)
+        is Long->editor.putLong(k,v)
+        is Float->editor.putFloat(k,v)
+        is Set<*>->editor.putStringSet(k,v.filterIsInstance<String>().toSet())
+        else->Unit
+    }}
+    return editor.commit()
+}
 private fun restoreBackup(context:Context,text:String){
     val root=JSONObject(text)
     require(root.getString("format")==BACKUP_FORMAT&&root.getInt("version")==1)
@@ -154,7 +167,22 @@ private fun restoreBackup(context:Context,text:String){
     livePrefs.all.keys.filter{it.startsWith("position_")}.forEach{le.remove(it)}
     safeLive.forEach{(k,v)->le.putString(k,if(k=="tag_favorites")cleanLiveFavorites else v)}
     lp.forEach{(k,v)->le.putInt("position_"+k,v)}
-    check(rp.commit()&&de.commit()&&le.commit()&&(incomingExtras==null||pref(context,EXTRAS_PREF).edit().putString(EXTRAS_KEY,extrasJson(incomingExtras).toString()).commit())){"Storage write failed"}
+    val writes=mutableListOf(pref(context,"reader_settings") to rp,demoPrefs to de,livePrefs to le)
+    if(incomingExtras!=null){
+        val store=pref(context,EXTRAS_PREF)
+        writes.add(store to store.edit().putString(EXTRAS_KEY,extrasJson(incomingExtras).toString()))
+    }
+    // Validation precedes every commit. If a commit fails, restore the in-memory
+    // pre-import snapshot of every attempted store, including the failed one.
+    val snapshots=writes.map{(store,_)->store.all.toMap()}
+    var attempted=0
+    try{
+        writes.forEach{(_,editor)->attempted++;check(editor.commit()){"Storage write failed"}}
+    }catch(e:Exception){
+        val restored=writes.take(attempted).indices.map{i->runCatching{restorePreferenceSnapshot(writes[i].first,snapshots[i])}.getOrDefault(false)}.all{it}
+        if(!restored)throw IllegalStateException("Storage write and recovery failed",e)
+        throw e
+    }
 }
 
 @Composable internal fun BackupSettings(onBusyChange:(Boolean)->Unit={}){
@@ -164,6 +192,8 @@ private fun restoreBackup(context:Context,text:String){
     var busy by remember{mutableStateOf(false)}
     var note by remember{mutableStateOf("")}
     var confirmImport by remember{mutableStateOf(false)}
+    val active=LocalMediaActive.current
+    LaunchedEffect(active){if(!active)confirmImport=false}
     val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri:Uri?->
         if(uri!=null){
             busy=true;onBusyChange(true)
@@ -200,7 +230,7 @@ private fun restoreBackup(context:Context,text:String){
     HorizontalDivider(color=LINE)
     SettingsAction("Import backup",{confirmImport=true},Modifier.fillMaxWidth(),Icons.Outlined.FileDownload,enabled=!busy)
     if(note.isNotBlank())Text(note,color=MUTED,style=MaterialTheme.typography.bodySmall)
-    if(confirmImport)VelvetConfirmation(onDismissRequest={confirmImport=false},title={Text("Import backup?")},
+    if(confirmImport&&active)VelvetConfirmation(onDismissRequest={confirmImport=false},title={Text("Import backup?")},
         text={Text("This replaces your current favorites, tags, history and display settings, including collections, bookmarks and hidden manga if the backup contains them. Older backups preserve registers they do not contain. Your API key and lock settings are kept. Account sync is disabled until you enable it again. Export your current data first if you want to keep it.")},
         confirmButton={ConfirmAction("Choose file",{confirmImport=false;importLauncher.launch(arrayOf("application/json","text/plain","application/octet-stream"))})},
         dismissButton={TextButton(onClick={confirmImport=false}){Text("Cancel")}})
