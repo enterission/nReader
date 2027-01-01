@@ -358,7 +358,7 @@ class MainActivity : FragmentActivity() {
                     SearchResultsControls(sort,filters.languages,{sort=it;scope.launch{searchGrid.scrollToItem(0)}},{filters=filters.copy(languages=it);scope.launch{searchGrid.scrollToItem(0)}})
                     SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t},onEdit=if(advancedSearch)({openBuilder()})else null)
                 }
-            }else EditorialHeader(destination,if(destination==Destination.LATEST)"Latest releases" else if(personalOpen)"For you" else "Popular",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=if(savedTagView==SavedTagView.NONE)"Browse tags" else savedTagView.label,onLatestBack={destination=Destination.TAGS})},
+            }else EditorialHeader(destination,if(destination==Destination.LATEST)"Latest releases" else if(personalOpen)"For you" else "Popular",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=if(savedTagView==SavedTagView.NONE)"Browse tags" else savedTagView.label,onLatestBack={destination=Destination.TAGS},favoriteGalleryVisible=destination==Destination.FAVORITES&&libraryHeaderShowsGallery(demoLibrary,demoLibrary==LibrarySection.COLLECTIONS&&extras.data.collections.any{!it.live&&it.id==demoCollectionId}))},
         bottomBar = {if(builderSnapshot==null)EditorialNavigation(destination){keyboard?.hide();focusManager.clearFocus();focusSearch=false;if(it==Destination.HOME){if(personalOpen)personalOpen=false else if(destination==Destination.HOME)scope.launch{homeGrid.scrollToItem(0)}};destination=it;if(it!=Destination.SEARCH)detailReturns.clear()}}
     ) { insets ->
         Column(Modifier.padding(insets).fillMaxSize()) {
@@ -462,7 +462,7 @@ class MainActivity : FragmentActivity() {
                     FavoriteSortBar(favoriteSort,ordered.size){favoriteSort=it;prefs.edit().putString("favorite_sort",it.name).apply();scope.launch{favoritesGrid.scrollToItem(0)}}
                     GalleryGrid(sortFavorites(ordered,favoriteSort,history),favorites,positions,{openDetail(it)},{toggleFavorite(it)},"No favorites yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=favoritesGrid,layoutInHeader=true)}
                 }
-                Destination.HISTORY -> GalleryGrid(history.mapNotNull{ id -> catalog.find{ it.id==id&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags) } },favorites,positions,{openDetail(it)},{ toggleFavorite(it) },"No reading history yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=historyGrid,onRemoveHistory={removeHistory(it)})
+                Destination.HISTORY -> GalleryGrid(history.mapNotNull{ id -> catalog.find{ it.id==id&&galleryAllowed(it,extras.hiddenIds,blockedNames=blockedTags) } },favorites,positions,{openDetail(it)},{ toggleFavorite(it) },"No reading history yet",onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=historyGrid,layoutInHeader=true,onRemoveHistory={removeHistory(it)})
             }
         }
     }

@@ -90,7 +90,6 @@ import androidx.compose.ui.unit.sp
 @Composable internal fun FavoriteSortBar(mode:FavoriteSort,count:Int,onChange:(FavoriteSort)->Unit){
     Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Text("$count favorites",color=MUTED,fontSize=12.sp,modifier=Modifier.weight(1f))
-        GalleryCycleButton()
         VelvetSelect(mode,FavoriteSort.entries.toList(),{it.label},onChange,modifier=Modifier.widthIn(max=205.dp))
     }
 }

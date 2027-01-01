@@ -183,7 +183,7 @@ internal fun parseCollections(array:JSONArray):List<MangaCollection>{
         if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
         key(chosen.id){
             GalleryGrid(chosen.entries.mapNotNull(resolve),favorites,positions,onOpen,onFavorite,
-                "No visible manga in this collection",onRead=onRead,onMark=onMark,
+                "No visible manga in this collection",onRead=onRead,onMark=onMark,layoutInHeader=true,
                 onRemoveCollection={g->if(!extras.removeFromCollection(chosen.id,g.id))note="Could not remove manga."else note=""})
         }
     }

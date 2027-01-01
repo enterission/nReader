@@ -62,9 +62,21 @@ internal fun Modifier.headerActionSurface(): Modifier {
     return size(34.dp, 30.dp).clip(shape).background(HEADER_ACTION_BG).border(1.dp, LINE, shape)
 }
 
-@Composable internal fun EditorialHeader(destination:Destination,subtitle:String,onSearch:()->Unit,onCloseSearch:()->Unit,onSettings:()->Unit,builderOpen:Boolean=false,onBuilderBack:()->Unit={},tagBrowserOpen:Boolean=false,onTagBrowserBack:()->Unit={},tagBrowserTitle:String="Browse tags",onLatestBack:()->Unit={}) {
+internal fun libraryHeaderShowsGallery(section:LibrarySection,openCollection:Boolean)=when(section){
+    LibrarySection.FAVORITES,LibrarySection.DOWNLOADS->true
+    LibrarySection.COLLECTIONS->openCollection
+    LibrarySection.BOOKMARKS->false
+}
+internal fun boxedCatalogueHeader(destination:Destination)=when(destination){
+    Destination.HOME,Destination.LATEST,Destination.FAVORITES,Destination.HISTORY->true
+    else->false
+}
+internal fun catalogueHeaderShowsGallery(destination:Destination,favoriteGalleryVisible:Boolean)=
+    boxedCatalogueHeader(destination)&&(destination!=Destination.FAVORITES||favoriteGalleryVisible)
+
+@Composable internal fun EditorialHeader(destination:Destination,subtitle:String,onSearch:()->Unit,onCloseSearch:()->Unit,onSettings:()->Unit,builderOpen:Boolean=false,onBuilderBack:()->Unit={},tagBrowserOpen:Boolean=false,onTagBrowserBack:()->Unit={},tagBrowserTitle:String="Browse tags",onLatestBack:()->Unit={},favoriteGalleryVisible:Boolean=false) {
     if(destination==Destination.SEARCH)return
-    val boxedActions=destination==Destination.HOME||destination==Destination.LATEST
+    val boxedActions=boxedCatalogueHeader(destination)
     Surface(color=BG,modifier=Modifier.fillMaxWidth()) {
         Row(Modifier.statusBarsPadding().height(48.dp).padding(start=10.dp,end=5.dp),verticalAlignment=Alignment.CenterVertically) {
             if(tagBrowserOpen&&!builderOpen&&destination==Destination.TAGS)
@@ -84,7 +96,7 @@ internal fun Modifier.headerActionSurface(): Modifier {
                 }
             } else Text(if(builderOpen)"Advanced search" else if(tagBrowserOpen&&destination==Destination.TAGS)tagBrowserTitle else destination.label,
                 color=INK,fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=(-0.4).sp,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(boxedActions)GalleryCycleButton(boxed=true)
+            if(catalogueHeaderShowsGallery(destination,favoriteGalleryVisible))GalleryCycleButton(boxed=true)
             if(builderOpen)IconButton(onClick=onBuilderBack){Icon(Icons.Outlined.Close,"Cancel tag selection",tint=INK,modifier=Modifier.size(22.dp))}
             else if(destination!=Destination.SEARCH)IconButton(onClick=onSearch,modifier=if(boxedActions)Modifier.size(44.dp)else Modifier){
                 Box(if(boxedActions)Modifier.headerActionSurface()else Modifier,contentAlignment=Alignment.Center){

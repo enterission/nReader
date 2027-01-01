@@ -141,7 +141,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.40"));
+assert($("#app").innerHTML.includes("Installed version · v0.41"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -477,7 +477,7 @@ assert(!galleryHeaderActions().includes("data-personal-refresh"));assert(persona
 assert(!personalBar().includes("data-gallery-cycle"));assert($("#app").innerHTML.includes("<small>For you</small>"));
 state.personal=false;state.tab="Favorites";state.creatorView=null;state.collectionsOpen=false;state.bookmarksOpen=false;state.downloadsOpen=false;render();
 assert.equal(($("#app").innerHTML.match(/data-gallery-cycle/g)||[]).length,1);
-assert(favoriteSortMarkup().includes("inline-cycle"));assert(tagOverviewMenus().includes("tag-secondary-cards"));
+assert(!favoriteSortMarkup().includes("data-gallery-cycle"));assert(tagOverviewMenus().includes("tag-secondary-cards"));
 state.tab="Tags";state.browseAll=false;state.savedTagView=null;state.tagQuery="";state.builderReturn=null;render();
 assert(tagOverviewMenus().includes("latest-divider"));assert(tagOverviewMenus().includes("data-latest"));
 state.feed="weekly";settings.columns=3;click({latest:""});assert.equal(state.tab,"Latest");assert($("#app").innerHTML.includes("<small>Latest releases</small>"));
@@ -511,8 +511,30 @@ for(const tab of ["Home","Latest"]){
     assert(markup.includes('class="header-actions boxed-actions"'));
     for(const action of ["data-gallery-cycle","data-search-focus","data-settings"])assert.equal((markup.match(new RegExp(action,"g"))||[]).length,1);
 }
-for(const tab of ["Tags","Favorites","History"]){state.tab=tab;assert(!header(tab).includes("boxed-actions"));}
+state.tab="Tags";assert(!header("Tags").includes("boxed-actions"));
 state.tab="Home";assert(!header("Details",true).includes("boxed-actions"));
 console.log("PASS: v0.39 shared catalogue header actions with scoped Design B");
+
+// v0.41 — Favorites/History show one header gallery cycle only on gallery views.
+state.settingsOpen=false;state.detail=null;state.reading=false;state.builderReturn=null;state.creatorView=null;state.tab="Favorites";
+const assertHeaderCycle=(count)=>{
+    render();
+    const markup=$("#app").innerHTML;
+    assert.equal((markup.match(/data-gallery-cycle/g)||[]).length,count);
+    assert(markup.includes('class="header-actions boxed-actions"'));
+    assert(markup.includes('data-search-focus'));assert(markup.includes('data-settings'));
+    if(count){assert(markup.indexOf("data-gallery-cycle")<markup.indexOf("data-search-focus"));assert(markup.indexOf("data-search-focus")<markup.indexOf("data-settings"));}
+};
+state.collectionsOpen=false;state.bookmarksOpen=false;state.downloadsOpen=false;assertHeaderCycle(1);
+assert(!favoriteSortMarkup().includes("data-gallery-cycle"));
+state.downloadsOpen=true;assertHeaderCycle(1);state.downloadsOpen=false;
+state.bookmarksOpen=true;assertHeaderCycle(0);state.bookmarksOpen=false;
+state.collectionsOpen=true;state.collectionId=null;assertHeaderCycle(0);
+state.collections.push({id:"header-test",name:"Header test",ids:[]});state.collectionId="header-test";assertHeaderCycle(1);
+state.collectionId="missing";assertHeaderCycle(0);state.collectionId=null;state.collectionsOpen=false;state.collections=state.collections.filter(c=>c.id!=="header-test");
+state.creatorView="artist";assert(!header("Favorite artists",true).includes("data-gallery-cycle"));state.creatorView=null;
+state.tab="History";assertHeaderCycle(1);
+state.tab="Home";state.personal=false;assertHeaderCycle(1);
+console.log("PASS: v0.41 no duplicate gallery controls in Favorites, downloads, collections or History and none on non-gallery registers");
 
 `,ctx)

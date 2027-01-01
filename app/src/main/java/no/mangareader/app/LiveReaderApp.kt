@@ -1060,7 +1060,7 @@ private data class DetailSearchReturn(
                 if(randomBusy)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
                 }
             }
-        }else EditorialHeader(tab,if(tab==Destination.LATEST)"Latest releases" else if(personalOpen)"For you" else "Popular",{focusSearch=true;activate(Destination.SEARCH)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&tab==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=when(savedTagView){SavedTagView.NONE->"Browse tags";SavedTagView.FAVORITES->"Favorite tags";else->savedTagView.label},onLatestBack={activate(Destination.TAGS)})
+        }else EditorialHeader(tab,if(tab==Destination.LATEST)"Latest releases" else if(personalOpen)"For you" else "Popular",{focusSearch=true;activate(Destination.SEARCH)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&tab==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=when(savedTagView){SavedTagView.NONE->"Browse tags";SavedTagView.FAVORITES->"Favorite tags";else->savedTagView.label},onLatestBack={activate(Destination.TAGS)},favoriteGalleryVisible=tab==Destination.FAVORITES&&libraryHeaderShowsGallery(librarySection,librarySection==LibrarySection.COLLECTIONS&&extras.data.collections.any{it.live&&it.id==collectionId}))
     },bottomBar={if(builderSnapshot==null)EditorialNavigation(tab){keyboard?.hide();focusManager.clearFocus();focusSearch=false
         if(it==Destination.HOME&&personalOpen){personalOpen=false;if(tab!=Destination.HOME)activate(it)}
         else activate(it)}
@@ -1262,7 +1262,7 @@ private data class DetailSearchReturn(
                         if(!offlineReady&&offlineNote.isBlank())Text("Checking private downloads…",color=MUTED,modifier=Modifier.padding(8.dp))
                         GalleryGrid(visible.map{it.detail.gallery},favIds,positions,{showDetail(it)},{favorite(it)},"No visible downloads yet",
                             footer={if(hidden.isNotEmpty())OfflineHiddenDownloads(hidden){if(!deleting&&downloadId==null)confirmDelete=it}},
-                            onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=downloadsGrid,
+                            onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=downloadsGrid,layoutInHeader=true,
                             onDeleteDownload={g->if(!deleting&&downloadId==null)confirmDelete=downloadIndex[g.id]})
                     }else{
                         FavoriteCreatorButtons(favoriteTags.count{it.type=="artist"},favoriteTags.count{it.type=="group"}){savedCreatorKind=it}
@@ -1279,7 +1279,7 @@ private data class DetailSearchReturn(
                 Destination.HISTORY->GalleryGrid(remember(history,cdn,downloads,blockedTags,extras.hiddenIds){history.mapNotNull{row->
                     val local=localDetail(row.id)
                     if(local!=null)local.gallery.takeUnless{hiddenOffline(it)} else row.withCdn(cdn).takeUnless{hiddenOffline(it)}
-                }},favIds,positions,{showDetail(it)},{favorite(it)},"No reading history yet",onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=historyGrid,onRemoveHistory={removeHistory(it)})
+                }},favIds,positions,{showDetail(it)},{favorite(it)},"No reading history yet",onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},gridState=historyGrid,layoutInHeader=true,onRemoveHistory={removeHistory(it)})
             }
         }
     }

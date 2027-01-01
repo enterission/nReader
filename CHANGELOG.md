@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.41 — Library header consistency
+
+- Move Gallery layout into the Favorites and History headers, left of Search and Settings. Match the existing Home button backgrounds, sizes and colors.
+- Keep a single layout control on regular Favorites, History, Downloads and an opened Collection. Hide it on non-gallery registers; preserve sorting, saved data, navigation and global 1–4 column behavior.
+- VersionCode 44. Existing normal signed release workflow, update source, startup, theme and data unchanged.
+
 ## v0.40 — Search polish & public release preparation
 
 - Match the main Search field and Filters to the three catalogue header controls: subdued dark background, matching border and muted icons. Keep the 44dp dimensions, 8dp corners, rose active-filter border/icon/count, Search actions and other surfaces unchanged.
