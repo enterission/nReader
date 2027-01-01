@@ -43,6 +43,13 @@ Cover art and sensitive gallery metadata have been redacted.
 
 <table align="center">
   <tr>
+    <td align="center" valign="top"><a href="docs/screenshots/nreader-filters.webp"><img src="docs/screenshots/nreader-filters.webp" alt="Filters" width="237"></a><br>Filters</td>
+    <td align="center" valign="top"><a href="docs/screenshots/nreader-advanced-search.webp"><img src="docs/screenshots/nreader-advanced-search.webp" alt="Advanced search" width="237"></a><br>Advanced search</td>
+  </tr>
+</table>
+
+<table align="center">
+  <tr>
     <td align="center" valign="top"><a href="docs/screenshots/nreader-details.webp"><img src="docs/screenshots/nreader-details.webp" alt="Gallery details" width="237"></a><br>Gallery details</td>
     <td align="center" valign="top"><a href="docs/screenshots/nreader-settings.webp"><img src="docs/screenshots/nreader-settings.webp" alt="Settings" width="237"></a><br>Settings</td>
   </tr>
