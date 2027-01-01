@@ -21,9 +21,11 @@ Discover, organize and read hentai with a compact interface designed for one-han
 
 ---
 
-nReader is an independent, open-source Android reader built with Kotlin and Jetpack Compose. It connects to the documented nhentai.net API and brings discovery, reading, library management and private local preferences together in a single dark interface. No ads, no analytics, no third-party tracking SDKs, and no nReader account required.
+nReader is a free, open-source nhentai reader for Android featuring advanced search, personalized recommendations, customizable reading controls, favorites, collections, bookmarks and offline reading.
 
-**Designed for adults.** nReader is an unofficial client, not affiliated with the content provider. It does not host or distribute hentai. Use the service only where permitted, subject to its terms and applicable content rights.
+No ads, no analytics, no tracking and no nReader account required.
+
+**For adults only (18+).** nReader is an unofficial client and is not affiliated with nhentai. It does not host or distribute content.
 
 ## Features
 
