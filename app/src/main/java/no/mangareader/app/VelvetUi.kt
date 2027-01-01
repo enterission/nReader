@@ -45,6 +45,8 @@ internal val VELVET_RADIUS=RoundedCornerShape(6.dp)
 
 @Composable internal fun <T> VelvetSelect(value:T,options:List<T>,label:(T)->String,onSelect:(T)->Unit,icon:ImageVector=Icons.Outlined.Sort,modifier:Modifier=Modifier,compact:Boolean=false){
     var open by remember{mutableStateOf(false)}
+    val locked=LocalAppLocked.current
+    LaunchedEffect(locked){if(locked)open=false}
     Box(modifier){
         Box(Modifier.clip(VELVET_RADIUS).clickable(role=Role.Button){open=true},contentAlignment=Alignment.Center){
             Box(Modifier.matchParentSize().padding(vertical=if(compact)5.dp else 0.dp).clip(VELVET_RADIUS).background(PANEL)
@@ -56,7 +58,7 @@ internal val VELVET_RADIUS=RoundedCornerShape(6.dp)
                 Icon(if(open)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,null,tint=MUTED,modifier=Modifier.size(16.dp))
             }
         }
-        DropdownMenu(expanded=open,onDismissRequest={open=false},modifier=Modifier.widthIn(min=180.dp,max=240.dp).background(PANEL)){
+        DropdownMenu(expanded=open&&!locked,onDismissRequest={open=false},modifier=Modifier.widthIn(min=180.dp,max=240.dp).background(PANEL)){
             options.forEach{option->
                 val selected=option==value
                 Row(Modifier.fillMaxWidth().padding(horizontal=5.dp,vertical=2.dp).heightIn(min=44.dp)
@@ -120,6 +122,9 @@ internal val VELVET_RADIUS=RoundedCornerShape(6.dp)
 }
 @Composable internal fun VelvetConfirmation(onDismissRequest:()->Unit,title:@Composable ()->Unit,text:@Composable ()->Unit,
     confirmButton:@Composable ()->Unit,dismissButton:@Composable ()->Unit,destructive:Boolean=false){
+    val locked=LocalAppLocked.current
+    LaunchedEffect(locked){if(locked)onDismissRequest()}
+    if(locked)return
     AlertDialog(onDismissRequest=onDismissRequest,containerColor=Color(0xFF1B1620),shape=RoundedCornerShape(10.dp),
         title={Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
             Icon(if(destructive)Icons.Outlined.DeleteOutline else Icons.Outlined.Info,null,tint=if(destructive)Color(0xFFD98D9C)else ACCENT,modifier=Modifier.size(23.dp))

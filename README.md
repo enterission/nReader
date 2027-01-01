@@ -102,7 +102,9 @@ Automatic checks are limited to once per day. An update notification opens the o
 - **No ads or telemetry:** nReader has no advertising or analytics SDKs and does not send usage statistics to an nReader service.
 - **Local by default:** favorites, collections, bookmarks, hidden hentai, preferences, recommendation signals, reading history and personal statistics are stored on your device. Optional favorite synchronization sends only the relevant account operations to the provider when explicitly requested.
 - **Protected credentials:** API credentials are encrypted at rest with Android Keystore-backed keys. They are not sent to GitHub or image-CDN hosts and are excluded from app backups.
-- **App lock:** use Android's device PIN or supported biometrics, with an adjustable auto-lock delay.
+- **App lock:** use Android's device PIN or supported biometrics, with an adjustable auto-lock delay, including Immediately.
+- **Screen privacy:** optionally hide recent-app previews on Android 13 and later (on by default); normal screenshots and recordings are unchanged.
+- **Reading history:** disable new history and progress without deleting existing records, or clear all reading history and saved positions. For you excludes history while saving is disabled and discards old recommendation sessions when history is cleared or toggled.
 - **Private downloads:** authorized offline files and cache are managed inside app-private storage. Manual backups are separate from downloaded files and may contain private library data; keep them secure.
 - **Network access:** the reader contacts the configured content provider and its validated media hosts for live browsing, and GitHub for update checks. These services receive ordinary connection metadata. nReader is not a VPN or anonymity service.
 
@@ -110,11 +112,11 @@ See the [security documentation](SECURITY.md) for implementation details, safegu
 
 ## About this release
 
-**Source version: v0.45** · Version code **48**
+**Source version: v0.46** · Version code **49**
 
 The first public release is based on the tested v0.38–v0.39 development series: responsive gallery layouts, the merged Statistics and Data & storage settings, a floating For you refresh action, the refined startup animation, tuned image memory handling and consistent header and search controls. Official APKs use the normal, unshrunk release configuration.
 
-The v0.45 source update extends the existing shimmer to tag registers and loading Details, retains Trending results during revalidation, and clarifies how sampled trends are calculated. See the [latest public release](https://github.com/enterission/nReader/releases/latest), [v0.45 release notes](RELEASE-v0.45.md) and [changelog](CHANGELOG.md) for details, benchmark context and release history. Benchmark results depend on the device, network and usage; they are not a performance guarantee.
+The v0.46 source update adds privacy controls, history-aware recommendation reset and app-lock-aware backup handling. See the [latest public release](https://github.com/enterission/nReader/releases/latest), [v0.46 release notes](RELEASE-v0.46.md) and [changelog](CHANGELOG.md) for details, benchmark context and release history. Benchmark results depend on the device, network and usage; they are not a performance guarantee.
 
 ## Build from source
 
@@ -160,7 +162,7 @@ The [Android CI workflow](.github/workflows/android.yml) builds and tests the de
 
 The official update source is configured at build time through the repository variable `NREADER_UPDATE_REPOSITORY` (owner/repository, not a secret). For independent source builds, the equivalent Gradle property is `mangaReaderUpdateRepository`. Keep it unset unless you control the intended release repository.
 
-Keep signing credentials outside the source repository. Official releases must retain the original application ID and signing certificate, use an increasing Android version code, and attach `nReader.apk` to a stable release tag matching the app version. Include `SHA256SUMS.txt` alongside it. See [security notes](SECURITY.md) and [release preparation](RELEASE-v0.45.md).
+Keep signing credentials outside the source repository. Official releases must retain the original application ID and signing certificate, use an increasing Android version code, and attach `nReader.apk` to a stable release tag matching the app version. Include `SHA256SUMS.txt` alongside it. See [security notes](SECURITY.md) and [release preparation](RELEASE-v0.46.md).
 
 </details>
 

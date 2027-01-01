@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.46 — Privacy & history
+
+- Add Hide app previews (Android 13+, enabled by default) and Immediately auto-lock.
+- Clarify history controls; clear both local history stores and saved positions without touching other libraries.
+- Reset For you recommendation sessions when history is cleared or toggled; refresh only on entering the visible feed.
+- Dismiss sensitive dialogs on lock and wait for an unlocked, resumed activity before backup I/O stages.
+- Version code 49; no new permissions, dependencies, endpoints or signing changes.
+
 ## v0.45 — Loading & UI polish
 
 - Reuse the shared, draw-only cover shimmer for Trending tags, Browse all tags and Advanced search. Match the existing register layout; no animation over existing results or on failure.

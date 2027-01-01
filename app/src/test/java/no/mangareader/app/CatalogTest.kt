@@ -115,6 +115,8 @@ class CatalogTest {
         assertFalse(lockAfterAbsence(500L,29999L,30))
         assertTrue(lockAfterAbsence(500L,30500L,30))
         assertEquals(5,validLockDelay(999))
+        assertEquals(0,validLockDelay(0))
+        assertTrue(lockAfterAbsence(100L,100L,0))
         assertTrue(lockAfterAbsence(1000L,900L,5))
     }
 }

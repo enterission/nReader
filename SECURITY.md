@@ -1,4 +1,12 @@
-# nReader security review — v0.33
+# nReader security review — v0.46
+
+## v0.46 focused delta
+
+Recent-app preview suppression uses the Android 13+ activity API, defaults on and does not alter ordinary foreground screenshot or recording behavior. Android 8–12 cannot use that API. Credential and lock screens retain existing FLAG_SECURE protection. The new zero-second delay locks at activity stop; existing delay and biometric behavior are retained. Sensitive confirmations, filter dialogs and dropdowns dismiss on lock. No new permission.
+
+Disabling reading history stops new history and progress without erasing previously stored records. Explicit clearing removes history and position keys from both stores (not image cache, bookmarks, favorites, collections, downloads or counter). Recommendation sessions, reasons and prior suggestions are discarded on a history toggle or clear; subsequent visible loads use the current history preference. Already-issued provider requests cannot be recalled. No promise to erase old network or image cache traces.
+
+Backup picker results wait for an unlocked and resumed activity before reading and writing stages; already-started blocking disk operations may complete. No schema or credential export change. Backup files remain unencrypted and sensitive. Test lock timing, task snapshots and backup picker return on physical devices before release.
 
 ## v0.33 focused delta
 

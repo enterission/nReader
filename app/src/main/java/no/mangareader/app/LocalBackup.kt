@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -197,17 +198,21 @@ private fun restoreBackup(context:Context,text:String){
     var note by remember{mutableStateOf("")}
     var confirmImport by remember{mutableStateOf(false)}
     val active=LocalMediaActive.current
+    val access=LocalBackupAccess.current
+    suspend fun awaitAccess(){snapshotFlow{access.allowed}.first{it}}
     LaunchedEffect(active){if(!active)confirmImport=false}
     val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri:Uri?->
         if(uri!=null){
             busy=true;onBusyChange(true)
             scope.launch{
                 try{
+                    awaitAccess()
+                    val bytes=withContext(Dispatchers.IO){exportBackup(context).toByteArray(Charsets.UTF_8).also{require(it.size<=BACKUP_LIMIT)}}
+                    awaitAccess()
                     withContext(Dispatchers.IO){
-                        val bytes=exportBackup(context).toByteArray(Charsets.UTF_8)
-                        require(bytes.size<=BACKUP_LIMIT)
                         context.contentResolver.openOutputStream(uri,"wt")?.use{it.write(bytes)}?:error("File unavailable")
                     }
+                    awaitAccess()
                     note="Backup exported."
                 }catch(e:CancellationException){throw e}catch(_:Exception){note="Could not export backup."}finally{busy=false;onBusyChange(false)}
             }
@@ -218,10 +223,11 @@ private fun restoreBackup(context:Context,text:String){
             busy=true;onBusyChange(true)
             scope.launch{
                 try{
-                    withContext(Dispatchers.IO){
-                        val text=context.contentResolver.openInputStream(uri)?.use{it.readBoundedUtf8(BACKUP_LIMIT)}?:error("File unavailable")
-                        restoreBackup(context,text)
-                    }
+                    awaitAccess()
+                    val text=withContext(Dispatchers.IO){context.contentResolver.openInputStream(uri)?.use{it.readBoundedUtf8(BACKUP_LIMIT)}?:error("File unavailable")}
+                    awaitAccess()
+                    withContext(Dispatchers.IO){restoreBackup(context,text)}
+                    awaitAccess()
                     note="Backup restored. Reopening app…"
                     activity?.recreate()
                 }catch(e:CancellationException){throw e}catch(_:Exception){note="Backup could not be restored. Check the file format and available storage."}finally{busy=false;onBusyChange(false)}
@@ -233,6 +239,7 @@ private fun restoreBackup(context:Context,text:String){
     VelvetAction("Export backup",{exportLauncher.launch("nReader-backup.json")},Modifier.fillMaxWidth(),Icons.Outlined.FileUpload,primary=true,enabled=!busy)
     HorizontalDivider(color=LINE)
     SettingsAction("Import backup",{confirmImport=true},Modifier.fillMaxWidth(),Icons.Outlined.FileDownload,enabled=!busy)
+    if(busy&&!access.allowed)Text("Waiting for app unlock…",color=MUTED,style=MaterialTheme.typography.bodySmall)
     if(note.isNotBlank())Text(note,color=MUTED,style=MaterialTheme.typography.bodySmall)
     if(confirmImport&&active)VelvetConfirmation(onDismissRequest={confirmImport=false},title={Text("Import backup?")},
         text={Text("This replaces your current favorites, tags, history and display settings, including collections, bookmarks and hidden hentai if the backup contains them. Older backups preserve registers they do not contain. Your API key and lock settings are kept. Account sync is disabled until you enable it again. Export your current data first if you want to keep it.")},

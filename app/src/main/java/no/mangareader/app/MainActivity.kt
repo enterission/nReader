@@ -129,6 +129,7 @@ class MainActivity : FragmentActivity() {
         // Protect credential restoration before the first frame.
         // AppEntry retains the flag on that screen and according to the user's privacy options.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if(android.os.Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(!getSharedPreferences("reader_settings",Context.MODE_PRIVATE).getBoolean("hide_app_previews",true))
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = ACCENT, onPrimary = BG, primaryContainer=ACTIVE, onPrimaryContainer=ACCENT,
@@ -174,6 +175,12 @@ class MainActivity : FragmentActivity() {
     var personalRows by remember{mutableStateOf(listOf<Gallery>())}
     var personalLanguages by remember{mutableStateOf(emptySet<String>())}
     var demoShown by remember{mutableStateOf(emptySet<String>())}
+    var personalNeedsReload by remember{mutableStateOf(false)}
+    fun invalidateHistoryRecommendations(){personalRows=emptyList();demoShown=emptySet();personalNeedsReload=true}
+    var observedHistoryMode by remember{mutableStateOf(settings.saveHistory)}
+    LaunchedEffect(settings.saveHistory){
+        if(observedHistoryMode!=settings.saveHistory){observedHistoryMode=settings.saveHistory;invalidateHistoryRecommendations()}
+    }
     val searchGrid=rememberLazyGridState()
     val favoritesGrid=rememberLazyGridState()
     val historyGrid=rememberLazyGridState()
@@ -229,9 +236,7 @@ class MainActivity : FragmentActivity() {
     }
     fun clearHistory(){
         history=emptyList();positions.clear()
-        val editor=prefs.edit().remove("history")
-        prefs.all.keys.filter{it.startsWith("page_")}.forEach{editor.remove(it)}
-        editor.apply()
+        invalidateHistoryRecommendations()
     }
     fun toggleFavoriteTag(tag: String) {
         favoriteTags=changeFavoriteTag(favoriteTags.toList(),blockedTags.toList(),tag){it}.toSet()
@@ -287,6 +292,7 @@ class MainActivity : FragmentActivity() {
     fun removeHistory(g:Gallery){
         history=history.filter{it!=g.id};positions.remove(g.id)
         prefs.edit().putString("history",history.joinToString(",")).remove("page_"+g.id).apply()
+        invalidateHistoryRecommendations()
     }
     fun openRead(g:Gallery){openDetail(g);startReading(g)}
     fun savePosition(id: String, page: Int) {
@@ -302,7 +308,10 @@ class MainActivity : FragmentActivity() {
         personalRows=diversePersonal(catalog.ranked(Feed.TODAY).map{PersonalCandidate(it,discovery=it.added>0)},profile,
             if(settings.saveHistory)positions.toMap()else emptyMap(),personalLanguages,emptySet(),demoShown,System.nanoTime(),60)
         demoShown=personalRows.map{it.id}.toSet()
-        personalOpen=true;scope.launch{personalGrid.scrollToItem(0)}
+        personalNeedsReload=false;personalOpen=true;scope.launch{personalGrid.scrollToItem(0)}
+    }
+    LaunchedEffect(personalNeedsReload,personalOpen,showSettings,destination,detail,reading){
+        if(personalNeedsReload&&personalOpen&&!showSettings&&destination==Destination.HOME&&detail==null&&!reading)openPersonal()
     }
     fun openSavedTagView(view:SavedTagView){savedTagView=view;browseAll=false;tagDraft="";tagLetter="All";keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}
     fun closeTagBrowser(){savedTagView=SavedTagView.NONE;browseAll=false;tagDraft="";tagLetter="All";keyboard?.hide();focusManager.clearFocus();scope.launch{tagsList.scrollToItem(0)}}

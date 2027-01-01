@@ -266,6 +266,7 @@ private data class DetailSearchReturn(
     var personalRequest by remember{mutableIntStateOf(0)}
     var personalLoaded by remember{mutableIntStateOf(-1)}
     var personalSession by remember{mutableStateOf<PersonalFeedSession?>(null)}
+    var personalSessionKey by remember{mutableStateOf<List<Any>?>(null)}
     var personalRows by remember{mutableStateOf(listOf<Gallery>())}
     var personalReasons by remember{mutableStateOf(emptyMap<String,String>())}
     var personalBusy by remember{mutableStateOf(false)}
@@ -275,6 +276,16 @@ private data class DetailSearchReturn(
     var personalLanguages by remember{mutableStateOf(emptySet<String>())}
     var previouslySuggested by remember{mutableStateOf(emptyList<String>())}
     var forcePersonalRefresh by remember{mutableStateOf(false)}
+    fun invalidateHistoryRecommendations(){
+        personalMerge.clear();personalSession=null;personalSessionKey=null
+        personalRows=emptyList();personalReasons=emptyMap();previouslySuggested=emptyList()
+        personalGeneration++;personalRequest=0;personalLoaded=-1
+        personalMore=false;personalAutoMore=false;personalNote="";personalBusy=personalOpen;forcePersonalRefresh=false
+    }
+    var observedHistoryMode by remember{mutableStateOf(settings.saveHistory)}
+    LaunchedEffect(settings.saveHistory){
+        if(observedHistoryMode!=settings.saveHistory){observedHistoryMode=settings.saveHistory;invalidateHistoryRecommendations()}
+    }
     fun openPersonal(refresh:Boolean=true,clear:Boolean=false,fresh:Boolean=false){
         forcePersonalRefresh=fresh
         if(refresh)previouslySuggested=(personalRows.map{it.id}+previouslySuggested).distinct().take(240)
@@ -513,9 +524,7 @@ private data class DetailSearchReturn(
     }
     fun clearHistory(){
         history=emptyList();positions.clear()
-        val editor=prefs.edit().remove("history")
-        prefs.all.keys.filter{it.startsWith("position_")}.forEach{editor.remove(it)}
-        editor.apply()
+        invalidateHistoryRecommendations()
     }
     fun star(t:ApiTag){
         favoriteTags=changeFavoriteTag(favoriteTags,blockedTags,t){it.id}
@@ -730,6 +739,7 @@ private data class DetailSearchReturn(
     fun removeHistory(g:Gallery){
         history=history.filter{it.id!=g.id};positions.remove(g.id)
         prefs.edit().putString("history",encodeSavedRows(history)).remove("position_"+g.id).apply()
+        invalidateHistoryRecommendations()
     }
     val favIds=remember(saved){saved.map{it.id}.toSet()}
 
@@ -737,7 +747,6 @@ private data class DetailSearchReturn(
     val personalProfileKey=remember(saved,history,favoriteTags,blockedTags,extras.hiddenIds,personalLanguages,settings.saveHistory){
         listOf(saved,if(settings.saveHistory)history.take(20)else emptyList<SavedLiveRow>(),favoriteTags,blockedTags,extras.hiddenIds,personalLanguages,settings.saveHistory)
     }
-    var personalSessionKey by remember{mutableStateOf<List<Any>?>(null)}
     fun nextPersonal(){
         if(personalBusy||!personalMore)return
         if(personalSessionKey!=personalProfileKey){openPersonal(refresh=false,clear=false);return}
@@ -752,7 +761,7 @@ private data class DetailSearchReturn(
     val foregroundHome=networkEnabled&&tab==Destination.HOME&&selectedId==null&&!showSettings&&!personalOpen
     val foregroundLatest=networkEnabled&&tab==Destination.LATEST&&selectedId==null&&!showSettings
     val foregroundPersonal=networkEnabled&&tab==Destination.HOME&&selectedId==null&&!showSettings&&personalOpen
-    LaunchedEffect(foregroundPersonal,personalGeneration,personalRequest){
+    LaunchedEffect(foregroundPersonal,personalGeneration,personalRequest,settings.saveHistory){
         if(!foregroundPersonal){personalBusy=false;return@LaunchedEffect}
         if(personalLoaded==personalRequest)return@LaunchedEffect
         personalBusy=true;personalNote=""

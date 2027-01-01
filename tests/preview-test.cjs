@@ -141,7 +141,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.45"));
+assert($("#app").innerHTML.includes("Installed version · v0.46"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -154,7 +154,9 @@ assert(!settingsMarkup().includes("Comfortable"));
 click({choice:"columns",value:"3"});assert.equal(settings.columns,3);assert(grid(data).includes("grid three"));
 settings.lock=true;click({settingsSection:"Privacy"});assert(settingsMarkup().includes("Auto-lock delay"));
 click({choice:"lockDelay",value:"30"});assert.equal(settings.lockDelay,30);
-assert(!settingsMarkup().includes("Protect app previews"));
+assert(settingsMarkup().includes("Hide app previews"));
+assert(settingsMarkup().includes("Immediately"));
+click({choice:"lockDelay",value:"0"});assert.equal(settings.lockDelay,0);
 click({settingsSection:"Data & storage"});assert(settingsMarkup().includes("Export"));
 assert(cover(data[0]).includes("cover-language"));
 state.settingsOpen=false;state.tab="Search";state.mode="all";state.query="1";state.include=[];state.exclude=[];state.languages=[];state.min=0;state.max=1000;assert.equal(ids(filter(data,"1",[],[],true)),"01");
@@ -585,5 +587,17 @@ assert(previewTagSkeleton(true,false).includes("trend"));
 assert(previewTagSkeleton(false,true).includes("builder"));
 console.log("PASS: v0.45 shared tag skeleton markup and percentage-point copy");
 
+
+// v0.46: history privacy invalidation retains unrelated data.
+state.settingsOpen=true;state.settingsSection="Privacy";state.personal=true;
+state.personalIds=["01"];state.personalSeen=["02"];state.personalProfileKey="old";
+const beforePrivacyFavorites=state.favorites.slice();
+const beforePrivacyHistory=state.history.slice();
+invalidateHistoryRecommendations();
+assert.deepEqual(state.personalIds,[]);assert.deepEqual(state.personalSeen,[]);assert.equal(state.personalProfileKey,null);
+assert.deepEqual(state.history,beforePrivacyHistory);assert.deepEqual(state.favorites,beforePrivacyFavorites);
+assert(settingsMarkup().includes("Existing data is kept."));
+assert(settingsMarkup().includes("Android 13 and later"));
+console.log("PASS: v0.46 privacy controls and recommendation invalidation");
 
 `,ctx)

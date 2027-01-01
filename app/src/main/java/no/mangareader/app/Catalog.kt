@@ -168,7 +168,7 @@ fun tagTerms(query: String): List<String> =
         .map { it.value.removePrefix("-").removePrefix("tag:").trim('"') }.distinct().toList()
 
 // Lock delay applies only when returning to a living activity. Cold start is always locked.
-internal val LOCK_DELAYS=listOf(5,15,30,60,300)
+internal val LOCK_DELAYS=listOf(0,5,15,30,60,300)
 internal fun validLockDelay(seconds:Int)=seconds.takeIf{it in LOCK_DELAYS}?:5
 internal fun lockAfterAbsence(stoppedAt:Long,now:Long,seconds:Int)=now<stoppedAt || now-stoppedAt>=validLockDelay(seconds)*1000L
 internal fun galleryIdInput(query:String):String? = query.trim().takeIf{it.matches(Regex("[1-9][0-9]{0,18}"))&&it.toLongOrNull()!=null}

@@ -10,6 +10,9 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import android.os.SystemClock
+import android.os.Build
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -58,6 +61,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalDensity
@@ -91,14 +95,23 @@ internal class ReaderSettings(context:Context) {
             if(!prefs.contains("rtl"))putBoolean("rtl",rtl)
         }.apply()
     }
+    var hideAppPreviews by mutableStateOf(prefs.getBoolean("hide_app_previews",true))
     var lockDelay by mutableIntStateOf(validLockDelay(prefs.getInt("lock_delay",5)))
     fun save(){prefs.edit().putInt("columns",columns).putBoolean("titles",showTitles).putBoolean("pages",showPages)
         .putBoolean("history",saveHistory).putBoolean("rtl",rtl).putBoolean("vertical",vertical).putBoolean("immersive",immersive)
-        .putBoolean("awake",awake).putBoolean("auto_hide",autoHide).remove("protect").putBoolean("lock",deviceLock).putInt("lock_delay",lockDelay).putBoolean("auto_updates",autoUpdates).putBoolean("show_counter",showCounter).putBoolean("volume_paging",volumePaging).putBoolean("trim_margins",trimMargins).putBoolean("tap_zones",tapZones).putString("tap_left",tapLeft.name).putString("tap_right",tapRight.name).apply()}
+        .putBoolean("awake",awake).putBoolean("auto_hide",autoHide).remove("protect").putBoolean("lock",deviceLock).putInt("lock_delay",lockDelay).putBoolean("hide_app_previews",hideAppPreviews).putBoolean("auto_updates",autoUpdates).putBoolean("show_counter",showCounter).putBoolean("volume_paging",volumePaging).putBoolean("trim_margins",trimMargins).putBoolean("tap_zones",tapZones).putString("tap_left",tapLeft.name).putString("tap_right",tapRight.name).apply()}
 }
 internal val LocalReaderSettings=staticCompositionLocalOf<ReaderSettings>{error("ReaderSettings missing")}
+internal val LocalAppLocked=staticCompositionLocalOf{false}
+internal class BackupAccess {
+    var resumed by mutableStateOf(false)
+    var locked by mutableStateOf(true)
+    val allowed get()=resumed&&!locked
+}
+internal val LocalBackupAccess=staticCompositionLocalOf<BackupAccess>{error("Backup access missing")}
 private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable internal fun AppEntry(){
     val ctx=LocalContext.current
     val settings=remember{ReaderSettings(ctx)}
@@ -117,12 +130,19 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     var prompting by remember{mutableStateOf(false)}
     var foregroundEntry by remember{mutableIntStateOf(0)}
     var foreground by remember{mutableStateOf(true)}
+    val backupAccess=remember{BackupAccess()}
+    var stoppedAt by remember{mutableStateOf<Long?>(null)}
+    val keyboard=LocalSoftwareKeyboardController.current
+    val focusManager=LocalFocusManager.current
+    LaunchedEffect(locked,settings.deviceLock){
+        if(locked&&settings.deviceLock){keyboard?.hide();focusManager.clearFocus(force=true)}
+    }
     fun unlock(){
         if(activity==null || prompting)return
         if(BiometricManager.from(ctx).canAuthenticate(authenticators)!=BiometricManager.BIOMETRIC_SUCCESS){authError="Set up a screen lock or biometric in Android settings.";return}
         prompting=true;authError=""
         val prompt=BiometricPrompt(activity,ContextCompat.getMainExecutor(ctx),object:BiometricPrompt.AuthenticationCallback(){
-            override fun onAuthenticationSucceeded(result:BiometricPrompt.AuthenticationResult){prompting=false;locked=false;authError=""}
+            override fun onAuthenticationSucceeded(result:BiometricPrompt.AuthenticationResult){prompting=false;locked=false;backupAccess.locked=false;stoppedAt=null;authError=""}
             override fun onAuthenticationError(errorCode:Int,errString:CharSequence){prompting=false;authError=errString.toString()}
             override fun onAuthenticationFailed(){authError="Not recognized. Try again."}
         })
@@ -130,16 +150,24 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
             .setSubtitle("Use your device's screen lock or biometric").setAllowedAuthenticators(authenticators).build())
     }
     DisposableEffect(activity){
-        var stoppedAt:Long?=null
+        backupAccess.locked=locked&&settings.deviceLock
         val observer=LifecycleEventObserver{_,event->
             when(event){
-                Lifecycle.Event.ON_STOP -> {foreground=false;stoppedAt=SystemClock.elapsedRealtime()}
+                Lifecycle.Event.ON_PAUSE -> {backupAccess.resumed=false}
+                Lifecycle.Event.ON_RESUME -> {backupAccess.locked=locked&&settings.deviceLock;backupAccess.resumed=true}
+                Lifecycle.Event.ON_STOP -> {
+                    foreground=false;backupAccess.resumed=false;stoppedAt=SystemClock.elapsedRealtime()
+                    if(settings.deviceLock&&settings.lockDelay==0){
+                        locked=true;backupAccess.locked=true
+                        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
                 Lifecycle.Event.ON_START -> {
                     foreground=true;foregroundEntry++
                     val away=stoppedAt
                     stoppedAt=null
                     if(settings.deviceLock && away!=null && lockAfterAbsence(away,SystemClock.elapsedRealtime(),settings.lockDelay)){
-                        locked=true
+                        locked=true;backupAccess.locked=true
                         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     }
                 }
@@ -150,6 +178,8 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
         onDispose{activity?.lifecycle?.removeObserver(observer)}
     }
     SideEffect{
+        backupAccess.locked=locked&&settings.deviceLock
+        if(Build.VERSION.SDK_INT>=33)activity?.setRecentsScreenshotEnabled(!settings.hideAppPreviews)
         if(credentialScreen||(locked&&settings.deviceLock))activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
@@ -163,7 +193,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
         // content while the full-screen authentication dialog is active.
         val hideReader=locked && settings.deviceLock
         val privacyModifier=if(hideReader) Modifier.alpha(0f).clearAndSetSemantics{} else Modifier
-        CompositionLocalProvider(LocalMediaActive provides (foreground&&!hideReader)){
+        CompositionLocalProvider(LocalMediaActive provides (foreground&&!hideReader),LocalAppLocked provides hideReader,LocalBackupAccess provides backupAccess){
             Box(Modifier.fillMaxSize().then(privacyModifier)){
                 AppContent(onCredentialScreenChanged={credentialScreen=it;if(it)activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)},allowRestore=!hideReader)
             }
@@ -229,6 +259,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     val extras=LocalLibraryExtras.current
     val hiddenCount=extras.data.hidden.count{(offlineId(it.id)!=null)==counterLive}
     var backupBusy by remember{mutableStateOf(false)}
+    val privacyScope=rememberCoroutineScope()
     val updates=LocalAppUpdates.current
     val updateAvailable=updates.available!=null
     fun toggle(name:String){if(!syncBusy&&!backupBusy)expanded=if(expanded==name)null else name}
@@ -242,12 +273,24 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
         dismissButton={TextButton(onClick={forgetKey=false}){Text("Cancel")}}
     )
     BackHandler { goBack() }
-    if(clear) VelvetConfirmation(onDismissRequest={clear=false},destructive=true,title={Text("Clear reading history?")},text={Text("Saved reading positions are also removed. Your favorites are kept.")},confirmButton={ConfirmAction("Clear",{clear=false;clearHistory();listOf("reader_library","reader_live").forEach{name->
-            val historyPrefs=ctx.getSharedPreferences(name,Context.MODE_PRIVATE)
-            val editor=historyPrefs.edit().remove("history")
-            historyPrefs.all.keys.filter{it.startsWith("page_")||it.startsWith("position_")}.forEach{editor.remove(it)}
-            editor.apply()
-        };note="History cleared."},destructive=true)},dismissButton={TextButton(onClick={clear=false}){Text("Cancel")}})
+    if(clear) VelvetConfirmation(onDismissRequest={clear=false},destructive=true,title={Text("Clear reading history?")},
+        text={Text("This removes all saved reading history and positions. Favorites, bookmarks, collections, downloads, counter and image cache are kept.")},
+        confirmButton={ConfirmAction("Clear",{clear=false;backupBusy=true
+            privacyScope.launch{
+                try{
+                    val success=withContext(Dispatchers.IO){
+                        listOf("reader_library","reader_live").map{name->
+                            val historyPrefs=ctx.getSharedPreferences(name,Context.MODE_PRIVATE)
+                            val editor=historyPrefs.edit().remove("history")
+                            historyPrefs.all.keys.filter{it.startsWith("page_")||it.startsWith("position_")}.forEach{editor.remove(it)}
+                            editor.commit()
+                        }.all{it}
+                    }
+                    clearHistory()
+                    note=if(success)"History cleared." else "Could not confirm all history was cleared. Please try again."
+                }finally{backupBusy=false}
+            }
+        },destructive=true)},dismissButton={TextButton(onClick={clear=false}){Text("Cancel")}})
     Scaffold(containerColor=BG,topBar={Column{
         CompactBackHeader(expanded?:"Settings",{goBack()},enabled=!syncBusy&&!backupBusy)
         if(expanded!=null)HorizontalDivider(color=LINE)
@@ -290,7 +333,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                     Text("LTR: left to right. RTL: right to left.",fontSize=12.sp,color=MUTED)
                 }
             }
-            SettingsGroup("Privacy",Icons.Outlined.Security,"App lock and reading history",expanded=="Privacy",{toggle("Privacy")},visible=visible("Privacy"),enabled=!backupBusy){
+            SettingsGroup("Privacy",Icons.Outlined.Security,"App lock, screen privacy and reading history",expanded=="Privacy",{toggle("Privacy")},visible=visible("Privacy"),enabled=!backupBusy){
                 SettingsHero(Icons.Outlined.Security,"App lock","Protect access to nReader")
                 VelvetSwitch("Device PIN or biometric lock",settings.deviceLock){enabled->
                     if(!enabled||BiometricManager.from(ctx).canAuthenticate(authenticators)==BiometricManager.BIOMETRIC_SUCCESS){settings.deviceLock=enabled;settings.save();note=""}
@@ -298,11 +341,17 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 }
                 if(settings.deviceLock){
                     Text("Auto-lock delay",fontSize=12.sp,color=MUTED)
-                    SettingsChoices(listOf("5 s","15 s","30 s","1 min","5 min"),LOCK_DELAYS.indexOf(settings.lockDelay)){settings.lockDelay=LOCK_DELAYS[it];settings.save()}
+                    val selected=LOCK_DELAYS.indexOf(settings.lockDelay)
+                    SettingsChoices(listOf("Immediately","5 s","15 s"),selected){settings.lockDelay=LOCK_DELAYS[it];settings.save()}
+                    SettingsChoices(listOf("30 s","1 min","5 min"),selected-3){settings.lockDelay=LOCK_DELAYS[it+3];settings.save()}
                 }
                 HorizontalDivider(color=LINE)
+                SettingsSectionLabel("Screen privacy")
+                VelvetSwitch("Hide app previews",settings.hideAppPreviews,enabled=Build.VERSION.SDK_INT>=33,
+                    description=if(Build.VERSION.SDK_INT>=33)"Hide content in recent apps. Screenshots and recordings remain unchanged." else "Available on Android 13 and later."){settings.hideAppPreviews=it;settings.save()}
+                HorizontalDivider(color=LINE)
                 SettingsSectionLabel("Reading history")
-                VelvetSwitch("Save reading history",settings.saveHistory){settings.saveHistory=it;settings.save()}
+                VelvetSwitch("Save reading history",settings.saveHistory,description="Turning this off stops new history and progress. Existing data is kept."){settings.saveHistory=it;settings.save()}
                 SettingsAction("Clear reading history",{clear=true},Modifier.fillMaxWidth(),Icons.Outlined.History,destructive=true)
                 if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
             }

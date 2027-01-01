@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.sp
 
 @Composable internal fun SearchFilterButton(filters:CatalogFilters,multiLanguage:Boolean=true,tagCount:Int=0,onBuildTags:((CatalogFilters,Boolean)->Unit)?=null,onRandom:((CatalogFilters,Boolean)->Unit)?=null,randomEnabled:Boolean=true,onFilters:(CatalogFilters,Boolean)->Unit){
     var show by remember{mutableStateOf(false)}
+    val locked=LocalAppLocked.current
+    LaunchedEffect(locked){if(locked)show=false}
     Box(Modifier.size(44.dp)){
         val shape=RoundedCornerShape(8.dp)
         Box(Modifier.align(Alignment.Center).size(44.dp,36.dp).clip(shape).background(HEADER_ACTION_BG)
@@ -49,7 +51,7 @@ import androidx.compose.ui.unit.sp
         }
         if(filters.count+tagCount>0)Text((filters.count+tagCount).toString(),color=ACCENT,fontSize=10.sp,modifier=Modifier.align(Alignment.TopEnd).padding(top=5.dp,end=3.dp))
     }
-    if(show)FilterDialog(filters,multiLanguage,{show=false},tagCount,onBuildTags?.let{action->{draft:CatalogFilters,reset:Boolean->show=false;action(draft,reset)}},onRandom?.let{action->{draft:CatalogFilters,reset:Boolean->show=false;action(draft,reset)}},randomEnabled){draft,reset->onFilters(draft,reset);show=false}
+    if(show&&!locked)FilterDialog(filters,multiLanguage,{show=false},tagCount,onBuildTags?.let{action->{draft:CatalogFilters,reset:Boolean->show=false;action(draft,reset)}},onRandom?.let{action->{draft:CatalogFilters,reset:Boolean->show=false;action(draft,reset)}},randomEnabled){draft,reset->onFilters(draft,reset);show=false}
 }
 
 /** Same language state as the full filter sheet; single choice matches the live API semantics. */

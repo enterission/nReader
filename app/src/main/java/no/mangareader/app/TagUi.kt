@@ -162,11 +162,13 @@ internal fun <T> LazyListScope.tagRegisterItems(values:List<T>,sort:TagSort,name
 /** Keep destructive tag hiding separate from the frequently used favorite/selection buttons. */
 @Composable internal fun TagOptionsMenu(name:String,blocked:Boolean,onToggleBlock:()->Unit){
     var open by remember(name){mutableStateOf(false)}
+    val locked=LocalAppLocked.current
+    LaunchedEffect(locked){if(locked)open=false}
     Box{
         IconButton(onClick={open=true},modifier=Modifier.size(44.dp)){
             Icon(Icons.Outlined.MoreHoriz,"Options for $name",tint=if(blocked)ACCENT else MUTED,modifier=Modifier.size(20.dp))
         }
-        DropdownMenu(expanded=open,onDismissRequest={open=false}){
+        DropdownMenu(expanded=open&&!locked,onDismissRequest={open=false}){
             DropdownMenuItem(text={Text(if(blocked)"Unblock tag" else "Block tag",color=ACCENT)},
                 leadingIcon={Icon(Icons.Outlined.Block,null,tint=ACCENT)},
                 onClick={open=false;onToggleBlock()})
