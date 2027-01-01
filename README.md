@@ -33,13 +33,14 @@ No ads, no analytics, no tracking and no nReader account required.
   <tr>
     <td align="center" valign="top"><a href="docs/screenshots/nreader-home.png"><img src="docs/screenshots/nreader-home.png" alt="Home" width="237"></a><br>Home</td>
     <td align="center" valign="top"><a href="docs/screenshots/nreader-filters.png"><img src="docs/screenshots/nreader-filters.png" alt="Search &amp; filters" width="237"></a><br>Search &amp; filters</td>
-    <td align="center" valign="top"><a href="docs/screenshots/nreader-reader.png"><img src="docs/screenshots/nreader-reader.png" alt="Reader" width="237"></a><br>Reader</td>
+    <td align="center" valign="top"><a href="docs/screenshots/nreader-advanced-search.png"><img src="docs/screenshots/nreader-advanced-search.png" alt="Advanced search" width="237"></a><br>Advanced search</td>
   </tr>
 </table>
 
 <table align="center">
   <tr>
-    <td align="center" valign="top"><a href="docs/screenshots/nreader-details.png"><img src="docs/screenshots/nreader-details.png" alt="Gallery details" width="306"></a><br>Gallery details</td>
+    <td align="center" valign="top"><a href="docs/screenshots/nreader-details.png"><img src="docs/screenshots/nreader-details.png" alt="Gallery details" width="237"></a><br>Gallery details</td>
+    <td align="center" valign="top"><a href="docs/screenshots/nreader-reader.png"><img src="docs/screenshots/nreader-reader.png" alt="Reader" width="237"></a><br>Reader</td>
     <td align="center" valign="top"><a href="docs/screenshots/nreader-settings.png"><img src="docs/screenshots/nreader-settings.png" alt="Settings" width="237"></a><br>Settings</td>
   </tr>
 </table>
