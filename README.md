@@ -38,7 +38,7 @@ nReader is an independent, open-source Android reader built with Kotlin and Jetp
 
 | Organize | Make it yours |
 | :--- | :--- |
-| Favorites, collections and page bookmarks | Velvet Noir dark interface and Midnight Glow icon |
+| Favorites, collections and page bookmarks | Clean dark interface |
 | Favorite artists, groups and tags | Switch between 1–4 gallery columns |
 | Reading history and reading statistics | Optional local personal counter |
 | Blocked tags and hidden hentai | Device PIN or biometric app lock with configurable delay |
