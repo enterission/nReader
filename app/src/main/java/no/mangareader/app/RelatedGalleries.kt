@@ -47,8 +47,15 @@ internal fun eligibleRelated(rows:List<Gallery>,currentId:String,blocked:Set<Lon
 /** Largest approved complete layout; retain at most six and never invent results. */
 internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
     val columns=preferredColumns.coerceIn(1,4)
-    // Keep the same recommendation titles when the layout cycles; use a partial final row.
-    return available.coerceIn(0,6) to columns
+    val count=when{available>=6->6;available>=4->4;else->available.coerceAtLeast(0)}
+    return count to columns
+}
+
+@Composable private fun RelatedHeading(){
+    Row(Modifier.fillMaxWidth().padding(start=4.dp),verticalAlignment=Alignment.CenterVertically){
+        Text("Recommended manga",fontSize=15.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+        GalleryCycleButton(boxed=true)
+    }
 }
 
 @Composable internal fun RelatedGalleryRows(galleries:List<Gallery>,favorites:Set<String>,positions:Map<String,Int>,
@@ -62,10 +69,7 @@ internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
     if(visible.isEmpty())return
     val (count,columns)=relatedLayout(visible.size,LocalReaderSettings.current.columns.coerceIn(1,4))
     Column(Modifier.fillMaxWidth().padding(horizontal=2.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-        Row(Modifier.fillMaxWidth().padding(start=4.dp),verticalAlignment=Alignment.CenterVertically){
-            Text("Recommended manga",fontSize=15.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
-            GalleryCycleButton()
-        }
+        RelatedHeading()
         visible.take(count).chunked(columns).forEach{row->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                 row.forEach{g->GalleryTile(g,g.id in favorites,positions[g.id],onOpen,onFavorite,modifier=Modifier.weight(1f),onLongClick={collectionTarget=g},displayColumns=columns)}
@@ -94,10 +98,12 @@ internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
     }
     val rows=raw
     if(rows==null){
-        Row(Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-            Text(if(failed)"Recommendations unavailable" else "Recommended manga",color=MUTED,fontSize=13.sp,modifier=Modifier.weight(1f))
-            if(failed)TextButton(onClick={retry++},enabled=enabled){Text("Retry")}
-
+        Column(Modifier.fillMaxWidth().padding(horizontal=2.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+            RelatedHeading()
+            if(failed)Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
+                Text("Recommendations unavailable",color=MUTED,fontSize=13.sp,modifier=Modifier.weight(1f))
+                TextButton(onClick={retry++},enabled=enabled){Text("Retry")}
+            }
         }
         if(enabled&&!failed){
             val pulse=rememberCoverShimmer()

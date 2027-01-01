@@ -20,7 +20,9 @@ class GalleryHeaderTest {
         assertTrue(boxedCatalogueHeader(Destination.FAVORITES))
         assertFalse(catalogueHeaderShowsGallery(Destination.FAVORITES,false))
         assertTrue(catalogueHeaderShowsGallery(Destination.FAVORITES,true))
-        for (destination in listOf(Destination.SEARCH,Destination.TAGS)) {
+        assertTrue(boxedCatalogueHeader(Destination.TAGS))
+        assertFalse(catalogueHeaderShowsGallery(Destination.TAGS,true))
+        for (destination in listOf(Destination.SEARCH)) {
             assertFalse(boxedCatalogueHeader(destination))
             assertFalse(catalogueHeaderShowsGallery(destination,true))
         }

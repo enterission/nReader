@@ -27,7 +27,7 @@ data class Gallery(
 
 enum class Feed(val label: String) {
     TODAY("Today"), WEEKLY("Weekly"), MONTHLY("Monthly"), ALL_TIME("All time"), LATEST("Latest");
-    val tabLabel:String get()=when(this){WEEKLY->"Week";MONTHLY->"Month";else->label}
+    val tabLabel:String get()=label
 }
 
 enum class FavoriteSort(val label:String){ RECENT("Recently added"), ALPHA("Alphabetical"), PAGES("Page count"), READ("Last read") }

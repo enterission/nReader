@@ -356,7 +356,7 @@ class MainActivity : FragmentActivity() {
                         SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={draft,reset->openBuilder(draft,reset)},onRandom={draft,reset->keyboard?.hide();catalog.unifiedSearch(query,draft,positions,if(reset)emptySet()else include,(if(reset)emptySet()else exclude)+blockedTags).randomOrNull()?.let{openDetail(it)}},randomEnabled=true){next,reset->if(reset){include=emptySet();exclude=emptySet();advancedSearch=false};filters=next;scope.launch{searchGrid.scrollToItem(0)}}
                     }
                     SearchResultsControls(sort,filters.languages,{sort=it;scope.launch{searchGrid.scrollToItem(0)}},{filters=filters.copy(languages=it);scope.launch{searchGrid.scrollToItem(0)}})
-                    SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t},onEdit=if(advancedSearch)({openBuilder()})else null)
+                    SelectedTagsRow(include.sorted(),exclude.sorted(),{it},{t,positive->if(positive)include=include-t else exclude=exclude-t},onEdit=if(advancedSearch)({openBuilder()})else null,onReset=if(filters.count+include.size+exclude.size>0)({filters=CatalogFilters();include=emptySet();exclude=emptySet();advancedSearch=false;scope.launch{searchGrid.scrollToItem(0)}})else null)
                 }
             }else EditorialHeader(destination,if(destination==Destination.LATEST)"Latest releases" else if(personalOpen)"For you" else "Popular",{enterSearch(true)},{closeSearch()},{showSettings=true},builderSnapshot!=null&&destination==Destination.TAGS,{cancelBuilder()},tagBrowserOpen=browseAll||savedTagView!=SavedTagView.NONE,onTagBrowserBack={closeTagBrowser()},tagBrowserTitle=if(savedTagView==SavedTagView.NONE)"Browse tags" else savedTagView.label,onLatestBack={destination=Destination.TAGS},favoriteGalleryVisible=destination==Destination.FAVORITES&&libraryHeaderShowsGallery(demoLibrary,demoLibrary==LibrarySection.COLLECTIONS&&extras.data.collections.any{!it.live&&it.id==demoCollectionId}))},
         bottomBar = {if(builderSnapshot==null)EditorialNavigation(destination){keyboard?.hide();focusManager.clearFocus();focusSearch=false;if(it==Destination.HOME){if(personalOpen)personalOpen=false else if(destination==Destination.HOME)scope.launch{homeGrid.scrollToItem(0)}};destination=it;if(it!=Destination.SEARCH)detailReturns.clear()}}
@@ -388,7 +388,7 @@ class MainActivity : FragmentActivity() {
                 Destination.SEARCH -> {
                     val matches=catalog.unifiedSearch(query,filters,positions,include,exclude+blockedTags)
                     Text("${matches.size} results",color=MUTED,fontSize=11.sp,modifier=Modifier.padding(horizontal=10.dp,vertical=4.dp))
-                    GalleryGrid(matches.ranked(sort),favorites,positions,{openDetail(it)},{toggleFavorite(it)},onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=searchGrid)
+                    GalleryGrid(matches.ranked(sort),favorites,positions,{openDetail(it)},{toggleFavorite(it)},onRead={openRead(it)},onMark={g,done->mark(g,done)},gridState=searchGrid,layoutInHeader=true)
                 }
                 Destination.TAGS -> {
                     val builder=builderSnapshot!=null

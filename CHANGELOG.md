@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.42 — Interface consistency
+
+- Separate Include and Exclude selections into independently expanding columns.
+- Align Search language, ranking, tag summary, Reset and gallery controls with the shared design.
+- Harmonize Tags and saved-creator search fields and Tags header actions.
+- Keep recommendations in groups of four or six when available, with consistent heading and gallery control.
+- Match configurable tap-zone selectors to the existing Velvet design.
+
 ## v0.41 — Library header consistency
 
 - Move Gallery layout into the Favorites and History headers, left of Search and Settings. Match the existing Home button backgrounds, sizes and colors.

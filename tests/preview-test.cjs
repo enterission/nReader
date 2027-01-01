@@ -67,7 +67,7 @@ assert.equal(pagePresets.map(p=>p[2]).join("|"),"Any|0–50|0–100|100+");
 applyRange(0,50);assert.equal(ids(filter(data,"",[],[],true)),"01,02,04,05,06,07,08,09");
 applyRange(0,100);assert.equal(filter(data,"",[],[],true).length,10);
 applyRange(0,1000);
-assert.equal(Object.values(feedTabs).join("|"),"Latest|Today|Week|Month|All time");
+assert.equal(Object.values(feedTabs).join("|"),"Latest|Today|Weekly|Monthly|All time");
 assert.equal(feeds.weekly,"Weekly");assert.equal(feeds.monthly,"Monthly");
 assert.equal(Object.keys(navIcons).join(","),"Home,Tags,Favorites,History");
 assert(!nav().includes('data-tab="Search"'));
@@ -124,7 +124,7 @@ settings.titles=false;settings.pageCount=false;assert(!grid(data).includes('clas
 state.tab="Search";state.mode="title";state.query="rain";state.include=["fantasy"];state.exclude=["mystery"];state.tagsExpanded=false;state.languages=["english"];state.min=20;state.max=60;render();
 assert($("#app").innerHTML.includes("data-search-rank"));
 assert(!$("#app").innerHTML.includes("Favorite tags"));assert(!$("#app").innerHTML.includes("Frequently used"));assert(!$("#app").innerHTML.includes("Recently used"));
-assert(activeTags().includes("+1"));assert(activeTags().includes("−1"));assert(!activeTags().includes('data-remove='));
+assert(activeTags().includes('class="tag-count">2'));assert(!activeTags().includes("−1"));assert(!activeTags().includes('data-remove='));
 click({toggleTags:""});assert(activeTags().includes('tag-positive'));assert(activeTags().includes('tag-negative'));assert(activeTags().includes('data-remove='));
 click({queryClear:""});assert.equal(state.query,"");assert.equal(state.include.join(","),"fantasy");assert.equal(state.exclude.join(","),"mystery");assert.equal(state.languages.join(","),"english");assert.equal(state.max,60);
 click({searchRank:"weekly"});assert.equal(state.sort,"weekly");
@@ -141,7 +141,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.41"));
+assert($("#app").innerHTML.includes("Installed version · v0.42"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -294,7 +294,7 @@ console.log("PASS: v0.21 recommendation back/scroll, cover links, restart, arrow
 
 // v0.22: no new search bar, direct edit on existing row; filter draft commit and cancel.
 state.tab="Search";state.detail=null;state.settingsOpen=false;state.filtersOpen=false;state.include=[];state.exclude=[];state.languages=[];state.min=0;state.max=1000;state.hideCompleted=false;state.blockedTags=[];render();
-assert.equal(activeTags(),"");assert(!$("#app").innerHTML.includes("Advanced search"));
+assert(!activeTags().includes("data-toggle-tags"));assert(activeTags().includes("data-gallery-cycle"));assert(!$("#app").innerHTML.includes("Advanced search"));
 click({filters:""});assert(filterMarkup().includes("Advanced search"));draftLanguages=["japanese"];$("#min-pages").value="5";$("#max-pages").value="50";$("#hide-completed").checked=true;
 click({addTags:""});assert.equal(state.tab,"Tags");assert.equal(state.languages[0],"japanese");assert.equal(state.min,5);assert.equal(state.max,50);assert(state.hideCompleted);
 assert(!header("Advanced search").includes("data-settings"));
@@ -305,7 +305,7 @@ state.blockedTags=["mystery"];assert(tagRowMarkup("mystery").includes("disabled"
 click({showResults:""});assert.equal(state.tab,"Search");assert.equal(state.max,50);assert(state.hideCompleted);assert(activeTags().includes("data-edit-tags"));
 click({editTags:""});assert.equal(state.tab,"Tags");click({clear:""});click({builderBack:""});assert(state.include.includes("adventure"));assert.equal(state.max,50);
 click({filters:""});draftLanguages=["english"];$("#min-pages").value="0";$("#max-pages").value="100";$("#hide-completed").checked=false;click({addTags:""});assert.equal(state.max,100);click({builderBack:""});assert.equal(state.max,50);assert.equal(state.languages[0],"japanese");assert(state.hideCompleted);
-assert.equal(relatedLayout(5,2).count,5);assert.equal(relatedLayout(6,2).count,6);assert.equal(relatedLayout(5,3).columns,3);assert.equal(relatedLayout(6,4).count,6);
+assert.equal(relatedLayout(5,2).count,4);assert.equal(relatedLayout(6,2).count,6);assert.equal(relatedLayout(5,3).columns,3);assert.equal(relatedLayout(6,4).count,6);
 state.settingsOpen=false;state.detail=null;state.tab="Home";state.feed="today";state.blockedTags=[];state.limit=6;render();assert(grid(data).includes("data-more"));loadMore();assert(state.limit>6);
 settings.vertical=true;state.settingsSection="Display & reader";assert(!settingsMarkup().includes("Reading direction"));settings.vertical=false;assert(settingsMarkup().includes("Reading direction"));
 console.log("PASS: v0.22 compact Advanced search, row toggles, filter transaction, related layouts, Today preview and Swipe-only direction");
@@ -511,7 +511,7 @@ for(const tab of ["Home","Latest"]){
     assert(markup.includes('class="header-actions boxed-actions"'));
     for(const action of ["data-gallery-cycle","data-search-focus","data-settings"])assert.equal((markup.match(new RegExp(action,"g"))||[]).length,1);
 }
-state.tab="Tags";assert(!header("Tags").includes("boxed-actions"));
+state.tab="Tags";assert(header("Tags").includes("boxed-actions"));assert(!header("Tags").includes("data-gallery-cycle"));
 state.tab="Home";assert(!header("Details",true).includes("boxed-actions"));
 console.log("PASS: v0.39 shared catalogue header actions with scoped Design B");
 
@@ -536,5 +536,19 @@ state.creatorView="artist";assert(!header("Favorite artists",true).includes("dat
 state.tab="History";assertHeaderCycle(1);
 state.tab="Home";state.personal=false;assertHeaderCycle(1);
 console.log("PASS: v0.41 no duplicate gallery controls in Favorites, downloads, collections or History and none on non-gallery registers");
+
+// v0.42: independent column membership, singular count, filter reset and stable layout.
+state.tab="Search";state.query="fantasy";state.sort="weekly";state.languages=["english"];state.min=10;state.max=50;state.hideCompleted=true;state.include=["adventure"];state.exclude=["mystery"];state.advancedSearch=true;state.includeOpen=true;state.excludeOpen=true;
+let v42builder=builderMarkup();
+assert(v42builder.indexOf('data-selection="include"')<v42builder.indexOf('data-remove="adventure"'));
+assert(v42builder.indexOf('data-remove="adventure"')<v42builder.indexOf('data-selection="exclude"'));
+assert(v42builder.indexOf('data-selection="exclude"')<v42builder.indexOf('data-remove="mystery"'));
+state.excludeOpen=false;assert(!builderMarkup().includes('data-remove="mystery"'));state.exclude=[];
+assert(builderActionsMarkup().includes("Show results (1 tag)"));
+assert(activeTags().includes("data-search-reset"));assert(activeTags().includes("data-edit-tags"));assert(activeTags().includes("boxed-cycle"));
+state.blockedTags=["comedy"];render();assert.equal(($("#app").innerHTML.match(/data-gallery-cycle/g)||[]).length,1);
+click({searchReset:""});assert.equal(state.query,"fantasy");assert.equal(state.sort,"weekly");assert.equal(state.languages.length,0);assert.equal(state.include.length,0);assert.equal(state.exclude.length,0);assert.equal(state.min,0);assert.equal(state.max,1000);assert(!state.hideCompleted);assert(!state.advancedSearch);assert.deepEqual(state.blockedTags,["comedy"]);assert(!activeTags().includes("data-search-reset"));assert(activeTags().includes("data-gallery-cycle"));
+for(const c of [1,2,3,4])for(let available=0;available<=8;available++){const l=relatedLayout(available,c);assert.equal(l.count,available>=6?6:available>=4?4:available);assert.equal(l.columns,c)}
+console.log("PASS: v0.42 independent selections, reset preserves query/sort/blocked tags, one boxed cycle and four/six recommendations");
 
 `,ctx)

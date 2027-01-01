@@ -16,10 +16,10 @@ class RelatedGalleriesTest {
         assertTrue(eligibleRelated(rows,"self",setOf(99L)).isEmpty())
     }
     @Test fun keepsSameRecommendationsAcrossAllColumnCounts(){
-        assertEquals(5 to 2,relatedLayout(5,2))
+        assertEquals(4 to 2,relatedLayout(5,2))
         assertEquals(6 to 2,relatedLayout(6,2))
         assertEquals(6 to 3,relatedLayout(6,3))
-        assertEquals(5 to 3,relatedLayout(5,3))
+        assertEquals(4 to 3,relatedLayout(5,3))
         assertEquals(6 to 4,relatedLayout(6,4))
         assertEquals(3 to 3,relatedLayout(3,3))
         assertEquals(1 to 2,relatedLayout(1,2))

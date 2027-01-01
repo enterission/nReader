@@ -1056,7 +1056,7 @@ private data class DetailSearchReturn(
                         included=included.filter{it.type!="language"};excluded=excluded.filterNot{it.type=="language"&&it.name.lowercase() in next};filters=filters.copy(languages=next);applySearch()
                     }
                 })
-                SelectedTagsRow(included,excluded,{it.name},{t,positive->if(positive)included=included.filter{it.id!=t.id}else excluded=excluded.filter{it.id!=t.id};applySearch()},onEdit=if(advancedSearch)({openBuilder()})else null)
+                SelectedTagsRow(included,excluded,{it.name},{t,positive->if(positive)included=included.filter{it.id!=t.id}else excluded=excluded.filter{it.id!=t.id};applySearch()},onEdit=if(advancedSearch)({openBuilder()})else null,onReset=if(filters.count+included.size+excluded.size>0)({filters=CatalogFilters();included=emptyList();excluded=emptyList();advancedSearch=false;applySearch()})else null)
                 if(randomBusy)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
                 }
             }
@@ -1127,7 +1127,7 @@ private data class DetailSearchReturn(
                     }
                     val more:()->Unit={if(latest){if(!latestLoading){latestLoading=true;latestPage++}}else if(home){if(!homeLoading){homeLoading=true;homePage++}}else if(!loading){loading=true;page++}}
                     if(!home&&!searchArmed)Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("Enter a search or choose filters",color=MUTED,fontSize=13.sp)}
-                    else if(items.isEmpty()&&currentError.isBlank()&&(busy||pendingInitial&&networkEnabled))GallerySkeleton(layoutInHeader=home)
+                    else if(items.isEmpty()&&currentError.isBlank()&&(busy||pendingInitial&&networkEnabled))GallerySkeleton(layoutInHeader=true)
                     else {
                         if(!home&&busy&&items.isNotEmpty()&&currentPage==1)LinearProgressIndicator(Modifier.fillMaxWidth())
                         GalleryGrid(withFlags,favIds,positions,{showDetail(it)},{favorite(it)},footer={
@@ -1135,7 +1135,7 @@ private data class DetailSearchReturn(
                             else if(currentError.isBlank()&&currentPage<lastPage)VelvetAction("Load more",more,Modifier.fillMaxWidth())
                         },onRead={showDetail(it,true)},onMark={g,done->mark(g,done)},
                         onNearEnd=if(!busy&&currentError.isBlank()&&currentPage<lastPage&&visible.isNotEmpty()&&(if(latest)latestAutoMore else if(home)homeAutoMore else searchAutoMore))more else null,
-                        gridState=if(latest)latestGrid else if(home)homeGrid else searchGrid,layoutInHeader=home,paginationEnabled=true,hiddenAlreadyFiltered=true)
+                        gridState=if(latest)latestGrid else if(home)homeGrid else searchGrid,layoutInHeader=true,paginationEnabled=true,hiddenAlreadyFiltered=true)
                     }
                     }
                 }

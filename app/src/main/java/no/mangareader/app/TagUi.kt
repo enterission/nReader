@@ -232,24 +232,33 @@ private val EXCLUDE_BG=Color(0xFF40232F)
     }
 }
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun <T> SelectedTagsRow(inc:List<T>,exc:List<T>,name:(T)->String,remove:(T,Boolean)->Unit,onEdit:(()->Unit)?=null){
-    if(inc.isEmpty()&&exc.isEmpty())return
+@Composable internal fun <T> SelectedTagsRow(inc:List<T>,exc:List<T>,name:(T)->String,remove:(T,Boolean)->Unit,onEdit:(()->Unit)?=null,onReset:(()->Unit)?=null){
+    val count=inc.size+exc.size
     var expanded by remember{mutableStateOf(false)}
     Column(Modifier.padding(horizontal=10.dp,vertical=2.dp)){
-        Row(Modifier.fillMaxWidth().heightIn(min=30.dp),verticalAlignment=Alignment.CenterVertically){
-            Row(Modifier.weight(1f).heightIn(min=30.dp).clickable{expanded=!expanded},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                Text("Active tags",color=MUTED,fontSize=11.sp)
-                Text("+${inc.size}",color=INCLUDE_COLOR,fontSize=12.sp)
-                Text("−${exc.size}",color=EXCLUDE_COLOR,fontSize=12.sp)
-                Icon(if(expanded)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,"Show selected tags",tint=MUTED,modifier=Modifier.size(15.dp))
-            }
-            if(onEdit!=null)Row(Modifier.heightIn(min=44.dp).widthIn(min=52.dp).clip(VELVET_RADIUS).clickable(role=Role.Button,onClick=onEdit).padding(horizontal=3.dp),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                Icon(Icons.Outlined.Edit,"Edit active tags",tint=ACCENT,modifier=Modifier.size(15.dp))
-                Text("Edit",color=ACCENT,fontSize=12.sp)
+        BoxWithConstraints(Modifier.fillMaxWidth()){
+            val narrow=maxWidth<300.dp||LocalDensity.current.fontScale>1.3f
+            Row(Modifier.fillMaxWidth().heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.weight(1f).heightIn(min=44.dp).then(if(count>0)Modifier.clickable(role=Role.Button){expanded=!expanded}else Modifier),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    if(count>0){
+                        Icon(Icons.Outlined.LocalOffer,null,tint=ACCENT,modifier=Modifier.size(16.dp))
+                        Text("Tags",color=INK,fontSize=12.sp,maxLines=1)
+                        Box(Modifier.clip(RoundedCornerShape(12.dp)).background(ACTIVE).padding(horizontal=7.dp,vertical=3.dp)){Text(count.toString(),color=ACCENT,fontSize=11.sp)}
+                        Icon(if(expanded)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,"Show selected tags",tint=MUTED,modifier=Modifier.size(15.dp))
+                    }
+                }
+                if(onReset!=null)Row(Modifier.heightIn(min=44.dp).widthIn(min=44.dp).clip(VELVET_RADIUS).clickable(role=Role.Button,onClick=onReset).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
+                    Icon(Icons.Outlined.Refresh,"Reset filters",tint=ACCENT,modifier=Modifier.size(16.dp))
+                    if(!narrow)Text("Reset",color=ACCENT,fontSize=12.sp,modifier=Modifier.padding(start=4.dp))
+                }
+                if(onEdit!=null&&count>0)Row(Modifier.heightIn(min=44.dp).widthIn(min=44.dp).clip(VELVET_RADIUS).clickable(role=Role.Button,onClick=onEdit).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
+                    Icon(Icons.Outlined.Edit,"Edit active tags",tint=ACCENT,modifier=Modifier.size(15.dp))
+                    if(!narrow)Text("Edit",color=ACCENT,fontSize=12.sp,modifier=Modifier.padding(start=4.dp))
+                }
+                GalleryCycleButton(boxed=true)
             }
         }
-        if(expanded)FlowRow(Modifier.fillMaxWidth().heightIn(max=118.dp).verticalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+        if(expanded&&count>0)FlowRow(Modifier.fillMaxWidth().heightIn(max=118.dp).verticalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             inc.forEach{t->SelectionChip(name(t),true){remove(t,true)}}
             exc.forEach{t->SelectionChip(name(t),false){remove(t,false)}}
         }
@@ -263,17 +272,21 @@ private val EXCLUDE_BG=Color(0xFF40232F)
         search()
         BoxWithConstraints(Modifier.fillMaxWidth()){
             val stacked=maxWidth<260.dp||LocalDensity.current.fontScale>1.4f
-            val includeButton:@Composable (Modifier)->Unit={m->BuilderSelectionButton(true,inc.size,includeOpen,{includeOpen=!includeOpen},m)}
-            val excludeButton:@Composable (Modifier)->Unit={m->BuilderSelectionButton(false,exc.size,excludeOpen,{excludeOpen=!excludeOpen},m)}
-            if(stacked)Column(verticalArrangement=Arrangement.spacedBy(4.dp)){includeButton(Modifier.fillMaxWidth());excludeButton(Modifier.fillMaxWidth())}
-            else Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){includeButton(Modifier.weight(1f));excludeButton(Modifier.weight(1f))}
+            val includeColumn:@Composable (Modifier)->Unit={m->BuilderSelectionColumn(inc,true,includeOpen,{includeOpen=!includeOpen},name,remove,m)}
+            val excludeColumn:@Composable (Modifier)->Unit={m->BuilderSelectionColumn(exc,false,excludeOpen,{excludeOpen=!excludeOpen},name,remove,m)}
+            if(stacked)Column(verticalArrangement=Arrangement.spacedBy(4.dp)){includeColumn(Modifier.fillMaxWidth());excludeColumn(Modifier.fillMaxWidth())}
+            else Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.Top){includeColumn(Modifier.weight(1f));excludeColumn(Modifier.weight(1f))}
         }
-        listOf(true to inc,false to exc).forEach{(positive,values)->
-            if(if(positive)includeOpen else excludeOpen){
-                if(values.isEmpty())Text(if(positive)"No included tags" else "No excluded tags",fontSize=11.sp,color=MUTED,modifier=Modifier.padding(horizontal=5.dp,vertical=3.dp))
-                else FlowRow(Modifier.fillMaxWidth().heightIn(max=100.dp).verticalScroll(rememberScrollState()).padding(vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                    values.forEach{t->SelectionChip(name(t),positive){remove(t,positive)}}
-                }
+    }
+}
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun <T> BuilderSelectionColumn(values:List<T>,positive:Boolean,open:Boolean,onToggle:()->Unit,name:(T)->String,remove:(T,Boolean)->Unit,modifier:Modifier){
+    Column(modifier){
+        BuilderSelectionButton(positive,values.size,open,onToggle,Modifier.fillMaxWidth())
+        if(open){
+            if(values.isEmpty())Text(if(positive)"No included tags" else "No excluded tags",fontSize=11.sp,color=MUTED,modifier=Modifier.padding(horizontal=5.dp,vertical=3.dp))
+            else FlowRow(Modifier.fillMaxWidth().heightIn(max=100.dp).verticalScroll(rememberScrollState()).padding(vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                values.forEach{t->SelectionChip(name(t),positive){remove(t,positive)}}
             }
         }
     }
@@ -292,7 +305,7 @@ private val EXCLUDE_BG=Color(0xFF40232F)
     Column(Modifier.fillMaxWidth()){
         Row(Modifier.fillMaxWidth().padding(top=6.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)){
             VelvetAction("Clear",clear,Modifier.weight(1f),compact=true)
-            VelvetAction("Show results"+if(count>0)" ("+count+" tags)" else "",apply,Modifier.weight(2f),primary=true,compact=true)
+            VelvetAction("Show results"+if(count>0)" ($count "+(if(count==1)"tag" else "tags")+")" else "",apply,Modifier.weight(2f),primary=true,compact=true)
         }
     }
 }

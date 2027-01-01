@@ -542,11 +542,8 @@ private fun startupEase(from:Float,to:Float,t:Float)=from+(to-from)*t.coerceIn(0
 }
 
 @Composable private fun TapZoneChoice(label:String,value:TapAction,onChange:(TapAction)->Unit){
-    var open by remember{mutableStateOf(false)}
-    Box(Modifier.fillMaxWidth()){
-        SettingsAction("$label: ${value.label}",{open=true},Modifier.fillMaxWidth(),Icons.Outlined.TouchApp)
-        DropdownMenu(expanded=open,onDismissRequest={open=false}){
-            TapAction.entries.forEach{action->DropdownMenuItem(text={Text(action.label,color=if(action==value)ACCENT else INK)},onClick={open=false;onChange(action)})}
-        }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Text(label,color=INK,fontSize=13.sp,modifier=Modifier.weight(1f))
+        VelvetSelect(value,TapAction.entries.toList(),{it.label},onChange,icon=Icons.Outlined.TouchApp,modifier=Modifier.widthIn(max=200.dp))
     }
 }

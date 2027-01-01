@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.sp
 
 /** Same language state as the full filter sheet; single choice matches the live API semantics. */
 @Composable internal fun SearchLanguageBar(selected:Set<String>,onSelect:(Set<String>)->Unit){
-    FlatLanguageChoices(selected,false,toggleActive=false,onSelect=onSelect)
+    HomeLanguageBar(selected,onLanguage=onSelect)
 }
 
 @Composable private fun FlatLanguageChoices(selected:Set<String>,multiple:Boolean,toggleActive:Boolean=true,segmented:Boolean=false,onSelect:(Set<String>)->Unit){
@@ -84,7 +84,6 @@ import androidx.compose.ui.unit.sp
     Column(Modifier.fillMaxWidth()){
         SearchRankingTabs(sort,onSort)
         SearchLanguageBar(languages,onLanguage)
-        HorizontalDivider(color=LINE)
     }
 }
 @Composable internal fun FavoriteSortBar(mode:FavoriteSort,count:Int,onChange:(FavoriteSort)->Unit){
@@ -116,7 +115,7 @@ import androidx.compose.ui.unit.sp
             Column(Modifier.padding(12.dp).imePadding()){
                 Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(2.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){Text("Filters",fontSize=18.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.weight(1f));IconButton(onClick=dismiss,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close filters")}}
-                    if(onBuildTags!=null)FlatFilterAction(if(visibleTagCount>0)"Advanced search ($visibleTagCount tags)" else "Advanced search",Icons.Outlined.PlaylistAdd,{if(valid){onBuildTags(draft(),resetAdvanced)}},valid)
+                    if(onBuildTags!=null)FlatFilterAction(if(visibleTagCount>0)"Advanced search ($visibleTagCount "+(if(visibleTagCount==1)"tag" else "tags")+")" else "Advanced search",Icons.Outlined.PlaylistAdd,{if(valid){onBuildTags(draft(),resetAdvanced)}},valid)
                     HorizontalDivider(color=LINE)
                     Text("Language",color=MUTED,fontSize=12.sp)
                     FlatLanguageChoices(languages,multiLanguage,segmented=true){languages=it}
