@@ -4,7 +4,7 @@ package no.mangareader.app
 internal object ReleasePolicy {
     const val APK_ASSET_NAME="nReader.apk"
     fun validApkAsset(name:String,state:String,size:Long)=name==APK_ASSET_NAME&&state=="uploaded"&&size>0L
-    private val tagPattern = Regex("v?(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})(?:\\.(0|[1-9][0-9]{0,8}))?")
+    private val tagPattern = Regex("[vV]?(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})(?:\\.(0|[1-9][0-9]{0,8}))?")
     private val repoPattern = Regex("[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}")
     fun validRepository(repo: String) = repoPattern.matches(repo) && repo.substringAfter('/') !in listOf(".", "..")
 

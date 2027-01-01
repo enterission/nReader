@@ -116,6 +116,9 @@ class LiveApi(private val key: String? = null, contact: String = "", context:and
     private val relatedMutex=Mutex()
     private val tagCache=SessionCache<TagKey,ApiTagPage>(12,120_000L)
     private val languageCache=SessionCache<Unit,Map<Long,String>>(1,15*60_000L)
+    // Optional discovery cache is allocated only when Trending tags is first opened.
+    private val trendingDelegate=lazy{TrendingRepository(::trendingPage,::resolveTrendingTags)}
+    private val trendingRepository by trendingDelegate
     private val languageMutex=Mutex()
     private var languageRetryAfter=0L
     private suspend fun request(path: String, params: Map<String,String> = emptyMap(), body: JSONObject? = null, auth: Boolean = true, method:String = if(body!=null) "POST" else "GET"): String {
@@ -194,7 +197,7 @@ class LiveApi(private val key: String? = null, contact: String = "", context:and
     /** The session lists/positions belong to UI; only redundant expired API responses are removed. */
     internal fun pruneExpiredCaches(){
         catalogCache.evictExpired();detailCache.evictExpired();relatedCache.evictExpired()
-        tagCache.evictExpired();languageCache.evictExpired()
+        tagCache.evictExpired();languageCache.evictExpired();if(trendingDelegate.isInitialized())trendingRepository.prune()
     }
     internal fun invalidateCatalog(feed:Feed,query:String,page:Int){catalogCache.remove(BrowseKey(feed,query,page))}
     private val browseMutex=Mutex()
@@ -213,6 +216,37 @@ class LiveApi(private val key: String? = null, contact: String = "", context:and
         val parsed=ApiPage(parseList(result.getJSONArray("result"),provider),result.getInt("num_pages").coerceIn(0,1_000_000),provider)
         currentCoroutineContext().ensureActive()
         return catalogCache.put(cacheKey,parsed)
+    }
+    internal suspend fun trendingTags(feed:Feed,query:String,hidden:Set<String>,blocked:Set<Long>,reuse:(Feed)->ApiPage?={null}):TrendingResult<ApiTag> =
+        withContext(Dispatchers.Default){trendingRepository.load(feed,query,hidden,blocked,reuse)}
+
+    private suspend fun trendingPage(feed:Feed,query:String,page:Int):TrendingSamplePage = browseMutex.withLock{
+        catalogCache.get(BrowseKey(feed,query,page))?.let{return@withLock compactTrendingPage(it)}
+        val (path,params)=catalogRequest(feed,query,page)
+        // No CDN lookup, thumbnails, image loader, full details or gallery retention.
+        val response=JSONObject(request(path,params))
+        val array=response.getJSONArray("result")
+        val rows=ArrayList<TrendingSampleRow>()
+        for(i in 0 until minOf(array.length(),TRENDING_PAGE_ROWS)){
+            val item=array.optJSONObject(i)?:continue
+            if(item.optBoolean("blacklisted"))continue
+            val id=item.optLong("id");if(id<=0)continue
+            val ids=item.optJSONArray("tag_ids")?:continue
+            if(ids.length()>TRENDING_TAGS_PER_ROW)continue
+            val numeric=LongArray(ids.length()){ids.optLong(it)}
+                .filter{it>0}.toLongArray()
+            if(numeric.isNotEmpty())rows.add(TrendingSampleRow("net:$id",numeric))
+        }
+        currentCoroutineContext().ensureActive()
+        TrendingSamplePage(rows,response.getInt("num_pages").coerceIn(0,1_000_000))
+    }
+    private suspend fun resolveTrendingTags(ids:List<Long>):List<ApiTag>{
+        require(ids.isNotEmpty()&&ids.size<=TRENDING_BATCH&&ids.all{it>0}&&ids.distinct().size==ids.size)
+        // OpenAPI v2 batch lookup returns an array; public and uses the existing pacing/backoff.
+        val result=JSONArray(request("/api/v2/tags/ids",mapOf("ids" to ids.joinToString(",")),auth=false))
+        require(result.length()<=TRENDING_BATCH)
+        val wanted=ids.toHashSet()
+        return parseTags(result,strict=true).filter{it.id in wanted}
     }
     suspend fun detail(id:String):ApiDetail =
         detailMutex.withLock{withContext(Dispatchers.Default){detailInternal(id)}}

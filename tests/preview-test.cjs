@@ -95,7 +95,7 @@ state.tagLetter="All";state.tagQuery="fan";assert.equal(matchingTags().join(",")
 state.tagQuery="not-found";assert(tagRowsMarkup().includes("No matching tags"));
 state.tagQuery="";assert(tagRowsMarkup().includes("data-tag-more"));
 loadMoreTags();assert(!tagRowsMarkup().includes("data-tag-more"));
-render();assert(!$("#app").innerHTML.includes("Advanced search"));assert($("#app").innerHTML.includes("Find tags…"));assert(!tagRowMarkup("fantasy").includes("data-include"));
+render();assert(!state.builderReturn&&$("#app").innerHTML.includes("data-tags-advanced"));assert($("#app").innerHTML.includes("Find tags…"));assert(!tagRowMarkup("fantasy").includes("data-include"));
 assert(guideMarkup().includes("Tap a tag to include it"));assert(!guideMarkup().includes("data-tag-guide"));
 click({tagAlphabet:""});assert(state.tagAlphabetOpen);click({tagLetter:"M"});assert.equal(state.tagLetter,"M");assert(!state.tagAlphabetOpen);
 state.favoriteTags=allTags.slice();state.favoriteExpanded.Tags=false;assert(quickGroups().includes("favorite-list"));assert(quickGroups().includes('aria-expanded="false"'));assert(quickGroups().includes('class="favorite-list" hidden'));
@@ -141,7 +141,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.43"));
+assert($("#app").innerHTML.includes("Installed version · v0.44"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -185,7 +185,7 @@ state.settingsOpen=true;state.settingsSection="Display & reader";state.updateAva
 state.updateAvailable=true;state.settingsSection="";assert(settingsMarkup().includes("green-dot"));click({settingsSection:"Connection & sync"});click({apiHelp:""});assert($("#app").innerHTML.includes("www.nhentai.net"));assert($("#app").innerHTML.includes("Create API Key"));assert($("#app").innerHTML.includes("<strong>Settings</strong> > <strong>Connection &amp; sync</strong> > <strong>Connect API key</strong>"));assert(!$("#app").innerHTML.includes('type="password"'));click({apiClose:""});
 assert(!settingsMarkup().includes("setup instructions included"));
 state.settingsOpen=false;state.tab="Tags";state.builderReturn=null;state.tagQuery="";state.browseAll=false;render();
-const overview=tagBrowserMarkup();assert(overview.indexOf("data-browse-tags")<overview.indexOf('data-saved-tag-menu="favorites"')&&overview.indexOf('data-saved-tag-menu="favorites"')<overview.indexOf('data-saved-tag-menu="blocked"'));assert(overview.includes("menu-count"));
+const overview=tagBrowserMarkup();assert(overview.indexOf("data-browse-tags")<overview.indexOf('data-saved-tag-menu="favorites"')&&overview.indexOf('data-saved-tag-menu="favorites"')<overview.indexOf('data-saved-tag-menu="blocked"'));assert(!overview.includes("menu-count"));
 state.tagQuery="fa";updateTagRows();assert($("#tag-default").hidden);state.tagQuery="";updateTagRows();assert(!$("#tag-default").hidden);
 // v0.15 header, pinned tag search, and compact register.
 state.tab="Home";state.settingsOpen=false;render();
@@ -563,5 +563,21 @@ assert(tags43.includes('data-saved-tag-menu="favorites"'));assert(tags43.include
 assert(counterDetail(data[0]).includes("translate(71.5 5) rotate(90) scale(0.55)"));
 assert.equal((counterDetail(data[0]).match(/class="spray-dot"/g)||[]).length,3);
 console.log("PASS: v0.43 single top search cycle, no empty tag row, grouped Tags, clean Home header and preserved counter particles");
+// v0.44: grouped trend, direct Advanced search and period-aware navigation.
+state.tab="Tags";state.savedTagView=null;state.browseAll=false;state.builderReturn=null;state.tagQuery="";state.blockedTags=[];state.hiddenIds=[];render();
+const menu44=tagOverviewMenus();
+assert(menu44.indexOf("data-browse-tags")<menu44.indexOf('data-saved-tag-menu="trending"'));
+assert(menu44.indexOf('data-saved-tag-menu="trending"')<menu44.indexOf('data-saved-tag-menu="favorites"'));
+assert(menu44.indexOf("data-tags-advanced")<menu44.indexOf("data-latest"));
+assert(!menu44.includes("menu-count"));
+click({tagsAdvanced:""});assert(state.builderReturn);click({builderBack:""});assert.equal(state.tab,"Tags");assert(!state.builderReturn);
+click({tagsAdvanced:""});enterSearch();assert.equal(state.searchReturn,"Tags");closeSearch();assert.equal(state.tab,"Tags");
+click({savedTagMenu:"trending"});assert(header("Tags").includes("Trending tags"));assert(!header("Tags").includes('id="tag-query"'));
+assert(trendingMarkup().includes("data-trending-feed"));click({trendingFeed:"weekly"});assert.equal(state.trendingFeed,"weekly");
+const trends=demoTrendingRows();assert(trends.every(r=>r.n>=2&&r.delta>0));
+if(trends.length){click({trendingTag:trends[0].tag});assert.equal(state.tab,"Search");assert.equal(state.sort,"weekly");closeSearch();assert.equal(state.savedTagView,"trending")}
+click({browseBack:""});assert.equal(state.savedTagView,null);
+console.log("PASS: v0.44 clean Tags, direct builder return, demo trends and search return");
+
 
 `,ctx)

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.44 — Discovery
+
+- Enlarge the Home brand (36dp icon, 27sp text) inside the existing 48dp header, with smaller variants for narrow widths.
+- Group Browse all, Trending, Favorite and Blocked tags without trailing counts; place Advanced search and Latest releases directly below.
+- Open Advanced search from Tags and return to its originating screen when canceled or closed.
+- Estimate Trending tags for Today, Weekly and Monthly against an All time sample. Reuse eligible Home/API samples, resolve at most 100 tag IDs in a single lookup, and keep at most eight compact pages and 512 tag lookups in the 30-minute session cache. No new image requests or background jobs.
+- Accept stable release tags with either uppercase or lowercase V without changing their URL.
+- Version code 47. No change to the app ID, signing, dependencies or existing user storage.
+
 ## v0.43 — UI polish
 
 - Center and enlarge the Home logo; remove the Popular subtitle.

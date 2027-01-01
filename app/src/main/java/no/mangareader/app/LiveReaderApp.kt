@@ -370,6 +370,8 @@ private data class DetailSearchReturn(
     var builderSnapshot by remember{mutableStateOf<Pair<List<ApiTag>,List<ApiTag>>?>(null)}
     var builderFiltersSnapshot by remember{mutableStateOf<CatalogFilters?>(null)}
     var builderTagView by remember{mutableStateOf<TagBrowserView?>(null)}
+    var builderOrigin by remember{mutableStateOf(Destination.SEARCH)}
+    var trendingFeed by remember{mutableStateOf(Feed.TODAY)}
     fun restoreTagView(){builderTagView?.let{browseAll=it.browseAll;tagDraft=it.query;tagLetter=it.letter;tagSort=it.sort;savedTagView=it.saved};builderTagView=null}
     var tags by remember{mutableStateOf(listOf<ApiTag>())}
     var showSettings by remember{mutableStateOf(false)}
@@ -530,7 +532,7 @@ private data class DetailSearchReturn(
         }
         return (listOf(term)+(if(ignoreTags)emptyList()else included).filter{activeFilters.languages.isEmpty()||it.type!="language"}.map{it.term()}+(if(ignoreTags)emptyList()else excluded).map{"-"+it.term()}+extra).filter{it.isNotBlank()}.joinToString(" ")
     }
-    fun openBuilder(draft:CatalogFilters=filters,resetTags:Boolean=false){
+    fun openBuilder(draft:CatalogFilters=filters,resetTags:Boolean=false){builderOrigin=tab;
         randomJob?.cancel();focusTagSearch=true
         builderSnapshot=included to excluded;builderFiltersSnapshot=filters
         if(resetTags){included=emptyList();excluded=emptyList()}
@@ -542,14 +544,14 @@ private data class DetailSearchReturn(
     }
     fun cancelBuilder(){
         builderSnapshot?.let{snap->included=snap.first.filter{t->t.id !in blockedIds};excluded=snap.second.filter{t->t.id !in blockedIds}}
-        builderFiltersSnapshot?.let{filters=it};builderFiltersSnapshot=null;builderSnapshot=null;restoreTagView();tab=Destination.SEARCH
+        builderFiltersSnapshot?.let{filters=it};builderFiltersSnapshot=null;builderSnapshot=null;restoreTagView();tab=builderOrigin
     }
     fun applySearch(){
         randomJob?.cancel();keyboard?.hide();focusManager.clearFocus()
         val next=buildQuery()
         val same=searchArmed&&submitted==next&&searchLoadedKey?.first==sort&&searchLoadedPage>0
         searchArmed=true;submitted=next
-        if(builderSnapshot!=null){advancedSearch=true;builderFiltersSnapshot=null;builderSnapshot=null;restoreTagView()}else if(tab!=Destination.SEARCH)searchReturn=tab
+        if(builderSnapshot!=null){advancedSearch=true;builderFiltersSnapshot=null;builderSnapshot=null;restoreTagView();if(builderOrigin==Destination.TAGS)searchReturn=Destination.TAGS}else if(tab!=Destination.SEARCH)searchReturn=tab
         tab=Destination.SEARCH
         if(!same){page=1;refresh++;galleries=emptyList();totalPages=1;loading=true;scope.launch{searchGrid.scrollToItem(0)}}
     }
@@ -784,6 +786,24 @@ private data class DetailSearchReturn(
     }
     val foregroundSearch=networkEnabled&&tab==Destination.SEARCH&&selectedId==null&&!showSettings
     val foregroundTags=networkEnabled&&tab==Destination.TAGS&&selectedId==null&&!showSettings
+    val trendingQuery=remember(blockedTags){homeCatalogQuery(emptySet(),blockedTags)}
+    val trendHidden=extras.hiddenIds
+    val trendForeground=foregroundTags&&savedTagView==SavedTagView.TRENDING&&builderSnapshot==null
+    var trendRetry by remember{mutableIntStateOf(0)}
+    var trendResult by remember(trendingFeed,trendingQuery,trendHidden,blockedIds){mutableStateOf<TrendingResult<ApiTag>?>(null)}
+    var trendBusy by remember(trendingFeed,trendingQuery,trendHidden,blockedIds){mutableStateOf(false)}
+    var trendError by remember(trendingFeed,trendingQuery,trendHidden,blockedIds){mutableStateOf("")}
+    LaunchedEffect(trendForeground,trendingFeed,trendingQuery,trendHidden,blockedIds,trendRetry){
+        if(!trendForeground)return@LaunchedEffect
+        trendBusy=true;trendError=""
+        try{
+            val result=api.trendingTags(trendingFeed,trendingQuery,trendHidden,blockedIds){rank->homePreviewCache.get(rank to trendingQuery)}
+            currentCoroutineContext().ensureActive()
+            trendResult=result
+        }catch(e:CancellationException){throw e}
+        catch(e:Exception){trendError=(e as? ApiException)?.message?:"Could not load trending tags. Try again."}
+        finally{trendBusy=false}
+    }
     LaunchedEffect(networkEnabled){if(!networkEnabled)randomJob?.cancel()}
     // Optional metadata must yield to an active search, dialog, another feed, or detail.
     LaunchedEffect(foregroundHome,foregroundSearch,foregroundPersonal,foregroundLatest,latestLoading,latestRows.isNotEmpty(),personalBusy,personalRows.isNotEmpty(),homeLoading,loading,homeGalleries.isNotEmpty(),galleries.isNotEmpty(),refresh,homeRefresh,randomBusy){
@@ -1141,6 +1161,10 @@ private data class DetailSearchReturn(
                     }
                 }
                 Destination.TAGS->{
+                    if(savedTagView==SavedTagView.TRENDING&&builderSnapshot==null){
+                        TrendingTagsScreen(trendingFeed,{trendingFeed=it},trendResult,trendBusy,trendError,{trendRetry++},
+                            {it.name},{it.id.toString()},{t->if(t.id !in blockedIds){sort=trendingFeed;filters=CatalogFilters();browseTag(t)}})
+                    }else{
                     val builder=builderSnapshot!=null
                     val localSaved=!builder&&savedTagView!=SavedTagView.NONE
                     val availableFavorites=remember(favoriteTags,blockedIds){favoriteTags.filter{t->t.id !in blockedIds}}
@@ -1174,8 +1198,8 @@ private data class DetailSearchReturn(
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal=10.dp)){
                             val landingHeight=maxHeight
                             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=landingHeight),verticalArrangement=Arrangement.Top){
-                                TagOverviewMenus(availableFavorites.count{it.type !in setOf("artist","group")},blockedTags.size,landingHeight,
-                            {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},{openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)},{activate(Destination.LATEST)})
+                                TagOverviewMenus(landingHeight,
+                            {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},{openSavedTagView(SavedTagView.TRENDING)},{openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)},{openBuilder()},{activate(Destination.LATEST)})
                             }
                         }
                     }else LazyColumn(Modifier.weight(1f),state=tagsList,contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)){
@@ -1186,9 +1210,9 @@ private data class DetailSearchReturn(
                                     if(builder){
                                         BrowseAllTags(false){browseAll=true;scope.launch{tagsList.scrollToItem(0)}}
                                         FavoriteTagWrap(availableFavorites,{it.name},{t->included.any{it.id==t.id}}){quick(it)}
-                                    }else TagOverviewMenus(availableFavorites.count{it.type !in setOf("artist","group")},blockedTags.size,420.dp,
+                                    }else TagOverviewMenus(420.dp,
                                         {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},
-                                        {openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)},{activate(Destination.LATEST)})
+                                        {openSavedTagView(SavedTagView.TRENDING)},{openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)},{openBuilder()},{activate(Destination.LATEST)})
                                 }
                                 if(builder&&browseAll)BrowseAllTags(true){closeTagBrowser()}
                                 if(builder)TagGuide()
@@ -1241,6 +1265,7 @@ private data class DetailSearchReturn(
                         }
                     }
                     if(builder)TagBuilderActions(included.size+excluded.size,{included=emptyList();excluded=emptyList()},{applySearch()})
+                    }
                 }
                 Destination.FAVORITES->{
                     val kind=savedCreatorKind

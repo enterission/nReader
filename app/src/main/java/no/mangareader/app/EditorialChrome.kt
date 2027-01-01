@@ -84,13 +84,18 @@ internal fun catalogueHeaderShowsGallery(destination:Destination,favoriteGallery
             if(destination==Destination.LATEST)IconButton(onClick=onLatestBack,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.ArrowBack,"Back to Tags",tint=ACCENT)}
             if(destination==Destination.HOME||destination==Destination.LATEST) {
                 Column(Modifier.weight(1f)){
+                    BoxWithConstraints(Modifier.fillMaxWidth()){
+                    val home=destination==Destination.HOME
+                    val large=home&&maxWidth>=154.dp*LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    val medium=home&&maxWidth>=125.dp*LocalDensity.current.fontScale.coerceAtLeast(1f)
                     Row(verticalAlignment=Alignment.CenterVertically){
-                        Image(painterResource(R.drawable.mangareader_icon_foreground),contentDescription=null,modifier=Modifier.size(if(destination==Destination.HOME)27.dp else 23.dp))
+                        Image(painterResource(R.drawable.mangareader_icon_foreground),contentDescription=null,modifier=Modifier.size(if(large)36.dp else if(medium)32.dp else if(home)27.dp else 23.dp))
                         Spacer(Modifier.width(3.dp))
                         Text(buildAnnotatedString {
                             withStyle(SpanStyle(color=Color(0xFFE69ABD))){append("n")}
                             append("Reader")
-                        },color=INK,fontSize=if(destination==Destination.HOME)21.sp else 18.sp,lineHeight=if(destination==Destination.HOME)24.sp else 20.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.6).sp)
+                        },color=INK,fontSize=if(large)27.sp else if(medium)24.sp else if(home)21.sp else 18.sp,lineHeight=if(large)30.sp else if(medium)27.sp else if(home)24.sp else 20.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.6).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
                     }
                     if(destination==Destination.LATEST)Text(subtitle,fontSize=10.sp,lineHeight=12.sp,color=MUTED,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(start=26.dp))
                 }

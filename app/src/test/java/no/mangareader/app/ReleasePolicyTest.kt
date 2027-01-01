@@ -24,6 +24,15 @@ class ReleasePolicyTest {
         assertFalse(ReleasePolicy.isNewer("0.11","v0.12-beta"))
         assertFalse(ReleasePolicy.isNewer("0.11","v0.999999999999999999"))
     }
+    @Test fun stablePrefixMayUseEitherCaseWithoutRewritingTheTag(){
+        for(tag in listOf("v0.44","V0.44","0.44")){
+            assertTrue(ReleasePolicy.validTag(tag))
+            assertTrue(ReleasePolicy.isNewer("0.43",tag))
+            assertFalse(ReleasePolicy.isNewer("0.44",tag))
+        }
+        assertEquals("https://github.com/owner/repo/releases/tag/V0.44",ReleasePolicy.releaseUrl("owner/repo","V0.44"))
+        assertFalse(ReleasePolicy.validTag("V0.44-beta"))
+    }
     @Test fun onlyOfficialRepositoryAndSafeTags() {
         val repo = "Example-Owner/MangaReader"
         assertEquals("https://api.github.com/repos/$repo/releases/latest", ReleasePolicy.apiUrl(repo))

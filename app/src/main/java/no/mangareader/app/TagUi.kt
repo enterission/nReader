@@ -319,45 +319,50 @@ private val EXCLUDE_BG=Color(0xFF40232F)
     HorizontalDivider(color=LINE)
 }
 
-// Responsive grouped menu: reserve space for Latest without inflating controls on tall screens.
-@Composable internal fun TagOverviewMenus(favorites:Int,blocked:Int,availableHeight:Dp,onBrowse:()->Unit,onFavorites:()->Unit,onBlocked:()->Unit,onLatest:()->Unit){
-    val rowHeight=(availableHeight*.177f).coerceIn(56.dp,88.dp)
-    val topSpace=(availableHeight*.085f).coerceIn(12.dp,38.dp)
-    val latestHeight=(availableHeight*.174f).coerceIn(60.dp,84.dp)
-    val latestArea=(availableHeight-topSpace-rowHeight*3-21.dp).coerceAtLeast(latestHeight+16.dp)
+// Four grouped tag destinations, then two adjacent discovery actions. Small screens scroll.
+@Composable internal fun TagOverviewMenus(availableHeight:Dp,onBrowse:()->Unit,onTrending:()->Unit,onFavorites:()->Unit,onBlocked:()->Unit,onAdvanced:()->Unit,onLatest:()->Unit){
+    val rowHeight=(availableHeight*.133f).coerceIn(56.dp,82.dp)
+    val topSpace=(availableHeight*.045f).coerceIn(12.dp,28.dp)
+    val actionHeight=(availableHeight*.132f).coerceIn(60.dp,84.dp)
     val shape=RoundedCornerShape(11.dp)
     Column(Modifier.fillMaxWidth()){
         Spacer(Modifier.height(topSpace))
         Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xFF1D1923)).border(1.dp,LINE,shape)){
-            TagOverviewRow("Browse all tags",Icons.Outlined.LocalOffer,ACCENT,"A–Z",rowHeight,onBrowse)
+            TagOverviewRow("Browse all tags",Icons.Outlined.LocalOffer,ACCENT,rowHeight,onBrowse)
             HorizontalDivider(Modifier.padding(start=55.dp,end=12.dp),color=LINE)
-            TagOverviewRow("Favorite tags",Icons.Outlined.StarBorder,GOLD,favorites.toString(),rowHeight,onFavorites)
+            TagOverviewRow("Trending tags",Icons.Outlined.TrendingUp,ACCENT,rowHeight,onTrending)
             HorizontalDivider(Modifier.padding(start=55.dp,end=12.dp),color=LINE)
-            TagOverviewRow("Blocked tags",Icons.Outlined.Block,MUTED,blocked.toString(),rowHeight,onBlocked)
+            TagOverviewRow("Favorite tags",Icons.Outlined.StarBorder,GOLD,rowHeight,onFavorites)
+            HorizontalDivider(Modifier.padding(start=55.dp,end=12.dp),color=LINE)
+            TagOverviewRow("Blocked tags",Icons.Outlined.Block,MUTED,rowHeight,onBlocked)
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
         HorizontalDivider(color=LINE)
-        Box(Modifier.fillMaxWidth().heightIn(min=latestArea).padding(vertical=8.dp),contentAlignment=Alignment.Center){
-            Row(Modifier.fillMaxWidth().heightIn(min=latestHeight).clip(RoundedCornerShape(9.dp)).background(Color(0xFF211A26))
-                .border(1.dp,LINE,RoundedCornerShape(9.dp)).clickable(role=Role.Button,onClick=onLatest).padding(horizontal=12.dp,vertical=10.dp),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){Icon(Icons.Outlined.History,null,tint=ACCENT,modifier=Modifier.size(24.dp))}
-                Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-                    Text("Latest releases",color=INK,fontSize=15.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
-                    Text("Recently added hentai",color=MUTED,fontSize=12.sp,textAlign=TextAlign.Center)
-                }
-                Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){Icon(Icons.Outlined.ChevronRight,null,tint=ACCENT,modifier=Modifier.size(21.dp))}
-            }
-        }
+        Spacer(Modifier.height(12.dp))
+        TagDiscoveryAction("Advanced search",Icons.Outlined.PlaylistAdd,actionHeight,true,null,onAdvanced)
+        Spacer(Modifier.height(8.dp))
+        TagDiscoveryAction("Latest releases",Icons.Outlined.History,actionHeight,false,"Recently added hentai",onLatest)
     }
 }
-@Composable private fun TagOverviewRow(label:String,icon:ImageVector,tint:Color,trailing:String,height:Dp,onOpen:()->Unit){
+@Composable private fun TagOverviewRow(label:String,icon:ImageVector,tint:Color,height:Dp,onOpen:()->Unit){
     Row(Modifier.fillMaxWidth().heightIn(min=height).clickable(role=Role.Button,onClick=onOpen).padding(horizontal=14.dp,vertical=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         Icon(icon,null,tint=tint,modifier=Modifier.size(26.dp))
         Text(label,color=INK,fontSize=16.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
-        Text(trailing,color=MUTED,fontSize=12.sp)
         Icon(Icons.Outlined.ChevronRight,null,tint=MUTED,modifier=Modifier.size(20.dp))
+    }
+}
+@Composable private fun TagDiscoveryAction(label:String,icon:ImageVector,height:Dp,accented:Boolean,subtitle:String?,onOpen:()->Unit){
+    val shape=RoundedCornerShape(9.dp)
+    Row(Modifier.fillMaxWidth().heightIn(min=height).clip(shape).background(if(accented)Color(0xFF291E2C)else Color(0xFF211A26))
+        .border(1.dp,if(accented)Color(0xFF56384B)else LINE,shape).clickable(role=Role.Button,onClick=onOpen)
+        .padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){Icon(icon,null,tint=ACCENT,modifier=Modifier.size(24.dp))}
+        Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+            Text(label,color=if(accented)ACCENT else INK,fontSize=15.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
+            if(subtitle!=null)Text(subtitle,color=MUTED,fontSize=12.sp,textAlign=TextAlign.Center)
+        }
+        Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){Icon(Icons.Outlined.ChevronRight,null,tint=ACCENT,modifier=Modifier.size(21.dp))}
     }
 }
 

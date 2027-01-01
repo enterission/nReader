@@ -79,7 +79,7 @@ fun toggleLanguage(selected:Set<String>, language:String, multiple:Boolean):Set<
     return if(next.size==3)emptySet() else next
 }
 enum class TagSort(val label:String,val apiValue:String){POPULAR("Popular","popular"),NAME("A–Z","name")}
-internal enum class SavedTagView(val label:String){NONE("Tags"),FAVORITES("Favorite tags"),BLOCKED("Blocked tags")}
+internal enum class SavedTagView(val label:String){NONE("Tags"),TRENDING("Trending tags"),FAVORITES("Favorite tags"),BLOCKED("Blocked tags")}
 internal data class TagBrowserView(val browseAll:Boolean,val query:String,val letter:String,val sort:TagSort,val saved:SavedTagView=SavedTagView.NONE)
 internal fun tagSectionInitial(name:String):String = name.trim().firstOrNull()?.uppercaseChar()?.takeIf{it in 'A'..'Z'}?.toString() ?: "#"
 /** Group adjacent initials without reordering provider results (including non-Latin names). */
