@@ -141,7 +141,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.42"));
+assert($("#app").innerHTML.includes("Installed version · v0.43"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -189,14 +189,14 @@ const overview=tagBrowserMarkup();assert(overview.indexOf("data-browse-tags")<ov
 state.tagQuery="fa";updateTagRows();assert($("#tag-default").hidden);state.tagQuery="";updateTagRows();assert(!$("#tag-default").hidden);
 // v0.15 header, pinned tag search, and compact register.
 state.tab="Home";state.settingsOpen=false;render();
-assert($("#app").innerHTML.includes('<span class="brand-accent">n</span>Reader'));assert($("#app").innerHTML.includes('brand-logo'));assert($("#app").innerHTML.includes('<small>Popular</small>'));
+assert($("#app").innerHTML.includes('<span class="brand-accent">n</span>Reader'));assert($("#app").innerHTML.includes('brand-logo'));assert(!$("#app").innerHTML.includes('<small>Popular</small>'));
 state.tab="Tags";state.browseAll=false;state.tagQuery="";render();
 assert($("#app").innerHTML.indexOf('id="tag-query"')<$("#app").innerHTML.indexOf('</header>'));assert.equal(($("#app").innerHTML.match(/id="tag-query"/g)||[]).length,1);
 click({browseTags:""});assert(state.browseAll);assert($("#app").innerHTML.includes("Browse tags"));assert(tagRowsMarkup().includes('tag-title-count'));assert(!tagRowsMarkup().includes('tag-register-labels'));assert(!tagRowMarkup("fantasy").includes('class="muted"'));
 click({tagSort:"name"});assert(tagRowsMarkup().includes('tag-letter-section'));click({tagAlphabet:""});assert(tagIndexMarkup().indexOf('data-tag-letter="A"')<tagIndexMarkup().indexOf('data-tag-letter="All"'));click({tagLetter:"F"});assert.equal(state.tagLetter,"F");
 click({tagSort:"popular"});assert.equal(state.tagLetter,"All");assert(!tagIndexMarkup().includes("Jump to letter"));
 click({browseBack:""});assert(!state.browseAll);assert.equal(state.tagQuery,"");
-console.log("PASS: nReader branding, Latest tab order, retained Popular label, fixed tag-search header and sectioned register");
+console.log("PASS: nReader branding, Latest tab order, clean Home header, fixed tag-search header and sectioned register");
 console.log("PASS: Tags overview accordion order, count labels and dynamic search visibility");
 console.log("PASS: v0.14 custom sort menus, settings accordion, simulated green update marker, API setup and compact detail UI");
 console.log("PASS: preview search, filters, progress, paging, navigation and v0.10 compact search, favorites sorting, filtered random, cover and tag builder assertions");
@@ -280,7 +280,7 @@ console.log("PASS: v0.20 tag navigation, two-line metadata, separate options, fa
 // v0.21: related detail navigation, restart, reader controls and mock lock screen.
 state.settingsOpen=false;state.lockPreview=false;state.reading=false;state.detail=null;state.blockedTags=[];relatedReturns.length=0;
 state.positions["01"]=9;state.tab="Home";settings.history=true;settings.vertical=false;settings.immersive=false;
-render();click({open:"01"});assert($("#app").innerHTML.includes("Recommended manga"));
+render();click({open:"01"});assert($("#app").innerHTML.includes("Recommended hentai"));
 assert($("#app").innerHTML.includes('data-read aria-label="Read gallery"'));assert(!relatedMarkup(data[0]).includes('data-related="01"'));
 const suggested=relatedMarkup(data[0]).match(/data-related="([^"]+)"/)[1];
 window.scrollTo(0,240);click({related:suggested});assert.equal(state.detail,suggested);click({back:""});assert.equal(state.detail,"01");assert.equal(window.scrollY,240);
@@ -294,7 +294,7 @@ console.log("PASS: v0.21 recommendation back/scroll, cover links, restart, arrow
 
 // v0.22: no new search bar, direct edit on existing row; filter draft commit and cancel.
 state.tab="Search";state.detail=null;state.settingsOpen=false;state.filtersOpen=false;state.include=[];state.exclude=[];state.languages=[];state.min=0;state.max=1000;state.hideCompleted=false;state.blockedTags=[];render();
-assert(!activeTags().includes("data-toggle-tags"));assert(activeTags().includes("data-gallery-cycle"));assert(!$("#app").innerHTML.includes("Advanced search"));
+assert(!activeTags().includes("data-toggle-tags"));assert(searchTop().includes("data-gallery-cycle"));assert(!activeTags().includes("data-gallery-cycle"));assert(!$("#app").innerHTML.includes("Advanced search"));
 click({filters:""});assert(filterMarkup().includes("Advanced search"));draftLanguages=["japanese"];$("#min-pages").value="5";$("#max-pages").value="50";$("#hide-completed").checked=true;
 click({addTags:""});assert.equal(state.tab,"Tags");assert.equal(state.languages[0],"japanese");assert.equal(state.min,5);assert.equal(state.max,50);assert(state.hideCompleted);
 assert(!header("Advanced search").includes("data-settings"));
@@ -344,7 +344,7 @@ click({download:"01"});click({confirmAccept:""});clearTimeout(downloadTimer);sta
 click({read:""});assert(state.reading);state.chrome=true;render();assert($("#app").innerHTML.includes("reader-heart"));
 const favoriteBefore=state.favorites.includes("01");click({fav:"01"});assert.equal(state.favorites.includes("01"),!favoriteBefore);
 click({mode:"scroll"});assert(settings.vertical);assert(load("settings",{}).vertical);click({back:""});click({read:""});assert(state.vertical);
-click({back:""});click({back:""});state.blockedTags=[data[0].tags[0]];render();assert(downloadsMarkup().includes("Hidden manga"));assert(!downloadsMarkup().includes('data-open="01"'));
+click({back:""});click({back:""});state.blockedTags=[data[0].tags[0]];render();assert(downloadsMarkup().includes("Hidden hentai"));assert(!downloadsMarkup().includes('data-open="01"'));
 const savedPage26=state.positions["01"];deleteDownload("01");click({confirmAccept:""});assert(!state.downloads.includes("01"));assert.equal(state.favorites.includes("01"),!favoriteBefore);assert.equal(state.positions["01"],savedPage26);
 console.log("PASS: v0.26 simulated offline library, cancellation, persistence, blocked downloads, deletion, reader heart and mode");
 
@@ -355,7 +355,7 @@ const initialIds27=state.personalIds.slice();loadMore();assert.equal(state.limit
 click({personalLanguage:"english"});assert.equal(state.personalLanguage,"english");assert.equal(state.languages.join(","),"japanese");assert(state.personalIds.every(id=>data.find(g=>g.id===id).language==="english"));
 click({personalRefresh:""});assert.equal(state.personalLanguage,"english");assert.equal(new Set(state.personalIds).size,state.personalIds.length);
 state.detail="01";state.counterRows={};settings.counter=true;render();click({counterAdd:"01"});click({counterAdd:"01"});assert.equal(counterTotal(),2);assert.equal(load("counterRows",{})["01"],2);assert(!counterDetail(data[0]).includes("data-counter-minus"));click({counterMinus:"01"});assert.equal(counterTotal(),2);
-state.detail=null;state.settingsOpen=true;state.settingsSection="";render();assert(settingsMarkup().includes("Statistics"));assert(!settingsMarkup().includes("Gallery layout</div>"));click({settingsSection:"Statistics"});assert(settingsMarkup().includes("Fap counter"));assert(settingsMarkup().includes("Manga started"));assert(settingsMarkup().includes("Most fapped"));click({settingsSection:"Most fapped"});assert(settingsMarkup().includes("The Last Lantern"));click({back:""});assert.equal(state.settingsSection,"Statistics");click({back:""});assert.equal(state.settingsSection,"");click({back:""});assert(!state.settingsOpen);
+state.detail=null;state.settingsOpen=true;state.settingsSection="";render();assert(settingsMarkup().includes("Statistics"));assert(!settingsMarkup().includes("Gallery layout</div>"));click({settingsSection:"Statistics"});assert(settingsMarkup().includes("Fap counter"));assert(settingsMarkup().includes("Hentai started"));assert(settingsMarkup().includes("Most fapped"));click({settingsSection:"Most fapped"});assert(settingsMarkup().includes("The Last Lantern"));click({back:""});assert.equal(state.settingsSection,"Statistics");click({back:""});assert.equal(state.settingsSection,"");click({back:""});assert(!state.settingsOpen);
 state.detail="01";settings.vertical=false;click({read:""});state.chrome=true;savePage(5);render();click({jump:String(data[0].pages-1),arrow:"last"});assert.equal(state.page,data[0].pages-1);assert($("#app").innerHTML.includes("data-undo-edge"));click({undoEdge:""});assert.equal(state.page,5);assert.equal(state.positions["01"],5);
 state.reading=false;state.detail=null;state.tab="Tags";state.savedTagView="favorites";assert(tagSearchMarkup().includes("Search favorite tags"));state.savedTagView="blocked";assert(tagSearchMarkup().includes("Search blocked tags"));
 console.log("PASS: v0.27 personal pagination and independent language, local counters, settings navigation, saved-tag hints and edge Undo");
@@ -374,17 +374,17 @@ assert(!allowed(data[0]));assert(!grid([data[0]]).includes(data[0].title));asser
 click({unhide:"01"});assert(allowed(data[0]));assert(bookmarksMarkup().includes(data[0].title));
 state.detail="01";state.expandedTags=false;assert(detailSection("tag","Tags",["one","two","three","four","five"]).includes("Show 1 more"));assert(!detailSection("tag","Tags",["one","two","three","four","five"]).includes('data-detail-value="five"'));
 {const previousTab=state.tab,previousPersonal=state.personal;state.tab="Home";state.personal=true;assert(!galleryHeaderActions().includes("data-personal-refresh"));assert(personalRefreshMarkup().includes("data-personal-refresh"));assert(personalBar().includes("🇬🇧 EN"));state.tab=previousTab;state.personal=previousPersonal;}
-console.log("PASS: v0.28 saved tag layout, independent bookmark restore, hidden manga and retained user data, compact For you");
+console.log("PASS: v0.28 saved tag layout, independent bookmark restore, hidden hentai and retained user data, compact For you");
 // v0.29: explicit Home exit, reuse a matching feed, direct tag vs advanced origin,
 // separate storage menu and non-destructive simulated cache action.
 state.tab="Home";state.settingsOpen=false;state.detail=null;state.reading=false;state.personal=false;state.personalIds=[];state.personalLanguage="all";state.personalProfileKey=null;
 state.favoriteTags=["fantasy"];state.blockedTags=[];state.hiddenIds=[];state.history=[];state.favorites=[];state.positions={};
 click({personal:""});assert(state.personal);const cached29=state.personalIds.slice();
-click({tab:"Home"});assert(!state.personal);assert($("#app").innerHTML.includes("<small>Popular</small>"));assert(!$("#app").innerHTML.includes("data-personal-refresh"));
+click({tab:"Home"});assert(!state.personal);assert(!$("#app").innerHTML.includes("<small>Popular</small>"));assert(!$("#app").innerHTML.includes("data-personal-refresh"));
 click({personal:""});assert.deepEqual(state.personalIds,cached29);assert(state.personal);
 click({tab:"Tags"});click({filter:"fantasy"});assert.equal(state.tab,"Search");assert(!activeTags().includes("data-edit-tags"));
 click({addTags:""});assert(builderMarkup().includes("builder-pair"));click({showResults:""});assert(activeTags().includes("data-edit-tags"));
-state.settingsOpen=true;state.settingsSection="";render();assert(settingsMarkup().includes('data-settings-section="Hidden manga"'));assert(settingsMarkup().includes('data-settings-section="Data & storage"'));
+state.settingsOpen=true;state.settingsSection="";render();assert(settingsMarkup().includes('data-settings-section="Hidden hentai"'));assert(settingsMarkup().includes('data-settings-section="Data & storage"'));
 state.settingsSection="Data & storage";state.downloads=["01"];state.favorites=["01"];state.bookmarks={"01":[3]};render();click({clearCache:""});assert.deepEqual(state.downloads,["01"]);assert.deepEqual(state.favorites,["01"]);assert.deepEqual(state.bookmarks["01"],[3]);
 assert(lockMarkup().includes(lockIcon));assert.notEqual(lockIcon,approvedIcon);
 click({manageDownloads:""});assert.equal(state.tab,"Favorites");assert(state.downloadsOpen);
@@ -474,10 +474,10 @@ assert(!homeUi.includes('data-feed="latest"'));assert.equal(Object.values(homeTa
 assert(homeUi.indexOf("data-gallery-cycle")<homeUi.indexOf('data-home-language'));
 state.personal=true;render();assert.equal(($("#app").innerHTML.match(/data-gallery-cycle/g)||[]).length,1);
 assert(!galleryHeaderActions().includes("data-personal-refresh"));assert(personalRefreshMarkup().includes("floating-refresh"));assert.equal(($( "#app").innerHTML.match(/data-personal-refresh/g)||[]).length,1);assert(homeTabsMarkup().includes("For you ✦"));
-assert(!personalBar().includes("data-gallery-cycle"));assert($("#app").innerHTML.includes("<small>For you</small>"));
+assert(!personalBar().includes("data-gallery-cycle"));assert(!$("#app").innerHTML.includes("<small>For you</small>"));
 state.personal=false;state.tab="Favorites";state.creatorView=null;state.collectionsOpen=false;state.bookmarksOpen=false;state.downloadsOpen=false;render();
 assert.equal(($("#app").innerHTML.match(/data-gallery-cycle/g)||[]).length,1);
-assert(!favoriteSortMarkup().includes("data-gallery-cycle"));assert(tagOverviewMenus().includes("tag-secondary-cards"));
+assert(!favoriteSortMarkup().includes("data-gallery-cycle"));assert(tagOverviewMenus().includes("tag-grouped-menu"));
 state.tab="Tags";state.browseAll=false;state.savedTagView=null;state.tagQuery="";state.builderReturn=null;render();
 assert(tagOverviewMenus().includes("latest-divider"));assert(tagOverviewMenus().includes("data-latest"));
 state.feed="weekly";settings.columns=3;click({latest:""});assert.equal(state.tab,"Latest");assert($("#app").innerHTML.includes("<small>Latest releases</small>"));
@@ -498,7 +498,7 @@ state.settingsOpen=true;state.settingsSection="";render();
 assert(settingsMarkup().includes('data-settings-section="Statistics"'));
 assert(settingsMarkup().includes('data-settings-section="Data & storage"'));
 for(const retired of ["Reading statistics","Fap counter","Storage & cache","Backup"])assert(!settingsMarkup().includes('data-settings-section="'+retired+'"'));
-state.settingsSection="Statistics";assert(settingsMarkup().includes("Manga started"));assert(settingsMarkup().includes("Total count"));
+state.settingsSection="Statistics";assert(settingsMarkup().includes("Hentai started"));assert(settingsMarkup().includes("Total count"));
 state.settingsSection="Data & storage";assert(settingsMarkup().includes("storage-rail"));assert(settingsMarkup().includes("Export backup"));assert(settingsMarkup().includes("Import backup"));
 state.settingsOpen=false;state.settingsSection="";state.tab="Search";state.personal=true;render();assert(!personalRefreshMarkup());assert(searchTop().includes("filter-trigger"));
 state.tab="Home";state.personal=false;assert(!personalRefreshMarkup());state.personal=true;assert(personalRefreshMarkup().includes('aria-label="Refresh"'));
@@ -545,10 +545,23 @@ assert(v42builder.indexOf('data-remove="adventure"')<v42builder.indexOf('data-se
 assert(v42builder.indexOf('data-selection="exclude"')<v42builder.indexOf('data-remove="mystery"'));
 state.excludeOpen=false;assert(!builderMarkup().includes('data-remove="mystery"'));state.exclude=[];
 assert(builderActionsMarkup().includes("Show results (1 tag)"));
-assert(activeTags().includes("data-search-reset"));assert(activeTags().includes("data-edit-tags"));assert(activeTags().includes("boxed-cycle"));
+assert(activeTags().includes("data-search-reset"));assert(activeTags().includes("data-edit-tags"));assert(searchTop().includes("boxed-cycle"));assert(!activeTags().includes("boxed-cycle"));
 state.blockedTags=["comedy"];render();assert.equal(($("#app").innerHTML.match(/data-gallery-cycle/g)||[]).length,1);
-click({searchReset:""});assert.equal(state.query,"fantasy");assert.equal(state.sort,"weekly");assert.equal(state.languages.length,0);assert.equal(state.include.length,0);assert.equal(state.exclude.length,0);assert.equal(state.min,0);assert.equal(state.max,1000);assert(!state.hideCompleted);assert(!state.advancedSearch);assert.deepEqual(state.blockedTags,["comedy"]);assert(!activeTags().includes("data-search-reset"));assert(activeTags().includes("data-gallery-cycle"));
+click({searchReset:""});assert.equal(state.query,"fantasy");assert.equal(state.sort,"weekly");assert.equal(state.languages.length,0);assert.equal(state.include.length,0);assert.equal(state.exclude.length,0);assert.equal(state.min,0);assert.equal(state.max,1000);assert(!state.hideCompleted);assert(!state.advancedSearch);assert.deepEqual(state.blockedTags,["comedy"]);assert(!activeTags().includes("data-search-reset"));assert(searchTop().includes("data-gallery-cycle"));assert(!activeTags().includes("data-gallery-cycle"));
 for(const c of [1,2,3,4])for(let available=0;available<=8;available++){const l=relatedLayout(available,c);assert.equal(l.count,available>=6?6:available>=4?4:available);assert.equal(l.columns,c)}
 console.log("PASS: v0.42 independent selections, reset preserves query/sort/blocked tags, one boxed cycle and four/six recommendations");
+
+// v0.43: all approved UI-only changes.
+state.tab="Search";state.query="";state.include=[];state.exclude=[];state.languages=[];state.hideCompleted=false;state.min=0;state.max=1000;
+assert.equal(activeTags(),"");const top43=searchTop();
+assert(top43.indexOf('id="query"')<top43.indexOf("data-gallery-cycle"));assert(top43.indexOf("data-gallery-cycle")<top43.indexOf("data-filters"));
+state.languages=["english"];assert(activeTags().includes("data-search-reset"));assert(!activeTags().includes("data-toggle-tags"));
+state.tab="Home";state.personal=false;assert(header("nReader").includes("home-header"));assert(!header("nReader").includes("<small>Popular"));
+state.personal=true;assert(!header("nReader").includes("<small>For you"));
+state.tab="Tags";const tags43=tagOverviewMenus();assert(tags43.indexOf("tag-grouped-menu")<tags43.indexOf("data-browse-tags"));assert(tags43.indexOf("data-latest")>tags43.indexOf("latest-divider"));
+assert(tags43.includes('data-saved-tag-menu="favorites"'));assert(tags43.includes('data-saved-tag-menu="blocked"'));
+assert(counterDetail(data[0]).includes("translate(71.5 5) rotate(90) scale(0.55)"));
+assert.equal((counterDetail(data[0]).match(/class="spray-dot"/g)||[]).length,3);
+console.log("PASS: v0.43 single top search cycle, no empty tag row, grouped Tags, clean Home header and preserved counter particles");
 
 `,ctx)

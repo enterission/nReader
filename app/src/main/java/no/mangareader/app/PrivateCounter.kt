@@ -123,18 +123,18 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
     }
     Column(Modifier.fillMaxWidth()){
         Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
-            Text("Fap counter",color=INK,fontSize=13.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
+            Text("Fap counter",color=INK,fontSize=16.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
             Text(count.toString(),color=INK,fontWeight=FontWeight.SemiBold,fontSize=18.sp)
             Spacer(Modifier.width(8.dp))
             IconButton(onClick={if(counter.add(g)){note="";press++}else note="Counter storage limit reached."},modifier=Modifier.size(64.dp,44.dp)){
                 Box(Modifier.size(56.dp,41.dp),contentAlignment=Alignment.Center){
-                    Box(Modifier.size(54.dp,36.dp).background(Color(0xFF2C2231),VELVET_RADIUS))
+                    Box(Modifier.size(44.dp,30.dp).background(Color(0xFF2C2231),VELVET_RADIUS))
                     Icon(ImageVector.vectorResource(R.drawable.ic_counter_spray),"Increase counter",tint=Color.Unspecified,
-                        modifier=Modifier.matchParentSize().graphicsLayer{
+                        modifier=Modifier.matchParentSize().offset(x=6.dp).graphicsLayer{
                             val scale=1f+.2f*kotlin.math.sin(Math.PI*progress.value).toFloat()
                             scaleX=scale;scaleY=scale;transformOrigin=TransformOrigin(40f/105f,38f/77f)
                         })
-                    Canvas(Modifier.matchParentSize()){
+                    Canvas(Modifier.matchParentSize().offset(x=6.dp)){
                         val t=progress.value
                         if(t<1f){
                             val x=size.width/105f;val y=size.height/77f
@@ -167,7 +167,7 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
         dismissButton={TextButton(onClick={confirmReset=false}){Text("Cancel")}})
     if(!all){
         Column(Modifier.fillMaxWidth().padding(top=10.dp,bottom=4.dp),horizontalAlignment=Alignment.CenterHorizontally){
-            Icon(ImageVector.vectorResource(R.drawable.ic_counter_stats),null,tint=ACCENT,modifier=Modifier.size(42.dp))
+            Icon(ImageVector.vectorResource(R.drawable.ic_counter_stats),null,tint=ACCENT,modifier=Modifier.size(50.dp))
         }
         Row(Modifier.fillMaxWidth().padding(vertical=12.dp),
             verticalAlignment=Alignment.CenterVertically){
@@ -177,7 +177,7 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
             }
             Box(Modifier.width(1.dp).height(42.dp).background(LINE))
             Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
-                Text("Unique manga",color=MUTED,fontSize=12.sp)
+                Text("Unique titles",color=MUTED,fontSize=12.sp)
                 Text(rows.size.toString(),color=INK,fontSize=28.sp,fontWeight=FontWeight.Bold)
             }
         }
@@ -196,7 +196,7 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
             if(gallery!=null)Cover(gallery,Modifier.size(40.dp,56.dp).clip(RoundedCornerShape(3.dp)),showTitle=false)
             else Box(Modifier.size(40.dp,56.dp).clip(VELVET_RADIUS).background(PANEL))
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                Text(gallery?.title?:"Hidden manga",color=if(gallery==null)MUTED else INK,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(gallery?.title?:"Hidden hentai",color=if(gallery==null)MUTED else INK,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                 Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(LINE)){
                     Box(Modifier.fillMaxWidth(entry.count.toFloat()/(rows.firstOrNull()?.count?:1)).fillMaxHeight().background(ACCENT))
                 }
@@ -207,7 +207,7 @@ internal val LocalPrivateCounter=staticCompositionLocalOf<PrivateCounter>{error(
     if(all&&shown<rows.size)VelvetAction("View more",{shown+=40},Modifier.fillMaxWidth())
     if(!all){
         HorizontalDivider(color=LINE)
-        VelvetSwitch("Show counter on manga",settings.showCounter){settings.showCounter=it;settings.save()}
+        VelvetSwitch("Show counter on hentai",settings.showCounter){settings.showCounter=it;settings.save()}
         SettingsAction("Reset counters",{confirmReset=true},Modifier.fillMaxWidth(),Icons.Outlined.DeleteOutline,destructive=true,enabled=rows.isNotEmpty())
         Text("Stored privately on this device. Not synced or included in backups.",color=MUTED,fontSize=11.sp)
     }

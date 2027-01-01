@@ -95,7 +95,7 @@ internal fun storageLabel(bytes:Long):String=when{
     if(hidden.isNotEmpty())Column(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
         hidden.forEach{entry->
             Row(Modifier.fillMaxWidth().clip(VELVET_RADIUS).background(PANEL).padding(start=9.dp),verticalAlignment=Alignment.CenterVertically){
-                Text("Hidden manga · ${storageLabel(entry.bytes)}",modifier=Modifier.weight(1f),color=MUTED,fontSize=12.sp)
+                Text("Hidden hentai · ${storageLabel(entry.bytes)}",modifier=Modifier.weight(1f),color=MUTED,fontSize=12.sp)
                 IconButton(onClick={onRemove(entry)}){Icon(Icons.Outlined.Delete,"Delete hidden download",tint=MUTED)}
             }
         }

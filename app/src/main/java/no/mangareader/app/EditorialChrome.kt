@@ -85,14 +85,14 @@ internal fun catalogueHeaderShowsGallery(destination:Destination,favoriteGallery
             if(destination==Destination.HOME||destination==Destination.LATEST) {
                 Column(Modifier.weight(1f)){
                     Row(verticalAlignment=Alignment.CenterVertically){
-                        Image(painterResource(R.drawable.mangareader_icon_foreground),contentDescription=null,modifier=Modifier.size(23.dp))
+                        Image(painterResource(R.drawable.mangareader_icon_foreground),contentDescription=null,modifier=Modifier.size(if(destination==Destination.HOME)27.dp else 23.dp))
                         Spacer(Modifier.width(3.dp))
                         Text(buildAnnotatedString {
                             withStyle(SpanStyle(color=Color(0xFFE69ABD))){append("n")}
                             append("Reader")
-                        },color=INK,fontSize=18.sp,lineHeight=20.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.6).sp)
+                        },color=INK,fontSize=if(destination==Destination.HOME)21.sp else 18.sp,lineHeight=if(destination==Destination.HOME)24.sp else 20.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.6).sp)
                     }
-                    Text(subtitle,fontSize=10.sp,lineHeight=12.sp,color=MUTED,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(start=26.dp))
+                    if(destination==Destination.LATEST)Text(subtitle,fontSize=10.sp,lineHeight=12.sp,color=MUTED,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(start=26.dp))
                 }
             } else Text(if(builderOpen)"Advanced search" else if(tagBrowserOpen&&destination==Destination.TAGS)tagBrowserTitle else destination.label,
                 color=INK,fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=(-0.4).sp,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -168,22 +168,24 @@ internal fun catalogueHeaderShowsGallery(destination:Destination,favoriteGallery
     autoFocus:Boolean=false,showSubmit:Boolean=false,onAutoFocusConsumed:()->Unit={},modifier:Modifier=Modifier,onClear:()->Unit={onChange("")},catalogSearch:Boolean=false) {
     val requester=remember { FocusRequester() }
     val keyboard=LocalSoftwareKeyboardController.current
-    val shape=RoundedCornerShape(8.dp)
+    val shape=RoundedCornerShape(if(catalogSearch)12.dp else 8.dp)
     LaunchedEffect(autoFocus){
         if(autoFocus){requester.requestFocus();keyboard?.show();onAutoFocusConsumed()}
     }
-    Row(modifier.padding(horizontal=4.dp,vertical=3.dp).fillMaxWidth().height(44.dp)
-        .clip(shape).background(HEADER_ACTION_BG).border(1.dp,LINE,shape).padding(start=2.dp,end=2.dp),
-        verticalAlignment=Alignment.CenterVertically) {
-        if(showSubmit)IconButton(onClick={onSubmit();keyboard?.hide()},modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Search,"Search",tint=HEADER_ACTION_INK,modifier=Modifier.size(18.dp))}
-        else Icon(Icons.Outlined.Search,null,tint=HEADER_ACTION_INK,modifier=Modifier.size(18.dp))
-        Spacer(Modifier.width(3.dp))
-        BasicTextField(value=value,onValueChange=onChange,singleLine=true,
-            modifier=Modifier.weight(1f).focusRequester(requester),textStyle=MaterialTheme.typography.bodyMedium.copy(color=INK,fontSize=14.sp),
-            cursorBrush=SolidColor(ACCENT),keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
-            keyboardActions=KeyboardActions(onSearch={onSubmit();keyboard?.hide()}),
-            decorationBox={inner->Box{if(value.isEmpty())Text(placeholder,color=MUTED,fontSize=if(placeholder==UNIFIED_SEARCH_HINT)11.sp else 13.sp,maxLines=1,overflow=TextOverflow.Ellipsis);inner()}})
-        if(value.isNotEmpty())IconButton(onClick=onClear,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Close,"Clear search",tint=HEADER_ACTION_INK,modifier=Modifier.size(17.dp))}
+    Box(modifier.padding(horizontal=4.dp,vertical=3.dp).fillMaxWidth().height(44.dp)){
+        Box(Modifier.matchParentSize().padding(vertical=if(catalogSearch)4.dp else 0.dp)
+            .clip(shape).background(HEADER_ACTION_BG).border(1.dp,LINE,shape))
+        Row(Modifier.matchParentSize().padding(start=2.dp,end=2.dp),verticalAlignment=Alignment.CenterVertically){
+            if(showSubmit)IconButton(onClick={onSubmit();keyboard?.hide()},modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Search,"Search",tint=HEADER_ACTION_INK,modifier=Modifier.size(18.dp))}
+            else Icon(Icons.Outlined.Search,null,tint=HEADER_ACTION_INK,modifier=Modifier.size(18.dp))
+            Spacer(Modifier.width(3.dp))
+            BasicTextField(value=value,onValueChange=onChange,singleLine=true,
+                modifier=Modifier.weight(1f).focusRequester(requester),textStyle=MaterialTheme.typography.bodyMedium.copy(color=INK,fontSize=14.sp),
+                cursorBrush=SolidColor(ACCENT),keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
+                keyboardActions=KeyboardActions(onSearch={onSubmit();keyboard?.hide()}),
+                decorationBox={inner->Box(if(catalogSearch)Modifier.fillMaxWidth().heightIn(min=44.dp) else Modifier,contentAlignment=Alignment.CenterStart){if(value.isEmpty())Text(placeholder,color=MUTED,fontSize=if(placeholder==UNIFIED_SEARCH_HINT)11.sp else 13.sp,maxLines=1,overflow=TextOverflow.Ellipsis);inner()}})
+            if(value.isNotEmpty())IconButton(onClick=onClear,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Close,"Clear search",tint=HEADER_ACTION_INK,modifier=Modifier.size(17.dp))}
+        }
     }
 }
 

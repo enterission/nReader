@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.43 — UI polish
+
+- Center and enlarge the Home logo; remove the Popular subtitle.
+- Move the Gallery layout switch into the Search header, retain active filter actions and compact the search and filter controls.
+- Compact Favorites creator and sorting controls while retaining touch targets.
+- Group Tags destinations and center the separate Latest releases action adaptively.
+- Refine the counter button, preserve its existing particle animation, enlarge the label and Statistics icon.
+- Use consistent hentai/title wording in visible app and preview text; no storage, API, data or signing changes.
+
 ## v0.42 — Interface consistency
 
 - Separate Include and Exclude selections into independently expanding columns.

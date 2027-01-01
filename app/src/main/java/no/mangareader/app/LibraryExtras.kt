@@ -171,7 +171,7 @@ internal enum class LibrarySection(val label:String){FAVORITES("Favorites"),DOWN
 @Composable internal fun HiddenGalleryList(live:Boolean){
     val extras=LocalLibraryExtras.current
     val rows=extras.data.hidden.filter{(offlineId(it.id)!=null)==live}
-    if(rows.isEmpty())Column(Modifier.fillMaxWidth().padding(vertical=28.dp),horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Outlined.Visibility,null,tint=MUTED,modifier=Modifier.size(32.dp));Spacer(Modifier.height(10.dp));Text("No hidden manga.",color=MUTED,fontSize=13.sp)}
+    if(rows.isEmpty())Column(Modifier.fillMaxWidth().padding(vertical=28.dp),horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Outlined.Visibility,null,tint=MUTED,modifier=Modifier.size(32.dp));Spacer(Modifier.height(10.dp));Text("No hidden hentai.",color=MUTED,fontSize=13.sp)}
     var limit by remember{mutableIntStateOf(40)}
     rows.take(limit).forEach{entry->
         Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){

@@ -229,13 +229,13 @@ private fun restoreBackup(context:Context,text:String){
         }
     }
     SettingsHero(Icons.Outlined.Save,"Your library","Private local backups")
-    Text("Back up favorites, tags and creators, collections, bookmarks, hidden manga, history and display settings. The file contains private reading data; keep it somewhere trusted. API keys and app-lock settings are never exported.",color=MUTED,style=MaterialTheme.typography.bodySmall)
+    Text("Back up favorites, tags and creators, collections, bookmarks, hidden hentai, history and display settings. The file contains private reading data; keep it somewhere trusted. API keys and app-lock settings are never exported.",color=MUTED,style=MaterialTheme.typography.bodySmall)
     VelvetAction("Export backup",{exportLauncher.launch("nReader-backup.json")},Modifier.fillMaxWidth(),Icons.Outlined.FileUpload,primary=true,enabled=!busy)
     HorizontalDivider(color=LINE)
     SettingsAction("Import backup",{confirmImport=true},Modifier.fillMaxWidth(),Icons.Outlined.FileDownload,enabled=!busy)
     if(note.isNotBlank())Text(note,color=MUTED,style=MaterialTheme.typography.bodySmall)
     if(confirmImport&&active)VelvetConfirmation(onDismissRequest={confirmImport=false},title={Text("Import backup?")},
-        text={Text("This replaces your current favorites, tags, history and display settings, including collections, bookmarks and hidden manga if the backup contains them. Older backups preserve registers they do not contain. Your API key and lock settings are kept. Account sync is disabled until you enable it again. Export your current data first if you want to keep it.")},
+        text={Text("This replaces your current favorites, tags, history and display settings, including collections, bookmarks and hidden hentai if the backup contains them. Older backups preserve registers they do not contain. Your API key and lock settings are kept. Account sync is disabled until you enable it again. Export your current data first if you want to keep it.")},
         confirmButton={ConfirmAction("Choose file",{confirmImport=false;importLauncher.launch(arrayOf("application/json","text/plain","application/octet-stream"))})},
         dismissButton={TextButton(onClick={confirmImport=false}){Text("Cancel")}})
 }

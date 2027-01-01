@@ -40,11 +40,14 @@ import androidx.compose.ui.unit.sp
 
 @Composable internal fun SearchFilterButton(filters:CatalogFilters,multiLanguage:Boolean=true,tagCount:Int=0,onBuildTags:((CatalogFilters,Boolean)->Unit)?=null,onRandom:((CatalogFilters,Boolean)->Unit)?=null,randomEnabled:Boolean=true,onFilters:(CatalogFilters,Boolean)->Unit){
     var show by remember{mutableStateOf(false)}
-    Box{
-        Surface(shape=RoundedCornerShape(8.dp),color=HEADER_ACTION_BG,modifier=Modifier.size(44.dp).border(1.dp,if(filters.count+tagCount>0)ACCENT else LINE,RoundedCornerShape(8.dp))){
-            IconButton(onClick={show=true}){Icon(Icons.Outlined.FilterList,"Filters (${filters.count+tagCount} active)",tint=if(filters.count+tagCount>0)ACCENT else HEADER_ACTION_INK,modifier=Modifier.size(21.dp))}
+    Box(Modifier.size(44.dp)){
+        val shape=RoundedCornerShape(8.dp)
+        Box(Modifier.align(Alignment.Center).size(44.dp,36.dp).clip(shape).background(HEADER_ACTION_BG)
+            .border(1.dp,if(filters.count+tagCount>0)ACCENT else LINE,shape))
+        IconButton(onClick={show=true},modifier=Modifier.matchParentSize()){
+            Icon(Icons.Outlined.FilterList,"Filters (${filters.count+tagCount} active)",tint=if(filters.count+tagCount>0)ACCENT else HEADER_ACTION_INK,modifier=Modifier.size(21.dp))
         }
-        if(filters.count+tagCount>0)Text((filters.count+tagCount).toString(),color=ACCENT,fontSize=10.sp,modifier=Modifier.align(Alignment.TopEnd).padding(3.dp))
+        if(filters.count+tagCount>0)Text((filters.count+tagCount).toString(),color=ACCENT,fontSize=10.sp,modifier=Modifier.align(Alignment.TopEnd).padding(top=5.dp,end=3.dp))
     }
     if(show)FilterDialog(filters,multiLanguage,{show=false},tagCount,onBuildTags?.let{action->{draft:CatalogFilters,reset:Boolean->show=false;action(draft,reset)}},onRandom?.let{action->{draft:CatalogFilters,reset:Boolean->show=false;action(draft,reset)}},randomEnabled){draft,reset->onFilters(draft,reset);show=false}
 }
@@ -89,7 +92,7 @@ import androidx.compose.ui.unit.sp
 @Composable internal fun FavoriteSortBar(mode:FavoriteSort,count:Int,onChange:(FavoriteSort)->Unit){
     Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Text("$count favorites",color=MUTED,fontSize=12.sp,modifier=Modifier.weight(1f))
-        VelvetSelect(mode,FavoriteSort.entries.toList(),{it.label},onChange,modifier=Modifier.widthIn(max=205.dp))
+        VelvetSelect(mode,FavoriteSort.entries.toList(),{it.label},onChange,modifier=Modifier.widthIn(max=205.dp),compact=true)
     }
 }
 
@@ -145,7 +148,7 @@ import androidx.compose.ui.unit.sp
                                 modifier,active=custom||customOpen,trailing=if(customOpen)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore)
                         }
                         val randomAction:@Composable (Modifier)->Unit={modifier->
-                            if(onRandom!=null)CompactFilterAction("Random manga",Icons.Outlined.Casino,{if(valid){onRandom(draft(),resetAdvanced)}},
+                            if(onRandom!=null)CompactFilterAction("Random hentai",Icons.Outlined.Casino,{if(valid){onRandom(draft(),resetAdvanced)}},
                                 modifier,enabled=randomEnabled&&valid)
                         }
                         if(stacked||onRandom==null)Column(verticalArrangement=Arrangement.spacedBy(3.dp)){

@@ -53,7 +53,7 @@ internal fun relatedLayout(available:Int,preferredColumns:Int):Pair<Int,Int>{
 
 @Composable private fun RelatedHeading(){
     Row(Modifier.fillMaxWidth().padding(start=4.dp),verticalAlignment=Alignment.CenterVertically){
-        Text("Recommended manga",fontSize=15.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+        Text("Recommended hentai",fontSize=15.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
         GalleryCycleButton(boxed=true)
     }
 }

@@ -219,6 +219,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
     LaunchedEffect(expanded){
         expanded=when(expanded){
             "Appearance","Reader"->"Display & reader"
+            "Hidden manga"->"Hidden hentai"
             "Reading statistics","Fap counter"->"Statistics"
             "Storage & cache","Backup"->"Data & storage"
             else->expanded
@@ -263,7 +264,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 SettingsSectionLabel("Gallery layout")
                 GalleryLayoutChoices(settings.columns){settings.columns=it;settings.save()}
                 HorizontalDivider(color=LINE)
-                VelvetSwitch("Show manga titles",settings.showTitles){settings.showTitles=it;settings.save()}
+                VelvetSwitch("Show titles",settings.showTitles){settings.showTitles=it;settings.save()}
                 VelvetSwitch("Show page count",settings.showPages){settings.showPages=it;settings.save()}
                 HorizontalDivider(color=LINE)
                 SettingsSectionLabel("Reading controls")
@@ -305,7 +306,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 SettingsAction("Clear reading history",{clear=true},Modifier.fillMaxWidth(),Icons.Outlined.History,destructive=true)
                 if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
             }
-            SettingsGroup("Hidden manga",Icons.Outlined.VisibilityOff,"$hiddenCount hidden",expanded=="Hidden manga",{toggle("Hidden manga")},visible=visible("Hidden manga"),enabled=!backupBusy){HiddenGalleryList(counterLive)}
+            SettingsGroup("Hidden hentai",Icons.Outlined.VisibilityOff,"$hiddenCount hidden",expanded=="Hidden hentai",{toggle("Hidden hentai")},visible=visible("Hidden hentai"),enabled=!backupBusy){HiddenGalleryList(counterLive)}
             SettingsGroup("Data & storage",Icons.Outlined.Storage,"Downloads, cache and backup",expanded=="Data & storage",{toggle("Data & storage")},visible=visible("Data & storage"),enabled=!backupBusy){
                 StorageCachePanel(onManageDownloads)
                 HorizontalDivider(color=LINE,modifier=Modifier.padding(vertical=8.dp))
@@ -317,7 +318,7 @@ private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or Bio
                 Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
                         Text(readingStats.first.toString(),color=ACCENT,fontSize=28.sp,fontWeight=FontWeight.Bold)
-                        Text("Manga started",color=MUTED,fontSize=12.sp)
+                        Text("Hentai started",color=MUTED,fontSize=12.sp)
                     }
                     Box(Modifier.width(1.dp).height(42.dp).background(LINE))
                     Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){

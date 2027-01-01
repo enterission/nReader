@@ -234,6 +234,7 @@ private val EXCLUDE_BG=Color(0xFF40232F)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun <T> SelectedTagsRow(inc:List<T>,exc:List<T>,name:(T)->String,remove:(T,Boolean)->Unit,onEdit:(()->Unit)?=null,onReset:(()->Unit)?=null){
     val count=inc.size+exc.size
+    if(count==0&&onReset==null)return
     var expanded by remember{mutableStateOf(false)}
     Column(Modifier.padding(horizontal=10.dp,vertical=2.dp)){
         BoxWithConstraints(Modifier.fillMaxWidth()){
@@ -255,7 +256,6 @@ private val EXCLUDE_BG=Color(0xFF40232F)
                     Icon(Icons.Outlined.Edit,"Edit active tags",tint=ACCENT,modifier=Modifier.size(15.dp))
                     if(!narrow)Text("Edit",color=ACCENT,fontSize=12.sp,modifier=Modifier.padding(start=4.dp))
                 }
-                GalleryCycleButton(boxed=true)
             }
         }
         if(expanded&&count>0)FlowRow(Modifier.fillMaxWidth().heightIn(max=118.dp).verticalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -319,61 +319,61 @@ private val EXCLUDE_BG=Color(0xFF40232F)
     HorizontalDivider(color=LINE)
 }
 
-// Responsive, centered destinations. The enclosing landing screen scrolls on shorter displays.
+// Responsive grouped menu: reserve space for Latest without inflating controls on tall screens.
 @Composable internal fun TagOverviewMenus(favorites:Int,blocked:Int,availableHeight:Dp,onBrowse:()->Unit,onFavorites:()->Unit,onBlocked:()->Unit,onLatest:()->Unit){
-    val browseHeight=(availableHeight*.31f).coerceIn(118.dp,156.dp)
-    val registerHeight=(availableHeight*.28f).coerceIn(112.dp,140.dp)
-    val latestHeight=(availableHeight*.16f).coerceIn(72.dp,82.dp)
-    Column(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        Box(Modifier.fillMaxWidth().heightIn(min=browseHeight).clip(VELVET_RADIUS).background(Color(0xFF211925))
-            .border(1.dp,Color(0xFF67405C),VELVET_RADIUS).clickable(role=Role.Button,onClick=onBrowse).padding(12.dp),contentAlignment=Alignment.Center){
-            Icon(Icons.Outlined.LocalOffer,null,tint=ACCENT,modifier=Modifier.align(Alignment.TopStart).size(25.dp))
-            Icon(Icons.Outlined.NorthEast,null,tint=ACCENT,modifier=Modifier.align(Alignment.TopEnd).size(21.dp))
-            Column(Modifier.fillMaxWidth().padding(vertical=29.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Text("Browse all tags",color=INK,fontSize=16.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
-                Text("Popular · A–Z",color=MUTED,fontSize=12.sp,textAlign=TextAlign.Center)
-            }
+    val rowHeight=(availableHeight*.177f).coerceIn(56.dp,88.dp)
+    val topSpace=(availableHeight*.085f).coerceIn(12.dp,38.dp)
+    val latestHeight=(availableHeight*.174f).coerceIn(60.dp,84.dp)
+    val latestArea=(availableHeight-topSpace-rowHeight*3-21.dp).coerceAtLeast(latestHeight+16.dp)
+    val shape=RoundedCornerShape(11.dp)
+    Column(Modifier.fillMaxWidth()){
+        Spacer(Modifier.height(topSpace))
+        Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xFF1D1923)).border(1.dp,LINE,shape)){
+            TagOverviewRow("Browse all tags",Icons.Outlined.LocalOffer,ACCENT,"A–Z",rowHeight,onBrowse)
+            HorizontalDivider(Modifier.padding(start=55.dp,end=12.dp),color=LINE)
+            TagOverviewRow("Favorite tags",Icons.Outlined.StarBorder,GOLD,favorites.toString(),rowHeight,onFavorites)
+            HorizontalDivider(Modifier.padding(start=55.dp,end=12.dp),color=LINE)
+            TagOverviewRow("Blocked tags",Icons.Outlined.Block,MUTED,blocked.toString(),rowHeight,onBlocked)
         }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            TagOverviewCard("Favorite tags",Icons.Outlined.StarBorder,GOLD,favorites,registerHeight,Modifier.weight(1f),onFavorites)
-            TagOverviewCard("Blocked tags",Icons.Outlined.Block,MUTED,blocked,registerHeight,Modifier.weight(1f),onBlocked)
-        }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(18.dp))
         HorizontalDivider(color=LINE)
-        Spacer(Modifier.height(2.dp))
-        Row(Modifier.fillMaxWidth().heightIn(min=latestHeight).clip(VELVET_RADIUS).background(Color(0xFF1E1925))
-            .border(1.dp,LINE,VELVET_RADIUS).clickable(role=Role.Button,onClick=onLatest).padding(horizontal=12.dp,vertical=10.dp),
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){Icon(Icons.Outlined.History,null,tint=ACCENT,modifier=Modifier.size(24.dp))}
-            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Text("Latest releases",color=INK,fontSize=15.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
-                Text("Recently added manga",color=MUTED,fontSize=12.sp,textAlign=TextAlign.Center)
+        Box(Modifier.fillMaxWidth().heightIn(min=latestArea).padding(vertical=8.dp),contentAlignment=Alignment.Center){
+            Row(Modifier.fillMaxWidth().heightIn(min=latestHeight).clip(RoundedCornerShape(9.dp)).background(Color(0xFF211A26))
+                .border(1.dp,LINE,RoundedCornerShape(9.dp)).clickable(role=Role.Button,onClick=onLatest).padding(horizontal=12.dp,vertical=10.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){Icon(Icons.Outlined.History,null,tint=ACCENT,modifier=Modifier.size(24.dp))}
+                Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+                    Text("Latest releases",color=INK,fontSize=15.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
+                    Text("Recently added hentai",color=MUTED,fontSize=12.sp,textAlign=TextAlign.Center)
+                }
+                Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){Icon(Icons.Outlined.ChevronRight,null,tint=ACCENT,modifier=Modifier.size(21.dp))}
             }
-            Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){Icon(Icons.Outlined.ChevronRight,null,tint=ACCENT,modifier=Modifier.size(21.dp))}
         }
     }
 }
-@Composable private fun TagOverviewCard(label:String,icon:ImageVector,tint:Color,count:Int,height:Dp,modifier:Modifier,onOpen:()->Unit){
-    Box(modifier.heightIn(min=height).clip(VELVET_RADIUS).background(Color(0xFF1E1925)).border(1.dp,LINE,VELVET_RADIUS)
-        .clickable(role=Role.Button,onClick=onOpen).padding(12.dp),contentAlignment=Alignment.Center){
-        Icon(icon,null,tint=tint,modifier=Modifier.align(Alignment.TopStart).size(25.dp))
-        Text(count.toString(),color=MUTED,fontSize=12.sp,modifier=Modifier.align(Alignment.TopEnd))
-        Text(label,color=INK,fontSize=14.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center,modifier=Modifier.fillMaxWidth().padding(vertical=29.dp))
+@Composable private fun TagOverviewRow(label:String,icon:ImageVector,tint:Color,trailing:String,height:Dp,onOpen:()->Unit){
+    Row(Modifier.fillMaxWidth().heightIn(min=height).clickable(role=Role.Button,onClick=onOpen).padding(horizontal=14.dp,vertical=8.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+        Icon(icon,null,tint=tint,modifier=Modifier.size(26.dp))
+        Text(label,color=INK,fontSize=16.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+        Text(trailing,color=MUTED,fontSize=12.sp)
+        Icon(Icons.Outlined.ChevronRight,null,tint=MUTED,modifier=Modifier.size(20.dp))
     }
 }
-
 
 /** Artists and groups are library destinations, not new top-level tabs. */
 @Composable internal fun FavoriteCreatorButtons(artists:Int,groups:Int,onOpen:(String)->Unit){
     Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
         listOf(Triple("artist","Artists",artists),Triple("group","Groups",groups)).forEach{(kind,label,count)->
-            Row(Modifier.weight(1f).heightIn(min=44.dp).clip(VELVET_RADIUS).background(PANEL)
-                .clickable(role=Role.Button){onOpen(kind)}.padding(horizontal=8.dp),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                Icon(if(kind=="artist")Icons.Outlined.Person else Icons.Outlined.Group,null,tint=ACCENT,modifier=Modifier.size(18.dp))
-                Text(label,color=INK,fontSize=13.sp,modifier=Modifier.weight(1f),maxLines=1)
-                Text(count.toString(),color=MUTED,fontSize=11.sp)
-                Icon(Icons.Outlined.ChevronRight,null,tint=ACCENT,modifier=Modifier.size(17.dp))
+            Box(Modifier.weight(1f).heightIn(min=44.dp).clip(VELVET_RADIUS).clickable(role=Role.Button){onOpen(kind)},contentAlignment=Alignment.Center){
+                Box(Modifier.matchParentSize().padding(vertical=5.dp).clip(VELVET_RADIUS).background(PANEL).border(1.dp,VELVET_BORDER,VELVET_RADIUS))
+                Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=6.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    Icon(if(kind=="artist")Icons.Outlined.Person else Icons.Outlined.Group,null,tint=ACCENT,modifier=Modifier.size(18.dp))
+                    Text(label,color=INK,fontSize=13.sp,modifier=Modifier.weight(1f),maxLines=1)
+                    Text(count.toString(),color=MUTED,fontSize=11.sp)
+                    Icon(Icons.Outlined.ChevronRight,null,tint=ACCENT,modifier=Modifier.size(17.dp))
+                }
             }
         }
     }

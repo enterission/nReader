@@ -353,6 +353,7 @@ class MainActivity : FragmentActivity() {
                     Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
                         IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close search")}
                         EditorialSearchField(query,{query=it},UNIFIED_SEARCH_HINT,{galleryIdInput(query)?.let{id->catalog.firstOrNull{it.id.trimStart('0')==id && it.tags.none{tag->tag in blockedTags}}?.let{openDetail(it)}}},autoFocus=focusSearch,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f),catalogSearch=true)
+                        GalleryCycleButton(boxed=true)
                         SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={draft,reset->openBuilder(draft,reset)},onRandom={draft,reset->keyboard?.hide();catalog.unifiedSearch(query,draft,positions,if(reset)emptySet()else include,(if(reset)emptySet()else exclude)+blockedTags).randomOrNull()?.let{openDetail(it)}},randomEnabled=true){next,reset->if(reset){include=emptySet();exclude=emptySet();advancedSearch=false};filters=next;scope.launch{searchGrid.scrollToItem(0)}}
                     }
                     SearchResultsControls(sort,filters.languages,{sort=it;scope.launch{searchGrid.scrollToItem(0)}},{filters=filters.copy(languages=it);scope.launch{searchGrid.scrollToItem(0)}})
@@ -405,7 +406,7 @@ class MainActivity : FragmentActivity() {
                     if(!builder&&!showTagList&&!localSaved){
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal=10.dp)){
                             val landingHeight=maxHeight
-                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=landingHeight),verticalArrangement=Arrangement.Center){
+                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=landingHeight),verticalArrangement=Arrangement.Top){
                                 TagOverviewMenus((favoriteTags-blockedTags).size,blockedTags.size,landingHeight,
                             {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},{openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)},{destination=Destination.LATEST})
                             }
@@ -540,10 +541,10 @@ class MainActivity : FragmentActivity() {
         "reason"->VelvetConfirmation(onDismissRequest=onDismiss,title={Text("Why was this recommended?")},
             text={Text(reason.orEmpty())},confirmButton={TextButton(onClick=onDismiss){Text("Done")}},dismissButton={})
         "remove_history"->VelvetConfirmation(onDismissRequest=onDismiss,destructive=true,title={Text("Remove from history?")},
-            text={Text("Reading progress for this manga will be removed. Favorites, bookmarks, collections and downloads are kept.")},
+            text={Text("Reading progress for this title will be removed. Favorites, bookmarks, collections and downloads are kept.")},
             confirmButton={ConfirmAction("Remove",{onRemoveHistory?.let{finish(it)}},destructive=true)},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
-        "error"->VelvetConfirmation(onDismissRequest=onDismiss,title={Text("Could not hide manga")},
-            text={Text("Private hidden manga storage is full or unavailable.")},confirmButton={TextButton(onClick=onDismiss){Text("Close")}},dismissButton={})
+        "error"->VelvetConfirmation(onDismissRequest=onDismiss,title={Text("Could not hide title")},
+            text={Text("Private hidden hentai storage is full or unavailable.")},confirmButton={TextButton(onClick=onDismiss){Text("Close")}},dismissButton={})
         else->AlertDialog(onDismissRequest=onDismiss,title={Text(g.title,maxLines=3,overflow=TextOverflow.Ellipsis)},containerColor=Color(0xFF1B1620),shape=RoundedCornerShape(10.dp),text={
             Column(Modifier.verticalScroll(rememberScrollState())){
                 VelvetMenuRow(if(position!=null&&position>=g.pages-1)"Read again" else if(position!=null)"Continue reading" else "Read",Icons.Outlined.MenuBook,{finish(onRead)},ACCENT)
@@ -558,7 +559,7 @@ class MainActivity : FragmentActivity() {
                 }
                 if(onRemoveHistory!=null)VelvetMenuRow("Remove from history",Icons.Outlined.DeleteOutline,{stage="remove_history"},EXCLUDE_COLOR)
                 HorizontalDivider(color=LINE)
-                VelvetMenuRow("Hide manga",Icons.Outlined.VisibilityOff,{if(extras.hide(g)){if(onHide!=null)finish(onHide)else onDismiss()}else stage="error"},EXCLUDE_COLOR)
+                VelvetMenuRow("Hide hentai",Icons.Outlined.VisibilityOff,{if(extras.hide(g)){if(onHide!=null)finish(onHide)else onDismiss()}else stage="error"},EXCLUDE_COLOR)
                 if(onDeleteDownload!=null)VelvetMenuRow("Delete download",Icons.Outlined.Delete,{finish(onDeleteDownload)},EXCLUDE_COLOR)
             }
         },confirmButton={TextButton(onClick=onDismiss){Text("Cancel")}})
@@ -705,7 +706,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
             DropdownMenu(expanded=detailMenu,onDismissRequest={detailMenu=false}){
                 DropdownMenuItem(text={Text("Add to collection")},leadingIcon={Icon(Icons.Outlined.FolderOpen,null)},onClick={detailMenu=false;addCollection=true})
                 if(hasProgress&&!completed&&position>0&&restart!=null)DropdownMenuItem(text={Text("Start from first page")},onClick={detailMenu=false;restart()})
-                if(onHide!=null)DropdownMenuItem(text={Text("Hide manga")},leadingIcon={Icon(Icons.Outlined.VisibilityOff,null)},onClick={detailMenu=false;onHide()})
+                if(onHide!=null)DropdownMenuItem(text={Text("Hide hentai")},leadingIcon={Icon(Icons.Outlined.VisibilityOff,null)},onClick={detailMenu=false;onHide()})
             }
         }
     })}) { padding ->

@@ -164,7 +164,7 @@ internal fun parseCollections(array:JSONArray):List<MangaCollection>{
                     val count=remember(row.entries,resolve,canShow){row.entries.count{entry->canShow?.invoke(entry)?: (resolve(entry)!=null)}}
                     Row(Modifier.fillMaxWidth().heightIn(min=60.dp).clip(VELVET_RADIUS).combinedClickable(role=Role.Button,onClick={onSelect(row.id)},onLongClick={actionId=row.id}).padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                         Icon(Icons.Outlined.FolderOpen,null,tint=ACCENT,modifier=Modifier.size(30.dp))
-                        Column(Modifier.weight(1f)){Text(row.name,fontWeight=FontWeight.Medium);Text("$count manga",fontSize=12.sp,color=MUTED)}
+                        Column(Modifier.weight(1f)){Text(row.name,fontWeight=FontWeight.Medium);Text("$count titles",fontSize=12.sp,color=MUTED)}
                         Icon(Icons.Outlined.ChevronRight,null,tint=ACCENT)
                     }
                     HorizontalDivider(color=LINE)
@@ -183,8 +183,8 @@ internal fun parseCollections(array:JSONArray):List<MangaCollection>{
         if(note.isNotBlank())Text(note,color=MUTED,fontSize=12.sp)
         key(chosen.id){
             GalleryGrid(chosen.entries.mapNotNull(resolve),favorites,positions,onOpen,onFavorite,
-                "No visible manga in this collection",onRead=onRead,onMark=onMark,layoutInHeader=true,
-                onRemoveCollection={g->if(!extras.removeFromCollection(chosen.id,g.id))note="Could not remove manga."else note=""})
+                "No visible titles in this collection",onRead=onRead,onMark=onMark,layoutInHeader=true,
+                onRemoveCollection={g->if(!extras.removeFromCollection(chosen.id,g.id))note="Could not remove title."else note=""})
         }
     }
 }

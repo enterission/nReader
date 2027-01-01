@@ -43,16 +43,18 @@ internal val VELVET_RADIUS=RoundedCornerShape(6.dp)
     }
 }
 
-@Composable internal fun <T> VelvetSelect(value:T,options:List<T>,label:(T)->String,onSelect:(T)->Unit,icon:ImageVector=Icons.Outlined.Sort,modifier:Modifier=Modifier){
+@Composable internal fun <T> VelvetSelect(value:T,options:List<T>,label:(T)->String,onSelect:(T)->Unit,icon:ImageVector=Icons.Outlined.Sort,modifier:Modifier=Modifier,compact:Boolean=false){
     var open by remember{mutableStateOf(false)}
     Box(modifier){
-        Row(Modifier.heightIn(min=44.dp).clip(VELVET_RADIUS).background(PANEL)
-            .border(1.dp,if(open)VELVET_ACCENT_BORDER else VELVET_BORDER,VELVET_RADIUS)
-            .clickable(role=Role.Button){open=true}.padding(horizontal=10.dp,vertical=8.dp),
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            Icon(icon,null,tint=ACCENT,modifier=Modifier.size(16.dp))
-            Text(label(value),fontSize=12.sp,color=INK,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
-            Icon(if(open)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,null,tint=MUTED,modifier=Modifier.size(16.dp))
+        Box(Modifier.clip(VELVET_RADIUS).clickable(role=Role.Button){open=true},contentAlignment=Alignment.Center){
+            Box(Modifier.matchParentSize().padding(vertical=if(compact)5.dp else 0.dp).clip(VELVET_RADIUS).background(PANEL)
+                .border(1.dp,if(open)VELVET_ACCENT_BORDER else VELVET_BORDER,VELVET_RADIUS))
+            Row(Modifier.heightIn(min=44.dp).padding(horizontal=10.dp,vertical=8.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                Icon(icon,null,tint=ACCENT,modifier=Modifier.size(16.dp))
+                Text(label(value),fontSize=12.sp,color=INK,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Icon(if(open)Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,null,tint=MUTED,modifier=Modifier.size(16.dp))
+            }
         }
         DropdownMenu(expanded=open,onDismissRequest={open=false},modifier=Modifier.widthIn(min=180.dp,max=240.dp).background(PANEL)){
             options.forEach{option->

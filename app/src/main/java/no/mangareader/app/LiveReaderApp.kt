@@ -712,9 +712,9 @@ private data class DetailSearchReturn(
                     matches=eligible(if(p==1&&first!=null)first else api.browse(chosenSort,q,p))
                 }
                 val chosen=(if(matches.isEmpty()&&first!=null)eligible(first)else matches).randomOrNull()
-                if(chosen==null)error="No matching manga found in sampled pages. Refine filters or try again."
+                if(chosen==null)error="No matching hentai found in sampled pages. Refine filters or try again."
                 else if(tab==Destination.SEARCH){pendingRead=false;pendingBookmark=null;detailList=LazyListState();selectedThumbnail=chosen.thumbnailUrl;previewGallery=chosen;selectedId=chosen.id}
-            }catch(e:CancellationException){throw e}catch(e:Exception){error=(e as? ApiException)?.message?:"Could not find a random manga."}
+            }catch(e:CancellationException){throw e}catch(e:Exception){error=(e as? ApiException)?.message?:"Could not find a random hentai."}
             finally{randomBusy=false}
         }
     }
@@ -934,7 +934,7 @@ private data class DetailSearchReturn(
     LaunchedEffect(selectedId,detailRetry,networkEnabled,extras.hiddenIds,blockedIds,selectedId?.let{downloadIndex.containsKey(it)}==true,reading){
         if(!networkEnabled)return@LaunchedEffect
         val id=selectedId
-        if(id!=null&&extras.isHidden(id)){detail=null;previewGallery=null;detailError="This manga is hidden.";pendingRead=false;pendingBookmark=null;return@LaunchedEffect}
+        if(id!=null&&extras.isHidden(id)){detail=null;previewGallery=null;detailError="This title is hidden.";pendingRead=false;pendingBookmark=null;return@LaunchedEffect}
         if(id!=null){
             // A compact index entry contains no page URLs. Resolve complete validated
             // data for this selected id only; do not interrupt a currently open reader.
@@ -1003,7 +1003,7 @@ private data class DetailSearchReturn(
                 Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                     if(detailError.isNotBlank()){
                         Text(detailError,color=ACCENT)
-                        if(detailError!="This gallery is hidden by blocked tags."&&detailError!="This manga is hidden.")TextButton(onClick={detailRetry++}){Text("Retry")}
+                        if(detailError!="This gallery is hidden by blocked tags."&&detailError!="This title is hidden.")TextButton(onClick={detailRetry++}){Text("Retry")}
                     }else CircularProgressIndicator()
                 }
             }
@@ -1045,6 +1045,7 @@ private data class DetailSearchReturn(
                 Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close search")}
                     EditorialSearchField(query,{query=it;randomJob?.cancel()},UNIFIED_SEARCH_HINT,{submitUnified()},autoFocus=focusSearch,showSubmit=true,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f),onClear={query="";applySearch()},catalogSearch=true)
+                    GalleryCycleButton(boxed=true)
                     SearchFilterButton(filters,false,tagCount=included.size+excluded.size,onBuildTags={draft,reset->openBuilder(draft,reset)},onRandom={draft,reset->randomManga(draft,reset)},randomEnabled=!randomBusy&&!loading){next,reset->
                         if(reset){included=emptyList();excluded=emptyList();advancedSearch=false}
                         if(next.languages!=filters.languages){included=included.filter{it.type!="language"};excluded=excluded.filterNot{it.type=="language"&&it.name.lowercase() in next.languages}}
@@ -1172,7 +1173,7 @@ private data class DetailSearchReturn(
                     if(!builder&&!showTagList&&!localSaved){
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal=10.dp)){
                             val landingHeight=maxHeight
-                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=landingHeight),verticalArrangement=Arrangement.Center){
+                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=landingHeight),verticalArrangement=Arrangement.Top){
                                 TagOverviewMenus(availableFavorites.count{it.type !in setOf("artist","group")},blockedTags.size,landingHeight,
                             {browseAll=true;scope.launch{tagsList.scrollToItem(0)}},{openSavedTagView(SavedTagView.FAVORITES)},{openSavedTagView(SavedTagView.BLOCKED)},{activate(Destination.LATEST)})
                             }
