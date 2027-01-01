@@ -4,9 +4,9 @@
 
 # nReader
 
-**A private, distraction-free Android reader.**
+**A private, distraction-free nhentai reader for Android.**
 
-Discover, organize and read manga with a compact interface designed for one-handed use.
+Discover, organize and read hentai with a compact interface designed for one-handed use.
 
 [![Download nReader](https://img.shields.io/badge/Download-nReader.apk-D88BB5?style=for-the-badge&logo=github&logoColor=white)](https://github.com/enterission/nReader/releases)
 
@@ -23,7 +23,7 @@ Discover, organize and read manga with a compact interface designed for one-hand
 
 nReader is an independent, open-source Android reader built with Kotlin and Jetpack Compose. It connects to the documented nhentai.net API and brings discovery, reading, library management and private local preferences together in a single dark interface. No ads, no analytics, no third-party tracking SDKs, and no nReader account required.
 
-**Designed for adults.** nReader is an unofficial client, not affiliated with the content provider. It does not host or distribute manga. Use the service only where permitted, subject to its terms and applicable content rights.
+**Designed for adults.** nReader is an unofficial client, not affiliated with the content provider. It does not host or distribute hentai. Use the service only where permitted, subject to its terms and applicable content rights.
 
 ## Features
 
@@ -41,7 +41,7 @@ nReader is an independent, open-source Android reader built with Kotlin and Jetp
 | Favorites, collections and page bookmarks | Velvet Noir dark interface and Midnight Glow icon |
 | Favorite artists, groups and tags | Switch between 1–4 gallery columns |
 | Reading history and reading statistics | Optional local personal counter |
-| Blocked tags and hidden manga | Device PIN or biometric app lock with configurable delay |
+| Blocked tags and hidden hentai | Device PIN or biometric app lock with configurable delay |
 | Authorized offline downloads and storage management | Manual backup and restore of supported local library data |
 | Optional account favorite synchronization | In-app update notifications from GitHub Releases |
 
@@ -78,7 +78,7 @@ Automatic checks are limited to once per day. An update notification opens the o
 ## Privacy & security
 
 - **No ads or telemetry:** nReader has no advertising or analytics SDKs and does not send usage statistics to an nReader service.
-- **Local by default:** favorites, collections, bookmarks, hidden manga, preferences, recommendation signals, reading history and personal statistics are stored on your device. Optional favorite synchronization sends only the relevant account operations to the provider when explicitly requested.
+- **Local by default:** favorites, collections, bookmarks, hidden hentai, preferences, recommendation signals, reading history and personal statistics are stored on your device. Optional favorite synchronization sends only the relevant account operations to the provider when explicitly requested.
 - **Protected credentials:** API credentials are encrypted at rest with Android Keystore-backed keys. They are not sent to GitHub or image-CDN hosts and are excluded from app backups.
 - **App lock:** use Android's device PIN or supported biometrics, with an adjustable auto-lock delay.
 - **Private downloads:** authorized offline files and cache are managed inside app-private storage. Manual backups are separate from downloaded files and may contain private library data; keep them secure.
@@ -150,7 +150,7 @@ Contributions are welcome. Please discuss substantial changes in an issue first 
 
 ## License
 
-nReader's source code is licensed under the [MIT License](LICENSE). This license does not grant rights to third-party manga, artwork or other provider content.
+nReader's source code is licensed under the [MIT License](LICENSE). This license does not grant rights to third-party hentai, artwork or other provider content.
 
 ---
 
