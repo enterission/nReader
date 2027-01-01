@@ -141,7 +141,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.44"));
+assert($("#app").innerHTML.includes("Installed version · v0.45"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
@@ -578,6 +578,12 @@ const trends=demoTrendingRows();assert(trends.every(r=>r.n>=2&&r.delta>0));
 if(trends.length){click({trendingTag:trends[0].tag});assert.equal(state.tab,"Search");assert.equal(state.sort,"weekly");closeSearch();assert.equal(state.savedTagView,"trending")}
 click({browseBack:""});assert.equal(state.savedTagView,null);
 console.log("PASS: v0.44 clean Tags, direct builder return, demo trends and search return");
+assert(trendingMarkup().includes("Tag frequency in the selected period compared with All time"));
+assert(trendingMarkup().includes("pp = percentage points."));
+assert.equal((previewTagSkeleton(true,false).match(/preview-tag-skeleton-row/g)||[]).length,8);
+assert(previewTagSkeleton(true,false).includes("trend"));
+assert(previewTagSkeleton(false,true).includes("builder"));
+console.log("PASS: v0.45 shared tag skeleton markup and percentage-point copy");
 
 
 `,ctx)

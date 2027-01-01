@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.45 — Loading & UI polish
+
+- Reuse the shared, draw-only cover shimmer for Trending tags, Browse all tags and Advanced search. Match the existing register layout; no animation over existing results or on failure.
+- Add metadata skeletons to loading Details, and a compact skeleton Details screen for direct ID lookups without a preview. Keep real metadata, title, ID and cover where available.
+- Keep up to three compact Trending results (one per period, isolated by active filters and API client) visible during revalidation. No additional network requests, schedule, dependencies or ranking changes.
+- Explain sample-based Trending tag frequency while retaining percentage-point scores.
+- Existing launch, reader and pagination indicators stay unchanged. Version code 48; no change to user storage, app ID or signing.
+
 ## v0.44 — Discovery
 
 - Enlarge the Home brand (36dp icon, 27sp text) inside the existing 48dp header, with smaller variants for narrow widths.

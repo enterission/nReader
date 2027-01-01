@@ -35,14 +35,14 @@ import kotlin.math.roundToInt
         HorizontalDivider(color=LINE)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)){
             item{
-                Text("Estimated from popular titles compared with All time. pp = percentage points.",color=MUTED,fontSize=12.sp,modifier=Modifier.padding(vertical=6.dp))
+                Text("Tag frequency in the selected period compared with All time, based on sampled popular titles. pp = percentage points.",color=MUTED,fontSize=12.sp,modifier=Modifier.padding(vertical=6.dp))
             }
-            if(busy)item{Box(Modifier.fillMaxWidth().padding(24.dp),contentAlignment=Alignment.Center){CircularProgressIndicator(color=ACCENT)}}
-            else if(error.isNotBlank())item{
+            if(error.isNotBlank())item{
                 Text(error,color=MUTED,modifier=Modifier.padding(vertical=10.dp))
                 VelvetAction("Retry",onRetry,Modifier.fillMaxWidth())
             }
-            else if(result!=null){
+            if(showInitialSkeleton(busy,result!=null,error.isNotBlank()))item(key="trending-loading"){TagLoadingRows(trending=true)}
+            if(result!=null){
                 if(result.rows.isEmpty())item{Text("No rising tags in this sample.",color=MUTED,modifier=Modifier.padding(vertical=14.dp))}
                 else items(result.rows,key={key(it.tag)}){row->
                     Row(Modifier.fillMaxWidth().heightIn(min=62.dp).clickable(role=Role.Button){onOpen(row.tag)}.padding(horizontal=5.dp,vertical=8.dp),

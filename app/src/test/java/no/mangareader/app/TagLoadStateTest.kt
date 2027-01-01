@@ -19,4 +19,11 @@ class TagLoadStateTest {
     @Test fun aStaleResponseDoesNotResolveCurrentRequest(){
         assertTrue(tagRegisterPending(true,true,false,false,false))
     }
+    @Test fun initialSkeletonOnlyForPendingMissingContent(){
+        assertTrue(showInitialSkeleton(true,false,false))
+        assertFalse(showInitialSkeleton(true,true,false))
+        assertFalse(showInitialSkeleton(true,false,true))
+        assertFalse(showInitialSkeleton(false,false,false))
+        assertFalse(showInitialSkeleton(false,true,false))
+    }
 }

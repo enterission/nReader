@@ -790,16 +790,20 @@ private data class DetailSearchReturn(
     val trendHidden=extras.hiddenIds
     val trendForeground=foregroundTags&&savedTagView==SavedTagView.TRENDING&&builderSnapshot==null
     var trendRetry by remember{mutableIntStateOf(0)}
-    var trendResult by remember(trendingFeed,trendingQuery,trendHidden,blockedIds){mutableStateOf<TrendingResult<ApiTag>?>(null)}
+    // At most three compact results; never show another period or an old filter set.
+    // Retain the last result during a revalidation; the repository still governs request/cache TTL.
+    val trendResults=remember(api,trendingQuery,trendHidden,blockedIds){mutableStateMapOf<Feed,TrendingResult<ApiTag>>()}
+    val trendResult=trendResults[trendingFeed]
     var trendBusy by remember(trendingFeed,trendingQuery,trendHidden,blockedIds){mutableStateOf(false)}
     var trendError by remember(trendingFeed,trendingQuery,trendHidden,blockedIds){mutableStateOf("")}
     LaunchedEffect(trendForeground,trendingFeed,trendingQuery,trendHidden,blockedIds,trendRetry){
         if(!trendForeground)return@LaunchedEffect
+        val requestedFeed=trendingFeed
         trendBusy=true;trendError=""
         try{
-            val result=api.trendingTags(trendingFeed,trendingQuery,trendHidden,blockedIds){rank->homePreviewCache.get(rank to trendingQuery)}
+            val result=api.trendingTags(requestedFeed,trendingQuery,trendHidden,blockedIds){rank->homePreviewCache.get(rank to trendingQuery)}
             currentCoroutineContext().ensureActive()
-            trendResult=result
+            trendResults[requestedFeed]=result
         }catch(e:CancellationException){throw e}
         catch(e:Exception){trendError=(e as? ApiException)?.message?:"Could not load trending tags. Try again."}
         finally{trendBusy=false}
@@ -1018,13 +1022,12 @@ private data class DetailSearchReturn(
             if(preview!=null){
                 DetailScreen(preview.copy(coverUrl=null,pageUrls=emptyList()),preview.id in favIds,positions[preview.id]?:0,{closeDetail()},{},{},{},
                     metadata=emptyList(),listState=detailList,loading=detailError.isBlank(),failure=detailError,retry={detailRetry++},hasProgress=settings.saveHistory&&positions.containsKey(preview.id))
-            }else Column(Modifier.fillMaxSize().background(BG)) {
+            }else if(detailError.isBlank())DetailLoadingScreen{closeDetail()}
+            else Column(Modifier.fillMaxSize().background(BG)) {
                 CompactBackHeader("Details",{closeDetail()})
                 Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                    if(detailError.isNotBlank()){
-                        Text(detailError,color=ACCENT)
-                        if(detailError!="This gallery is hidden by blocked tags."&&detailError!="This title is hidden.")TextButton(onClick={detailRetry++}){Text("Retry")}
-                    }else CircularProgressIndicator()
+                    Text(detailError,color=ACCENT)
+                    if(detailError!="This gallery is hidden by blocked tags."&&detailError!="This title is hidden.")TextButton(onClick={detailRetry++}){Text("Retry")}
                 }
             }
         }else if(reading)ReaderScreen(readingGallery?.takeIf{it.id==d.gallery.id&&!hiddenOffline(it)}?:d.gallery,readerStart,{savePosition(d.gallery.id,it)},{reading=false;readingGallery=null},d.gallery.id in favIds,{favorite(d.gallery)})
@@ -1162,7 +1165,7 @@ private data class DetailSearchReturn(
                 }
                 Destination.TAGS->{
                     if(savedTagView==SavedTagView.TRENDING&&builderSnapshot==null){
-                        TrendingTagsScreen(trendingFeed,{trendingFeed=it},trendResult,trendBusy,trendError,{trendRetry++},
+                        TrendingTagsScreen(trendingFeed,{trendingFeed=it},trendResult,trendBusy||(trendForeground&&trendResult==null&&trendError.isBlank()),trendError,{trendRetry++},
                             {it.name},{it.id.toString()},{t->if(t.id !in blockedIds){sort=trendingFeed;filters=CatalogFilters();browseTag(t)}})
                     }else{
                     val builder=builderSnapshot!=null
@@ -1232,7 +1235,7 @@ private data class DetailSearchReturn(
                                 }
                             }
                         }
-                        if(showTagList&&tagPending&&visibleTags.isEmpty())item(key="tag-loading"){TagLoadingRows()}
+                        if(showTagList&&showInitialSkeleton(tagPending,visibleTags.isNotEmpty(),currentTagFailure))item(key="tag-loading"){TagLoadingRows(builder=builder)}
                         else if(showTagList||localSaved) {
                             tagRegisterItems(visibleTags,if(localSaved)TagSort.POPULAR else tagSort,{it.name},{t->"tag-"+t.id}){t->
                                 val blocked=t.id in blockedIds

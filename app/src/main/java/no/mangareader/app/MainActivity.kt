@@ -742,7 +742,6 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
                 item {
                     Column(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
                         Text(g.title,fontSize=20.sp,fontWeight=FontWeight.Bold)
-                        if(loading){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Loading gallery details…",fontSize=12.sp,color=MUTED)}
                         if(failure.isNotBlank()){Text(failure,color=ACCENT,fontSize=12.sp);if(retry!=null)TextButton(onClick=retry){Text("Retry")}}
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
                             FlowRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
@@ -776,6 +775,7 @@ private fun demoDetailTags(g:Gallery):List<ApiTag>{
                 }
                 val tags=metadata.filter{it.type=="tag"&&it.name.isNotBlank()}.distinctBy{it.id}
                 if(tags.isNotEmpty())item{DetailMetaSection("Tags",tags,onTag,Modifier.fillMaxWidth().padding(horizontal=6.dp))}
+                if(showInitialSkeleton(loading,metadata.isNotEmpty(),failure.isNotBlank()))item(key="detail-metadata-loading"){DetailLoadingMetadata()}
                 if(relatedContent!=null)item(key="related-section"){relatedContent()}
             }
         }
