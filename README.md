@@ -4,7 +4,7 @@
 
 # nReader
 
-**A private, distraction-free nhentai reader for Android.**
+**A free, open-source nhentai reader for Android.**
 
 Discover, organize and read hentai with a compact interface designed for one-handed use.
 
