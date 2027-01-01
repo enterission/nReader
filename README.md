@@ -25,6 +25,8 @@ nReader is a free, open-source nhentai reader for Android featuring advanced sea
 
 No ads, no analytics, no tracking and no nReader account required.
 
+Optionally connect your personal nhentai API key to sync favorites with your account on the nhentai website.
+
 **For adults only (18+).** nReader is an unofficial client and is not affiliated with nhentai. It does not host or distribute content.
 
 ## Screenshots
