@@ -50,8 +50,8 @@ class CatalogTest {
         assertEquals(saved.sortedBy{it.pages},sortFavorites(saved,FavoriteSort.PAGES,emptyList()))
         assertEquals(listOf("07","01","02"),sortFavorites(saved,FavoriteSort.READ,listOf("07","01")).map{it.id})
     }
-    @Test fun compactFeedLabels() {
-        assertEquals(listOf("Today","Week","Month","All time","Latest"),Feed.entries.map{it.tabLabel})
+    @Test fun feedLabelsMatchApprovedRankingTabs() {
+        assertEquals(listOf("Today","Weekly","Monthly","All time","Latest"),Feed.entries.map{it.tabLabel})
         assertEquals("Weekly",Feed.WEEKLY.label)
     }
     @Test fun rankingChangesWithPeriod() {
