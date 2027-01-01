@@ -352,7 +352,7 @@ class MainActivity : FragmentActivity() {
                 Column(Modifier.fillMaxWidth()){
                     Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
                         IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close search")}
-                        EditorialSearchField(query,{query=it},UNIFIED_SEARCH_HINT,{galleryIdInput(query)?.let{id->catalog.firstOrNull{it.id.trimStart('0')==id && it.tags.none{tag->tag in blockedTags}}?.let{openDetail(it)}}},autoFocus=focusSearch,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f),softRose=true)
+                        EditorialSearchField(query,{query=it},UNIFIED_SEARCH_HINT,{galleryIdInput(query)?.let{id->catalog.firstOrNull{it.id.trimStart('0')==id && it.tags.none{tag->tag in blockedTags}}?.let{openDetail(it)}}},autoFocus=focusSearch,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f),catalogSearch=true)
                         SearchFilterButton(filters,tagCount=include.size+exclude.size,onBuildTags={draft,reset->openBuilder(draft,reset)},onRandom={draft,reset->keyboard?.hide();catalog.unifiedSearch(query,draft,positions,if(reset)emptySet()else include,(if(reset)emptySet()else exclude)+blockedTags).randomOrNull()?.let{openDetail(it)}},randomEnabled=true){next,reset->if(reset){include=emptySet();exclude=emptySet();advancedSearch=false};filters=next;scope.launch{searchGrid.scrollToItem(0)}}
                     }
                     SearchResultsControls(sort,filters.languages,{sort=it;scope.launch{searchGrid.scrollToItem(0)}},{filters=filters.copy(languages=it);scope.launch{searchGrid.scrollToItem(0)}})

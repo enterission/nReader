@@ -1044,7 +1044,7 @@ private data class DetailSearchReturn(
                 Column(Modifier.fillMaxWidth()){
                 Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(onClick={closeSearch()},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Close,"Close search")}
-                    EditorialSearchField(query,{query=it;randomJob?.cancel()},UNIFIED_SEARCH_HINT,{submitUnified()},autoFocus=focusSearch,showSubmit=true,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f),onClear={query="";applySearch()},softRose=true)
+                    EditorialSearchField(query,{query=it;randomJob?.cancel()},UNIFIED_SEARCH_HINT,{submitUnified()},autoFocus=focusSearch,showSubmit=true,onAutoFocusConsumed={focusSearch=false},modifier=Modifier.weight(1f),onClear={query="";applySearch()},catalogSearch=true)
                     SearchFilterButton(filters,false,tagCount=included.size+excluded.size,onBuildTags={draft,reset->openBuilder(draft,reset)},onRandom={draft,reset->randomManga(draft,reset)},randomEnabled=!randomBusy&&!loading){next,reset->
                         if(reset){included=emptyList();excluded=emptyList();advancedSearch=false}
                         if(next.languages!=filters.languages){included=included.filter{it.type!="language"};excluded=excluded.filterNot{it.type=="language"&&it.name.lowercase() in next.languages}}

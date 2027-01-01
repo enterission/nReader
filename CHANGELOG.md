@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.40 — Search polish & public release preparation
+
+- Match the main Search field and Filters to the three catalogue header controls: subdued dark background, matching border and muted icons. Keep the 44dp dimensions, 8dp corners, rose active-filter border/icon/count, Search actions and other surfaces unchanged.
+- Retain the normal unshrunk signed release workflow, original signing identity and existing GitHub update configuration. VersionCode 43.
+- First public release candidate; publish only after signed build and device acceptance.
+
 ## v0.39 — Consistent header & release preparation
 
 - Design B: matching subdued Velvet Noir surfaces for Gallery layout, Search and Settings in the Home/For you and Latest releases header. Existing icon sizes, positions, hit targets, gallery cycle and navigation remain.

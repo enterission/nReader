@@ -53,8 +53,8 @@ internal val INK = Color(0xFFF1EDF4)
 internal val SOFT_ROSE_BG = Color(0xFF35222F)
 internal val SOFT_ROSE_BORDER = Color(0xFF694356)
 internal val SOFT_ROSE_INK = Color(0xFFE39ABB)
-private val HEADER_ACTION_BG = Color(0xFF211A26)
-private val HEADER_ACTION_INK = Color(0xFFBAAABE)
+internal val HEADER_ACTION_BG = Color(0xFF211A26)
+internal val HEADER_ACTION_INK = Color(0xFFBAAABE)
 
 /** Shared compact header surface; the surrounding IconButton retains its 44dp hit target. */
 internal fun Modifier.headerActionSurface(): Modifier {
@@ -153,25 +153,25 @@ internal fun Modifier.headerActionSurface(): Modifier {
 }
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable internal fun EditorialSearchField(value:String,onChange:(String)->Unit,placeholder:String,onSubmit:()->Unit,
-    autoFocus:Boolean=false,showSubmit:Boolean=false,onAutoFocusConsumed:()->Unit={},modifier:Modifier=Modifier,onClear:()->Unit={onChange("")},softRose:Boolean=false) {
+    autoFocus:Boolean=false,showSubmit:Boolean=false,onAutoFocusConsumed:()->Unit={},modifier:Modifier=Modifier,onClear:()->Unit={onChange("")},catalogSearch:Boolean=false) {
     val requester=remember { FocusRequester() }
     val keyboard=LocalSoftwareKeyboardController.current
-    val shape=RoundedCornerShape(if(softRose)8.dp else 5.dp)
+    val shape=RoundedCornerShape(if(catalogSearch)8.dp else 5.dp)
     LaunchedEffect(autoFocus){
         if(autoFocus){requester.requestFocus();keyboard?.show();onAutoFocusConsumed()}
     }
     Row(modifier.padding(horizontal=4.dp,vertical=3.dp).fillMaxWidth().height(44.dp)
-        .clip(shape).background(if(softRose)SOFT_ROSE_BG else PANEL).border(1.dp,if(softRose)SOFT_ROSE_BORDER else LINE,shape).padding(start=2.dp,end=2.dp),
+        .clip(shape).background(if(catalogSearch)HEADER_ACTION_BG else PANEL).border(1.dp,LINE,shape).padding(start=2.dp,end=2.dp),
         verticalAlignment=Alignment.CenterVertically) {
-        if(showSubmit)IconButton(onClick={onSubmit();keyboard?.hide()},modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Search,"Search",tint=ACCENT,modifier=Modifier.size(18.dp))}
-        else Icon(Icons.Outlined.Search,null,tint=MUTED,modifier=Modifier.size(18.dp))
+        if(showSubmit)IconButton(onClick={onSubmit();keyboard?.hide()},modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Search,"Search",tint=if(catalogSearch)HEADER_ACTION_INK else ACCENT,modifier=Modifier.size(18.dp))}
+        else Icon(Icons.Outlined.Search,null,tint=if(catalogSearch)HEADER_ACTION_INK else MUTED,modifier=Modifier.size(18.dp))
         Spacer(Modifier.width(3.dp))
         BasicTextField(value=value,onValueChange=onChange,singleLine=true,
             modifier=Modifier.weight(1f).focusRequester(requester),textStyle=MaterialTheme.typography.bodyMedium.copy(color=INK,fontSize=14.sp),
             cursorBrush=SolidColor(ACCENT),keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
             keyboardActions=KeyboardActions(onSearch={onSubmit();keyboard?.hide()}),
             decorationBox={inner->Box{if(value.isEmpty())Text(placeholder,color=MUTED,fontSize=if(placeholder==UNIFIED_SEARCH_HINT)11.sp else 13.sp,maxLines=1,overflow=TextOverflow.Ellipsis);inner()}})
-        if(value.isNotEmpty())IconButton(onClick=onClear,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Close,"Clear search",tint=MUTED,modifier=Modifier.size(17.dp))}
+        if(value.isNotEmpty())IconButton(onClick=onClear,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Close,"Clear search",tint=if(catalogSearch)HEADER_ACTION_INK else MUTED,modifier=Modifier.size(17.dp))}
     }
 }
 

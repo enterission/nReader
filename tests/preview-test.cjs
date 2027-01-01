@@ -1,6 +1,15 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const html=fs.readFileSync(require('path').join(__dirname,'../preview.html'),'utf8');
 
+// v0.40: scoped catalogue search treatment; refresh retains Soft Rose.
+assert(html.includes(".search-top .searchbox,.search-top .filter-trigger{background:#211a26;border:1px solid #382e41;border-radius:8px}"));
+assert(html.includes(".search-top .searchbox .ui-icon,.search-top .filter-trigger{color:#baaabe}"));
+assert(html.includes(".search-top .filter-trigger.on{color:var(--accent)}"));
+assert(html.includes(".search-top .searchbox:focus-within,.search-top .filter-trigger.on{border-color:var(--accent)}"));
+assert(html.includes("border-radius:24px;background:#35222f;color:#e39abb;font-size:13px"));
+assert(!html.includes(".search-top .searchbox,.search-top .filter-trigger{background:#35222f"));
+console.log("PASS: v0.40 catalogue search styling and preserved active filter/refresh accents");
+
 // Cover metadata is part of a fixed, clipped media frame — never a caption row.
 assert(html.includes('.grid .card{position:relative;width:100%;align-self:start;aspect-ratio:7/10;overflow:hidden'));
 assert(html.includes('.grid .card>.cover{position:absolute;inset:0;width:100%;height:100%'));
@@ -132,7 +141,7 @@ click({apiHelp:""});assert(state.apiHelp);assert($("#app").innerHTML.includes("H
 click({apiClose:""});assert(!state.apiHelp);
 console.log("PASS: guest-mode preview startup and safe optional API setup");
 state.detail=null;state.settingsOpen=true;state.updateAvailable=false;state.updateDialog=false;state.settingsSection="Updates";render();
-assert($("#app").innerHTML.includes("Installed version · v0.39"));
+assert($("#app").innerHTML.includes("Installed version · v0.40"));
 assert($("#app").innerHTML.includes("Check for updates"));
 click({updateCheck:""});assert(state.updateDialog);assert($("#app").innerHTML.includes("Update available"));assert($("#app").innerHTML.includes("Example release only"));
 click({updateDownload:""});assert($("#app").innerHTML.includes("no APK was downloaded"));
