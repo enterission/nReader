@@ -58,13 +58,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/nreader-unsigned"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/nreader-unsigned/unsigned.apk"
           echo "sha=$(sha256sum "$RUNNER_TEMP/nreader-unsigned/unsigned.apk" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nreader-unsigned-internal
           path: ${{ runner.temp }}/nreader-unsigned/unsigned.apk
           if-no-files-found: error
           retention-days: 1
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: nreader-release-dependency-review
@@ -72,7 +72,7 @@ jobs:
           if-no-files-found: ignore
       - name: Upload release lint diagnostics on failure
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nreader-release-lint-report
           path: |
@@ -136,12 +136,12 @@ jobs:
           [[ "$actual" == "$expected" ]] || { echo "APK signer does not match the registered fingerprint."; exit 1; }
           rm -f "$RUNNER_TEMP/nreader-signed/nReader.apk.idsig"
           (cd "$RUNNER_TEMP/nreader-signed" && sha256sum nReader.apk > SHA256SUMS.txt)
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nreader-signed-release
           path: ${{ runner.temp }}/nreader-signed/
           if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: nreader-signed-audit
