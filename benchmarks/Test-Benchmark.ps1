@@ -29,6 +29,23 @@ Assert ($null -eq (Get-FrameMetrics "Total frames rendered: 0`nJanky frames: 0")
 $exit = Get-ExitRecords "ACTIVITY MANAGER PROCESS EXIT INFO`nApplicationExitInfo #0:`n timestamp=2026-12-31 10:00:00.000 pid=11 process=no.mangareader.app reason=4 (APP CRASH)" 'no.mangareader.app'
 Assert ($exit.records.Count -eq 1 -and $exit.records[0].reason -eq 4) 'Exit parser failed.'
 Assert ($null -eq (Get-ExitRecords 'Permission Denial' 'no.mangareader.app')) 'Unavailable exit info must stay null.'
+Assert (Test-ReleaseBaselineVersion '0.46' 49) 'Public baseline version rejected.'
+Assert (!(Test-ReleaseBaselineVersion '0.33' 36)) 'Historical version must not overwrite release baseline.'
+Assert (!(Test-ReleaseBaselineVersion '0.46' 48)) 'Wrong version code accepted.'
+$fixture = [pscustomobject]@{ schema=1; id='fixture'; version='0.46'; versionCode=49; device=@{build='fixture'}
+    settings=@{iterations=3; profile='unlocked'; debuggable=$false; protocol='1.0'; scroll=$false}
+    metrics=@{coldMs=@{count=3}; resumeDispatchMs=@{count=3}; jankPercent=@{count=0}; frameCount=@{count=0}} }
+Assert (Test-ReleaseBaselineRecord $fixture) 'Valid baseline fixture rejected.'
+$fixture.settings.debuggable = $true
+Assert (!(Test-ReleaseBaselineRecord $fixture)) 'Debug build accepted.'
+$fixture.settings.debuggable = $false
+$fixture.settings.scroll = $true
+Assert (!(Test-ReleaseBaselineRecord $fixture)) 'Missing scroll metrics accepted.'
+$fixture.metrics.jankPercent.count = 1
+$fixture.metrics.frameCount.count = 1
+Assert (Test-ReleaseBaselineRecord $fixture) 'Valid scroll fixture rejected.'
+$fixture.metrics.coldMs.count = 2
+Assert (!(Test-ReleaseBaselineRecord $fixture)) 'Incomplete samples accepted.'
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('nreader-test-' + [Guid]::NewGuid().ToString('N') + '.json')
 try {
     Write-NewJson $temp @{ value=1 }
@@ -37,4 +54,28 @@ try {
     Assert $blocked 'Immutable output file was overwritten.'
     Assert (((Get-Content -LiteralPath $temp -Raw | ConvertFrom-Json).value) -eq 1) 'Original data lost.'
 } finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp } }
-Write-Host 'Parser and baseline write tests passed.'
+# Exercise the real report generator against isolated synthetic data, never the user's results.
+$testDir = Join-Path ([IO.Path]::GetTempPath()) ('nreader-report-test-' + [Guid]::NewGuid().ToString('N'))
+try {
+    [void](New-Item -ItemType Directory -Path (Join-Path $testDir 'results') -Force)
+    foreach ($file in @('Benchmark.Core.ps1','GenerateReport.ps1','Report.template.html')) {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $testDir
+    }
+    $oldFile = Join-Path $testDir 'results/baseline-v0.33.json'
+    $newFile = Join-Path $testDir 'results/baseline-v0.46.json'
+    $old = @{ schema=1; id='old-fixture'; version='0.33'; versionCode=36; device=@{build='fixture'}; settings=@{protocol='1.0'}; metrics=@{coldMs=@{count=3}} }
+    Write-NewJson $oldFile $old
+    $oldBefore = Get-Content -LiteralPath $oldFile -Raw -Encoding UTF8
+    & (Join-Path $testDir 'GenerateReport.ps1') -NoOpen
+    $html = Get-Content -LiteralPath (Join-Path $testDir 'reports/Performance.html') -Raw -Encoding UTF8
+    $json = [regex]::Match($html, '(?s)<script type="application/json" id="data">(.*?)</script>').Groups[1].Value | ConvertFrom-Json
+    Assert ($null -eq $json.baseline -and $json.historicalBaseline.id -eq 'old-fixture') 'Historical baseline used as release baseline.'
+    $fixture.metrics.coldMs.count = 3
+    Write-NewJson $newFile $fixture
+    & (Join-Path $testDir 'GenerateReport.ps1') -NoOpen
+    $html = Get-Content -LiteralPath (Join-Path $testDir 'reports/Performance.html') -Raw -Encoding UTF8
+    $json = [regex]::Match($html, '(?s)<script type="application/json" id="data">(.*?)</script>').Groups[1].Value | ConvertFrom-Json
+    Assert ($json.baseline.version -eq '0.46' -and $json.historicalBaseline.version -eq '0.33' -and $json.runs.Count -eq 2) 'Both references must be preserved and separate.'
+    Assert ((Get-Content -LiteralPath $oldFile -Raw -Encoding UTF8) -ceq $oldBefore) 'Historical baseline changed.'
+} finally { if (Test-Path -LiteralPath $testDir) { Remove-Item -LiteralPath $testDir -Recurse -Force } }
+Write-Host 'Parser, immutable baseline and report generation tests passed.'

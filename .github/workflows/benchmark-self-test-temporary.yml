@@ -1,0 +1,20 @@
+name: Benchmark self-test (temporary)
+on:
+  push:
+    branches: [tools/performance-benchmark]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Windows PowerShell 5.1 self-tests
+        shell: powershell
+        run: .\benchmarks\Test-Benchmark.ps1
+      - name: Offline report smoke test
+        shell: powershell
+        run: node benchmarks/Test-Report.js

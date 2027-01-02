@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 $package = 'no.mangareader.app'
 $component = "$package/.MainActivity"
 $outDir = Join-Path $PSScriptRoot 'results'
-$baselinePath = Join-Path $outDir 'baseline-v0.33.json'
+$baselinePath = Join-Path $outDir 'baseline-v0.46.json'
 $script:deviceArgs = @()
 $script:adb = (Get-Command $AdbPath -CommandType Application -ErrorAction Stop).Source
 function Invoke-Adb {
@@ -93,14 +93,15 @@ $version = $Matches[1]
 $code = Get-NumberCapture $pkgInfo '(?m)^\s*versionCode=(\d+)\b'
 if ($null -eq $code) { throw 'Cannot identify installed versionCode.' }
 $uid = Get-NumberCapture $pkgInfo '(?m)^\s*userId=(\d+)\s*$'
-if ($SetBaseline -and ($version -ne '0.33' -or $code -ne 36)) { throw 'Baseline requires installed nReader 0.33 (versionCode 36).' }
-if ($SetBaseline -and (Test-Path -LiteralPath $baselinePath)) { throw 'Permanent v0.33 baseline already exists. It will not be overwritten.' }
+if ($SetBaseline -and (!(Test-ReleaseBaselineVersion $version $code))) { throw 'Baseline requires installed nReader 0.46 (versionCode 49).' }
+if ($SetBaseline -and (Test-Path -LiteralPath $baselinePath)) { throw 'Release v0.46 baseline already exists. It will not be overwritten.' }
 $size = Invoke-Adb @('shell','wm','size')
 $density = Invoke-Adb @('shell','wm','density')
 $device = [ordered]@{ model=(Get-Prop 'ro.product.model'); android=(Get-Prop 'ro.build.version.release')
     sdk=(Get-Prop 'ro.build.version.sdk'); build=(Get-Prop 'ro.build.fingerprint'); size=$size; density=$density }
 $settings = [ordered]@{ iterations=$Iterations; settleSeconds=$SettleSeconds; backgroundSeconds=$BackgroundSeconds
     network=$Network; profile=$LockProfile; scroll=[bool]$Scroll; protocol='1.0'; debuggable=[bool]($pkgInfo -match '(?m)^\s*(?:pkgFlags|flags)=\[.*\bDEBUGGABLE\b') }
+if ($SetBaseline -and $settings.debuggable) { throw 'Release baseline requires a non-debuggable v0.46 build. Install the official signed APK.' }
 Write-Host "nReader v$version / $($device.model) / $Iterations iterations"
 Write-Host 'Stop active transfers. Unlock the phone, keep it awake in portrait, and open the app landing page.'
 Write-Host "Confirm network=$Network and app lock profile=$LockProfile. Use the same test setup for each version."
@@ -231,13 +232,11 @@ $runPath = Join-Path $outDir ("v{0}-{1}-{2}.json" -f $version,$started.ToString(
 Write-NewJson $runPath $run
 Write-Host "Saved $runPath"
 if ($SetBaseline) {
-    if ($metrics.coldMs.count -ne $Iterations -or $metrics.resumeDispatchMs.count -ne $Iterations -or $LockProfile -ne 'unlocked' -or !$device.build) {
-        Write-Warning 'Baseline not locked: require all cold/resume samples, unlocked profile and known device build. Run again after checking setup.'
-    } elseif ($Scroll -and !$frame) {
-        Write-Warning 'Baseline not locked: requested scroll test did not yield a valid measurement.'
+    if (!(Test-ReleaseBaselineRecord $run)) {
+        Write-Warning 'Baseline not locked: require a non-debuggable v0.46, all cold/resume samples, unlocked profile, known device build and valid scroll metrics if requested. Run again after checking setup.'
     } else {
         Write-NewJson $baselinePath $run
-        Write-Host 'Permanent v0.33 baseline saved. Keep a private backup.'
+        Write-Host 'Release v0.46 baseline saved. Keep a private backup.'
     }
 }
 & (Join-Path $PSScriptRoot 'GenerateReport.ps1') -NoOpen:$NoOpen

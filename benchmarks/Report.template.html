@@ -5,14 +5,14 @@
 <style>
 :root{color-scheme:dark;--bg:#100e15;--panel:#1b1724;--line:#352b44;--text:#f1edf6;--muted:#b6a8c6;--accent:#d4a9ff;--good:#84e5b5;--bad:#ff9eaa}*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif;margin:0}main{max-width:1180px;margin:auto;padding:38px 24px 60px}h1{font-size:clamp(26px,4vw,38px);letter-spacing:-.035em;line-height:1.15;margin:0}h2{font-size:19px;margin:0 0 15px}p{margin:7px 0}.muted,small{color:var(--muted)}header{display:flex;justify-content:space-between;align-items:start;gap:18px;flex-wrap:wrap;margin-bottom:28px}.tag{border:1px solid var(--line);border-radius:999px;padding:8px 14px;color:var(--accent);font-size:13px}.controls{display:flex;gap:18px;flex-wrap:wrap;align-items:end;margin-bottom:16px}label{display:grid;gap:6px;font-size:13px;color:var(--muted);flex:1;min-width:180px}select{font:inherit;color:var(--text);background:#241c30;border:1px solid var(--line);border-radius:8px;padding:10px 12px;max-width:100%}.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:20px;margin:18px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card{padding:17px;background:var(--panel);border:1px solid var(--line);border-radius:12px}.value{font-size:29px;font-weight:650;letter-spacing:-.04em;margin:7px 0;font-variant-numeric:tabular-nums}.good{color:var(--good)}.bad{color:var(--bad)}.flat{color:var(--muted)}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:right;padding:12px 10px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}th{font-size:12px;color:var(--muted);font-weight:500}tr:last-child td{border:0}.barrow{display:grid;grid-template-columns:130px 1fr 90px;gap:12px;align-items:center;margin:10px 0;font-size:13px}.track{background:#30263e;border-radius:4px;height:15px;overflow:hidden}.bar{height:100%;background:var(--accent);border-radius:4px}.bar.baseline{background:#9b8cae}.warning{color:#ffc882}.empty{padding:32px;text-align:center;color:var(--muted)}details{margin-top:12px}summary{cursor:pointer;color:var(--accent)}@media(max-width:540px){main{padding:22px 13px}.panel{padding:14px}.barrow{grid-template-columns:80px 1fr 65px}}
 </style></head><body><main>
-<header><div><h1>nReader Performance Benchmark</h1><p class="muted">Lokal ytelseshistorikk · repeterbare ADB-målinger</p></div><span class="tag" id="baselineStatus">Baseline v0.33</span></header>
-<div id="empty" class="panel empty" hidden>Ingen målinger ennå. Kjør Benchmark.ps1 med v0.33 installert for å opprette baseline.</div>
+<header><div><h1>nReader Performance Benchmark</h1><p class="muted">Lokal ytelseshistorikk · repeterbare ADB-målinger</p></div><span class="tag" id="baselineStatus">Baseline v0.46</span></header>
+<div id="empty" class="panel empty" hidden>Ingen målinger ennå. Kjør Benchmark.ps1 med v0.46 installert for å opprette baseline.</div>
 <div id="dashboard" hidden>
 <div class="controls"><label>Testkjøring<select id="run"></select></label><label>Historikkmåling<select id="metric"></select></label></div>
 <p id="context" class="muted"></p><p id="compat" class="warning"></p>
 <div id="cards" class="cards"></div>
 <section class="panel"><h2>Sammenligning</h2><p class="muted">Median (eller enkeltmåling). Positiv endring betyr høyere verdi. Grønt/rødt brukes kun der lavere er bedre.</p>
-<div class="tablewrap"><table><thead><tr><th>Måling</th><th>Valgt</th><th>N / P90</th><th>v0.33</th><th>Endring</th><th>Forrige versjon</th><th>Endring</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="tablewrap"><table><thead><tr><th>Måling</th><th>Valgt</th><th>N / P90</th><th>v0.46</th><th>Endring</th><th>Forrige versjon</th><th>Endring</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p class="muted">Varsel: minst 10 % forverring mot sammenlignbar kjøring (screening, ikke statistisk signifikans). Ved referanseverdi 0 vises absolutt endring.</p></section>
 <section class="panel"><h2>Målehistorikk</h2><p id="historyNote" class="muted"></p><div id="history"></div></section>
 <section class="panel"><h2>Testdetaljer</h2><p id="setup" class="muted"></p><details><summary>Måleserier og merknader</summary><div id="samples"></div></details>
@@ -31,6 +31,7 @@ const fields=[
 ];
 const runs=[...(data.runs||[])].sort((a,b)=>b.startedUtc.localeCompare(a.startedUtc));
 const baseline=data.baseline;
+const historicalBaseline=data.historicalBaseline;
 const escDate=x=>new Date(x).toLocaleString('nb-NO');
 const nf=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:3});
 const val=(r,k)=>{const v=r?.metrics?.[k]?.median;return typeof v==='number'&&Number.isFinite(v)?v:null};
@@ -57,7 +58,7 @@ function delta(a,b,unit,lower){
 }
 function label(r){return 'v'+r.version+' · '+escDate(r.startedUtc)}
 function previous(r){return runs.filter(x=>Number(x.versionCode)<Number(r.versionCode)&&compatible(r,x)).sort((a,b)=>Number(b.versionCode)-Number(a.versionCode)||b.startedUtc.localeCompare(a.startedUtc))[0]||null}
-$('baselineStatus').textContent=baseline?'Baseline v0.33 · lagret':'Baseline v0.33 · ikke målt';
+$('baselineStatus').textContent=baseline?'Baseline v0.46 · lagret':'Baseline v0.46 · ikke målt';
 if(!runs.length){$('empty').hidden=false}else{
  $('dashboard').hidden=false;
  runs.forEach(r=>{const o=add($('run'),'option',label(r));o.value=r.id});
@@ -68,9 +69,9 @@ function selected(){return runs.find(r=>r.id===$('run').value)}
 function render(){
  const r=selected(), b=compatible(r,baseline)?baseline:null,p=previous(r);
  $('context').textContent=label(r)+' · '+r.device.model+' · Android '+r.device.android+' · '+r.settings.iterations+' iterasjoner';
- $('compat').textContent=!baseline?'Baseline mangler; ingen sammenligning mot v0.33.':!b?'Baseline har et annet testoppsett eller en annen enhetskonfigurasjon. Endring skjules.':'';
+ $('compat').textContent=!baseline?'Baseline mangler; ingen sammenligning mot v0.46.':!b?'Baseline har et annet testoppsett eller en annen enhetskonfigurasjon. Endring skjules.':'';
  $('cards').replaceChildren();$('rows').replaceChildren();$('samples').replaceChildren();
- const baselineLabel=b?'v0.33':'v0.33 (ikke sammenlignbar)';
+ const baselineLabel=b?'v0.46':'v0.46 (ikke sammenlignbar)';
  for(const [k,n,u,lower] of fields){
   const v=val(r,k),bv=comparableMetric(r,b,k)?val(b,k):null,pv=comparableMetric(r,p,k)?val(p,k):null;
   const [d,dc]=delta(v,bv,u,lower),[pd,pdc]=delta(v,pv,u,lower);
@@ -90,9 +91,10 @@ function renderHistory(){
  const newest=new Map();
  for(const x of runs){if(comparableMetric(r,x,k)&&!newest.has(x.versionCode))newest.set(x.versionCode,x)}
  if(val(r,k)!==null)newest.set(r.versionCode,r);
+ if(comparableMetric(r,historicalBaseline,k)&&historicalBaseline.versionCode!==r.versionCode)newest.set(historicalBaseline.versionCode,historicalBaseline);
  if(comparableMetric(r,baseline,k)&&baseline.id!==r.id&&baseline.versionCode!==r.versionCode)newest.set(baseline.versionCode,baseline);
  const list=[...newest.values()].sort((a,b)=>a.versionCode-b.versionCode),max=Math.max(1,...list.map(x=>val(x,k)));
- $('history').replaceChildren();$('historyNote').textContent=field[1]+' · én sammenlignbar kjøring per versjonskode (v0.33 fra låst baseline der mulig).';
+ $('history').replaceChildren();$('historyNote').textContent=field[1]+' · én sammenlignbar kjøring per versjonskode (v0.46 fra låst release-baseline og historisk v0.33 der mulig).';
  if(!list.length){add($('history'),'p','Ingen gyldige målinger','muted');return}
  for(const item of list){
   const row=add($('history'),'div',undefined,'barrow');add(row,'span','v'+item.version+(item.id===baseline?.id?' ★':''));

@@ -69,3 +69,18 @@ function Write-NewJson {
         try { $writer.Write($json) } finally { $writer.Dispose() }
     } finally { $stream.Dispose() }
 }
+
+# The public release becomes the primary reference; historical results remain untouched.
+function Test-ReleaseBaselineVersion {
+    param([string]$Version, [int]$VersionCode)
+    return ($Version -eq '0.46' -and $VersionCode -eq 49)
+}
+function Test-ReleaseBaselineRecord {
+    param($Run)
+    if ($null -eq $Run -or $Run.schema -ne 1 -or !(Test-ReleaseBaselineVersion $Run.version $Run.versionCode) -or !$Run.id -or !$Run.device.build -or !$Run.settings -or !$Run.metrics) { return $false }
+    $iterations = $Run.settings.iterations
+    return ($iterations -ge 3 -and $iterations -le 30 -and $Run.settings.profile -eq 'unlocked' -and
+        $Run.settings.debuggable -eq $false -and $Run.settings.protocol -eq '1.0' -and
+        $Run.metrics.coldMs.count -eq $iterations -and $Run.metrics.resumeDispatchMs.count -eq $iterations -and
+        (!$Run.settings.scroll -or ($Run.metrics.jankPercent.count -gt 0 -and $Run.metrics.frameCount.count -gt 0)))
+}
