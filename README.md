@@ -35,7 +35,7 @@ Cover art and sensitive gallery metadata have been redacted.
 
 <table align="center">
   <tr>
-    <td align="center" valign="top"><a href="docs/screenshots/nreader-home.webp"><img src="docs/screenshots/nreader-home.webp" alt="Home" width="237"></a><br>Home</td>
+    <td align="center" valign="top"><a href="docs/screenshots/nreader-home-preview.webp"><img src="docs/screenshots/nreader-home-preview.webp" alt="Home" width="237"></a><br>Home</td>
     <td align="center" valign="top"><a href="docs/screenshots/nreader-tags.webp"><img src="docs/screenshots/nreader-tags.webp" alt="Tags" width="237"></a><br>Tags</td>
   </tr>
 </table>
