@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
-const html=fs.readFileSync(require('path').join(__dirname,'../preview.html'),'utf8');
+const html=fs.readFileSync(require('path').join(__dirname,'../docs/preview/preview.html'),'utf8');
 
 // v0.40: scoped catalogue search treatment; refresh retains Soft Rose.
 assert(html.includes(".search-top .searchbox,.search-top .filter-trigger{background:#211a26;border:1px solid #382e41;border-radius:8px}"));

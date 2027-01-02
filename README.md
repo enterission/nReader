@@ -116,15 +116,7 @@ Automatic checks are limited to once per day. An update notification opens the o
 - **Private downloads:** authorized offline files and cache are managed inside app-private storage. Manual backups are separate from downloaded files and may contain private library data; keep them secure.
 - **Network access:** the reader contacts the configured content provider and its validated media hosts for live browsing, and GitHub for update checks. These services receive ordinary connection metadata. nReader is not a VPN or anonymity service.
 
-See the [security documentation](SECURITY.md) for implementation details, safeguards and limitations. Please report vulnerabilities privately rather than posting exploit details or credentials in a public issue.
-
-## About this release
-
-**Source version: v0.46** · Version code **49**
-
-The first public release is based on the tested v0.38–v0.39 development series: responsive gallery layouts, the merged Statistics and Data & storage settings, a floating For you refresh action, the refined startup animation, tuned image memory handling and consistent header and search controls. Official APKs use the normal, unshrunk release configuration.
-
-The v0.46 source update adds privacy controls, history-aware recommendation reset and app-lock-aware backup handling. See the [latest public release](https://github.com/enterission/nReader/releases/latest) and [changelog](CHANGELOG.md) for release notes and development history. Benchmark results depend on the device, network and usage; they are not a performance guarantee.
+See the [security policy](SECURITY.md) for reporting instructions, safeguards and limitations. Never post credentials, private library data or exploit details in an issue.
 
 ## Build from source
 
@@ -162,7 +154,7 @@ cd local-test
 python3 -m unittest test_serve
 ```
 
-The [standalone HTML preview](preview.html) uses fictional sample data. The separate [local PC test](local-test/) is a development diagnostic, not the production Android UI; it runs only on localhost.
+The [standalone HTML preview](docs/preview/preview.html) uses fictional sample data. The separate [local PC test](local-test/README.md) is a historical development diagnostic, not the production Android UI; it runs only on localhost.
 
 ### Release pipeline
 
@@ -178,7 +170,7 @@ Keep signing credentials outside the source repository. Official releases must r
 
 Found a bug or have a suggestion? [Open an issue](https://github.com/enterission/nReader/issues) with your app version, Android version, device model and steps to reproduce. Remove sensitive data and use non-sensitive examples when sharing screenshots.
 
-Contributions are welcome. Please discuss substantial changes in an issue first so they fit the existing design and privacy model.
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a change.
 
 ## License
 
@@ -193,3 +185,4 @@ nReader's source code is licensed under the [MIT License](LICENSE). This license
 [Download](https://github.com/enterission/nReader/releases) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/enterission/nReader/issues)
 
 </div>
+

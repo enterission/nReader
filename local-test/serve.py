@@ -9,7 +9,7 @@ SORT = {"today":"popular-today","weekly":"popular-week","monthly":"popular-month
 TOKEN = secrets.token_urlsafe(24)
 ENTRY = Path(__file__).resolve().parent
 KEY = ""
-AGENT = "MangaReader/0.11 (local development)"
+AGENT = "nReader-local-test/0.11 (local development)"
 LOCK = threading.Lock()
 BACKOFF = 0.0
 
@@ -132,12 +132,12 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     global KEY,AGENT
-    print("Manga Reader – local API test")
+    print("nReader – legacy local API diagnostic")
     print("An API key is required for live browsing.")
     print("1. Sign in on the official content provider website.")
     print("2. Open your account API settings and create or copy your authorized key.")
     print("3. Paste it at the hidden prompt below. Never enter your password or share the key.")
-    print("Without a key, use preview.html for the offline demo.")
+    print("Without a key, use ../docs/preview/preview.html for the offline demo.")
     # Do not allow getpass's fallback that can echo credentials in unsupported terminals.
     try:
         with warnings.catch_warnings():
@@ -145,10 +145,10 @@ def main():
             KEY=getpass.getpass("API key (hidden): ").strip()
     except getpass.GetPassWarning:
         raise SystemExit("Secure input is unavailable. Open a real terminal and try again.")
-    if not KEY or len(KEY)>2048 or not all(33<=ord(c)<=126 for c in KEY): raise SystemExit("Missing or invalid API key. Create/copy your key in account API settings, then restart; or open preview.html.")
+    if not KEY or len(KEY)>2048 or not all(33<=ord(c)<=126 for c in KEY): raise SystemExit("Missing or invalid API key. Create/copy your key in account API settings, then restart; or open ../docs/preview/preview.html.")
     contact=input("Contact or project URL for User-Agent (optional): ").strip()
     contact="".join(c for c in contact if 32<=ord(c)<=126)[:160]
-    if contact: AGENT=f"MangaReader/0.11 ({contact})"
+    if contact: AGENT=f"nReader-local-test/0.11 ({contact})"
     server=ThreadingHTTPServer(("127.0.0.1",PORT),Handler)
     url=f"http://127.0.0.1:{PORT}"
     print("Open:",url," | Ctrl+C to stop. Key stays in memory.")
